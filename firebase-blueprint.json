@@ -1,0 +1,201 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile, Web3 wallet balances, referral metrics, and security preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "username": { "type": "string", "description": "Unique handle or username (optional)." },
+        "email": { "type": "string", "description": "User email address (optional)." },
+        "countryCode": { "type": "string", "description": "Phone country dial code (optional)." },
+        "phoneNumber": { "type": "string", "description": "Mobile phone number (optional)." },
+        "passwordHash": { "type": "string", "description": "SHA-256 hash of user password (optional)." },
+        "photoUrl": { "type": "string", "description": "User avatar URL (optional)." },
+        "walletAddress": { "type": "string", "description": "Integrated or connected Web3 wallet address." },
+        "connectedProvider": { "type": "string", "enum": ["NovaVault", "MetaMask", "TrustWallet", "WalletConnect"] },
+        "ethBalance": { "type": "number" },
+        "maticBalance": { "type": "number" },
+        "bnbBalance": { "type": "number" },
+        "solBalance": { "type": "number" },
+        "usdcBalance": { "type": "number" },
+        "novaPoints": { "type": "integer" },
+        "referralCode": { "type": "string" },
+        "referredByCode": { "type": "string" },
+        "invitedCount": { "type": "integer" },
+        "activeTradersCount": { "type": "integer" },
+        "commissionEarnedEth": { "type": "number" },
+        "checkInStreak": { "type": "integer" },
+        "lastCheckInDay": { "type": "integer" },
+        "biometricEnabled": { "type": "boolean" },
+        "pinHash": { "type": "string", "description": "SHA-256 hash of 6-digit transaction PIN." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": [
+        "userId", "displayName", "walletAddress", "connectedProvider",
+        "ethBalance", "maticBalance", "bnbBalance", "solBalance", "usdcBalance",
+        "novaPoints", "referralCode", "invitedCount", "activeTradersCount",
+        "commissionEarnedEth", "checkInStreak", "lastCheckInDay",
+        "biometricEnabled", "createdAt", "updatedAt"
+      ]
+    },
+    "NftItem": {
+      "title": "NftItem",
+      "description": "Minted or listed digital collectible in the NovaNFT marketplace.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string" },
+        "creatorName": { "type": "string" },
+        "originCreator": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "collectionName": { "type": "string" },
+        "category": { "type": "string", "enum": ["Digital Art", "Music", "Collectibles", "New Drops", "Trending"] },
+        "rarity": { "type": "string", "enum": ["Common", "Rare", "Epic", "Legendary"] },
+        "mediaType": { "type": "string", "enum": ["Image", "Audio", "Video"] },
+        "mediaResKey": { "type": "string" },
+        "localMediaUri": { "type": "string" },
+        "ipfsCid": { "type": "string" },
+        "blockchain": { "type": "string", "enum": ["Polygon", "BNB Chain", "Ethereum", "Solana"] },
+        "listingType": { "type": "string", "enum": ["BUY_NOW", "AUCTION"] },
+        "priceCrypto": { "type": "number" },
+        "currencySymbol": { "type": "string", "enum": ["ETH", "MATIC", "BNB", "SOL"] },
+        "highestBid": { "type": "number" },
+        "highestBidderId": { "type": "string" },
+        "royaltyPercent": { "type": "integer" },
+        "listed": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["PUBLIC", "PRIVATE"] },
+        "traits": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "creatorId", "creatorName", "originCreator", "ownerId", "ownerName",
+        "title", "description", "collectionName", "category", "rarity",
+        "mediaType", "mediaResKey", "ipfsCid", "blockchain", "listingType",
+        "priceCrypto", "currencySymbol", "highestBid", "royaltyPercent",
+        "listed", "verified", "featured", "visibility", "traits",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "User wallet and NFT activity ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": { "type": "string", "enum": ["MINT", "PURCHASE", "SALE", "DEPOSIT", "SEND", "BID", "REWARD"] },
+        "title": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "gasFee": { "type": "number" },
+        "chain": { "type": "string" },
+        "counterpartyAddress": { "type": "string" },
+        "txHash": { "type": "string" },
+        "nftId": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "PENDING"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "txType", "title", "amount", "currency",
+        "gasFee", "chain", "counterpartyAddress", "txHash", "status", "createdAt"
+      ]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "Custom floor price alert configured by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "collectionName": { "type": "string" },
+        "targetFloorEth": { "type": "number" },
+        "condition": { "type": "string", "enum": ["BELOW", "ABOVE"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "collectionName", "targetFloorEth", "condition",
+        "active", "createdAt", "updatedAt"
+      ]
+    },
+    "RewardRedemption": {
+      "title": "RewardRedemption",
+      "description": "Redeemed NOVA reward voucher record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "rewardId": { "type": "string" },
+        "rewardTitle": { "type": "string" },
+        "pointsSpent": { "type": "integer" },
+        "voucherCode": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "USED"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rewardId", "rewardTitle", "pointsSpent", "voucherCode", "status", "createdAt"]
+    },
+    "PlatformConfig": {
+      "title": "PlatformConfig",
+      "description": "Marketplace fee and referral reward rules managed by admins.",
+      "type": "object",
+      "properties": {
+        "publicConfig": { "type": "boolean" },
+        "commissionPercent": { "type": "number" },
+        "referralBonusPoints": { "type": "integer" },
+        "dailyCheckInPoints": { "type": "integer" },
+        "featuredBannerTitle": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["publicConfig", "commissionPercent", "referralBonusPoints", "dailyCheckInPoints", "featuredBannerTitle", "updatedAt"]
+    },
+    "PlatformAnnouncement": {
+      "title": "PlatformAnnouncement",
+      "description": "Admin push notification broadcast item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "published", "createdBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile, Web3 balances, referral telemetry, and PIN/biometric flags."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Per-user crypto and NFT transaction history."
+    },
+    "/users/{userId}/price_alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "Per-user custom collection floor price alerts."
+    },
+    "/users/{userId}/redemptions/{redemptionId}": {
+      "schema": { "$ref": "#/entities/RewardRedemption" },
+      "description": "Per-user NOVA reward redemptions."
+    },
+    "/nfts/{nftId}": {
+      "schema": { "$ref": "#/entities/NftItem" },
+      "description": "Publicly listed and user-owned NFT collectibles."
+    },
+    "/platform_config/{configId}": {
+      "schema": { "$ref": "#/entities/PlatformConfig" },
+      "description": "Global marketplace commission and referral configuration."
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/PlatformAnnouncement" },
+      "description": "Admin broadcast announcements."
+    }
+  }
+}

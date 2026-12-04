@@ -1,0 +1,370 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        ('email' in request.auth.token &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email == 'rinkuk5383@gmail.com' &&
+          request.auth.token.email_verified == true)
+      );
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+        (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
+        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 64)) &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
+        (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128)) &&
+        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.walletAddress is string && data.walletAddress.size() >= 8 && data.walletAddress.size() <= 64 &&
+        data.connectedProvider in ['NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
+        data.ethBalance is number && data.ethBalance >= 0 &&
+        data.maticBalance is number && data.maticBalance >= 0 &&
+        data.bnbBalance is number && data.bnbBalance >= 0 &&
+        data.solBalance is number && data.solBalance >= 0 &&
+        data.usdcBalance is number && data.usdcBalance >= 0 &&
+        data.novaPoints is int && data.novaPoints >= 0 &&
+        data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24 &&
+        (!('referredByCode' in data) || (data.referredByCode is string && data.referredByCode.size() <= 24)) &&
+        data.invitedCount is int && data.invitedCount >= 0 &&
+        data.activeTradersCount is int && data.activeTradersCount >= 0 &&
+        data.commissionEarnedEth is number && data.commissionEarnedEth >= 0 &&
+        data.checkInStreak is int && data.checkInStreak >= 0 && data.checkInStreak <= 3650 &&
+        data.lastCheckInDay is int && data.lastCheckInDay >= 0 &&
+        data.biometricEnabled is bool &&
+        (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNft(data) {
+      return data.creatorId is string && data.creatorId.size() >= 1 && data.creatorId.size() <= 128 &&
+        data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80 &&
+        data.originCreator is string && data.originCreator.size() >= 1 && data.originCreator.size() <= 80 &&
+        data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.description is string && data.description.size() <= 600 &&
+        data.collectionName is string && data.collectionName.size() >= 1 && data.collectionName.size() <= 80 &&
+        data.category in ['Digital Art', 'Music', 'Collectibles', 'New Drops', 'Trending'] &&
+        data.rarity in ['Common', 'Rare', 'Epic', 'Legendary'] &&
+        data.mediaType in ['Image', 'Audio', 'Video'] &&
+        data.mediaResKey is string && data.mediaResKey.size() >= 1 && data.mediaResKey.size() <= 64 &&
+        (!('localMediaUri' in data) || (data.localMediaUri is string && data.localMediaUri.size() <= 500)) &&
+        data.ipfsCid is string && data.ipfsCid.size() >= 4 && data.ipfsCid.size() <= 128 &&
+        data.blockchain in ['Polygon', 'BNB Chain', 'Ethereum', 'Solana'] &&
+        data.listingType in ['BUY_NOW', 'AUCTION'] &&
+        data.priceCrypto is number && data.priceCrypto >= 0 &&
+        data.currencySymbol in ['ETH', 'MATIC', 'BNB', 'SOL'] &&
+        data.highestBid is number && data.highestBid >= 0 &&
+        (!('highestBidderId' in data) || (data.highestBidderId is string && data.highestBidderId.size() <= 128)) &&
+        data.royaltyPercent is int && data.royaltyPercent >= 0 && data.royaltyPercent <= 25 &&
+        data.listed is bool &&
+        data.verified is bool &&
+        data.featured is bool &&
+        data.visibility in ['PUBLIC', 'PRIVATE'] &&
+        data.traits is list && data.traits.size() <= 12 &&
+        (data.traits.size() == 0 || data.traits[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.txType in ['MINT', 'PURCHASE', 'SALE', 'DEPOSIT', 'SEND', 'BID', 'REWARD'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.amount is number && data.amount >= 0 &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
+        data.gasFee is number && data.gasFee >= 0 &&
+        data.chain is string && data.chain.size() >= 1 && data.chain.size() <= 32 &&
+        data.counterpartyAddress is string && data.counterpartyAddress.size() >= 1 && data.counterpartyAddress.size() <= 100 &&
+        data.txHash is string && data.txHash.size() >= 4 && data.txHash.size() <= 100 &&
+        (!('nftId' in data) || (data.nftId is string && data.nftId.size() <= 128)) &&
+        data.status in ['CONFIRMED', 'PENDING'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPriceAlert(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.collectionName is string && data.collectionName.size() >= 1 && data.collectionName.size() <= 80 &&
+        data.targetFloorEth is number && data.targetFloorEth > 0 &&
+        data.condition in ['BELOW', 'ABOVE'] &&
+        data.active is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRewardRedemption(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.rewardId is string && data.rewardId.size() >= 1 && data.rewardId.size() <= 64 &&
+        data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 100 &&
+        data.pointsSpent is int && data.pointsSpent > 0 &&
+        data.voucherCode is string && data.voucherCode.size() >= 4 && data.voucherCode.size() <= 40 &&
+        data.status in ['ACTIVE', 'USED'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPlatformConfig(data) {
+      return data.publicConfig is bool &&
+        data.commissionPercent is number && data.commissionPercent >= 0 && data.commissionPercent <= 20 &&
+        data.referralBonusPoints is int && data.referralBonusPoints >= 0 && data.referralBonusPoints <= 100000 &&
+        data.dailyCheckInPoints is int && data.dailyCheckInPoints >= 0 && data.dailyCheckInPoints <= 10000 &&
+        data.featuredBannerTitle is string && data.featuredBannerTitle.size() >= 1 && data.featuredBannerTitle.size() <= 100 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 400 &&
+        data.published is bool &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- Collection Rules ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'walletAddress', 'connectedProvider',
+          'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
+          'novaPoints', 'referralCode', 'invitedCount', 'activeTradersCount',
+          'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
+          'biometricEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'username', 'email', 'countryCode', 'phoneNumber', 'passwordHash',
+          'photoUrl', 'walletAddress', 'connectedProvider',
+          'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
+          'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
+          'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
+          'biometricEnabled', 'pinHash', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+        (isOwner(userId) || isAdmin()) &&
+        isValidUserProfile(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'username', 'email', 'countryCode', 'phoneNumber', 'passwordHash',
+          'photoUrl', 'walletAddress', 'connectedProvider',
+          'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
+          'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
+          'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
+          'biometricEnabled', 'pinHash', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      match /transactions/{txId} {
+        allow get: if isValidId(txId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(txId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'txType', 'title', 'amount', 'currency',
+            'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'status', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'txType', 'title', 'amount', 'currency',
+            'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'nftId', 'status', 'createdAt'
+          ]) &&
+          isValidWalletTransaction(incoming());
+        allow update, delete: if false;
+      }
+
+      match /price_alerts/{alertId} {
+        allow get: if isValidId(alertId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(alertId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'collectionName', 'targetFloorEth', 'condition', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'collectionName', 'targetFloorEth', 'condition', 'active', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidPriceAlert(incoming());
+        allow update: if isValidId(alertId) &&
+          (isOwner(userId) || isAdmin()) &&
+          isValidPriceAlert(incoming()) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'collectionName', 'targetFloorEth', 'condition', 'active', 'updatedAt'
+          ]);
+        allow delete: if isValidId(alertId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /redemptions/{redemptionId} {
+        allow get: if isValidId(redemptionId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(redemptionId) &&
+          isOwner(userId) &&
+          incoming().userId == request.auth.uid &&
+          incoming().keys().hasAll([
+            'userId', 'rewardId', 'rewardTitle', 'pointsSpent', 'voucherCode', 'status', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'rewardId', 'rewardTitle', 'pointsSpent', 'voucherCode', 'status', 'createdAt'
+          ]) &&
+          isValidRewardRedemption(incoming());
+        allow update, delete: if false;
+      }
+    }
+
+    match /nfts/{nftId} {
+      allow get: if isValidId(nftId) && isSignedIn() && (
+        existing().visibility == 'PUBLIC' ||
+        existing().ownerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.visibility == 'PUBLIC' ||
+        resource.data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isValidId(nftId) &&
+        isSignedIn() &&
+        incoming().creatorId == request.auth.uid &&
+        incoming().ownerId == request.auth.uid &&
+        (isAdmin() || (incoming().verified == false && incoming().featured == false)) &&
+        incoming().keys().hasAll([
+          'creatorId', 'creatorName', 'originCreator', 'ownerId', 'ownerName',
+          'title', 'description', 'collectionName', 'category', 'rarity',
+          'mediaType', 'mediaResKey', 'ipfsCid', 'blockchain', 'listingType',
+          'priceCrypto', 'currencySymbol', 'highestBid', 'royaltyPercent',
+          'listed', 'verified', 'featured', 'visibility', 'traits',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'creatorId', 'creatorName', 'originCreator', 'ownerId', 'ownerName',
+          'title', 'description', 'collectionName', 'category', 'rarity',
+          'mediaType', 'mediaResKey', 'localMediaUri', 'ipfsCid', 'blockchain', 'listingType',
+          'priceCrypto', 'currencySymbol', 'highestBid', 'highestBidderId', 'royaltyPercent',
+          'listed', 'verified', 'featured', 'visibility', 'traits',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidNft(incoming());
+
+      allow update: if isValidId(nftId) &&
+        isSignedIn() &&
+        isValidNft(incoming()) &&
+        incoming().creatorId == existing().creatorId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().blockchain == existing().blockchain &&
+        incoming().royaltyPercent == existing().royaltyPercent &&
+        (
+          // Admin moderation: verify or feature listing
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'verified', 'featured', 'listed', 'visibility', 'updatedAt'
+          ])) ||
+          // Owner listing update or transfer
+          (existing().ownerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerId', 'ownerName', 'listed', 'listingType', 'priceCrypto', 'visibility', 'updatedAt'
+            ])) ||
+          // Buyer instant purchase (Buy Now)
+          (existing().listed == true &&
+            existing().listingType == 'BUY_NOW' &&
+            existing().ownerId != request.auth.uid &&
+            incoming().ownerId == request.auth.uid &&
+            incoming().listed == false &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerId', 'ownerName', 'listed', 'updatedAt'
+            ])) ||
+          // Bidder auction bid
+          (existing().listed == true &&
+            existing().listingType == 'AUCTION' &&
+            existing().ownerId != request.auth.uid &&
+            incoming().ownerId == existing().ownerId &&
+            incoming().highestBid > existing().highestBid &&
+            incoming().highestBidderId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'highestBid', 'highestBidderId', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(nftId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /platform_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.publicConfig == true;
+      allow create, update, delete: if isValidId(configId) && isAdmin() &&
+        incoming().keys().hasAll([
+          'publicConfig', 'commissionPercent', 'referralBonusPoints', 'dailyCheckInPoints', 'featuredBannerTitle', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'publicConfig', 'commissionPercent', 'referralBonusPoints', 'dailyCheckInPoints', 'featuredBannerTitle', 'updatedAt'
+        ]) &&
+        isValidPlatformConfig(incoming());
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && isSignedIn() && (existing().published == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.published == true || isAdmin());
+      allow create: if isValidId(announcementId) && isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().keys().hasAll(['title', 'message', 'published', 'createdBy', 'createdAt']) &&
+        incoming().keys().hasOnly(['title', 'message', 'published', 'createdBy', 'createdAt']) &&
+        isValidAnnouncement(incoming());
+      allow update: if isValidId(announcementId) && isAdmin() &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        isValidAnnouncement(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'published']);
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /{path=**}/transactions/{txId} {
+      allow get, list: if isAdmin();
+    }
+  }
+}

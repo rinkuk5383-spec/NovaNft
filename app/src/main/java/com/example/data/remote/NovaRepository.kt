@@ -1,0 +1,983 @@
+package com.example.data.remote
+
+import android.content.Context
+import com.example.R
+import com.example.data.model.NftItem
+import com.example.data.model.NovaCatalog
+import com.example.data.model.PlatformAnnouncement
+import com.example.data.model.PlatformConfig
+import com.example.data.model.PriceAlert
+import com.example.data.model.RewardOption
+import com.example.data.model.RewardRedemption
+import com.example.data.model.UserProfile
+import com.example.data.model.WalletTransaction
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class NovaRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+    }
+
+    private fun <T> Flow<T>.logFirestoreErrors(op: OperationType, path: String, uid: String): Flow<T> =
+        catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val exceptionToLog = firestoreError ?: (error as? Exception)
+            if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, op, path)
+            }
+            throw error
+        }
+
+    fun observeUserProfile(userId: String): Flow<UserProfile?> = flow {
+        val uid = requireUserId()
+        require(uid == userId) { "Cannot observe another user's private profile." }
+        val path = "users/$userId"
+        emitAll(
+            db.collection("users").document(userId)
+                .snapshots()
+                .map { snap -> snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+                .logFirestoreErrors(OperationType.GET, path, uid)
+        )
+    }
+
+    fun observePublicNfts(): Flow<List<NftItem>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("nfts")
+                .whereEqualTo("visibility", "PUBLIC")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, "nfts", uid)
+        )
+    }
+
+    fun observeOwnedNfts(userId: String): Flow<List<NftItem>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("nfts")
+                .whereEqualTo("ownerId", userId)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, "nfts", uid)
+        )
+    }
+
+    fun observeTransactions(userId: String): Flow<List<WalletTransaction>> = flow {
+        val uid = requireUserId()
+        val path = "users/$userId/transactions"
+        emitAll(
+            db.collection("users").document(userId).collection("transactions")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, path, uid)
+        )
+    }
+
+    fun observePriceAlerts(userId: String): Flow<List<PriceAlert>> = flow {
+        val uid = requireUserId()
+        val path = "users/$userId/price_alerts"
+        emitAll(
+            db.collection("users").document(userId).collection("price_alerts")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PriceAlert::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, path, uid)
+        )
+    }
+
+    fun observeRedemptions(userId: String): Flow<List<RewardRedemption>> = flow {
+        val uid = requireUserId()
+        val path = "users/$userId/redemptions"
+        emitAll(
+            db.collection("users").document(userId).collection("redemptions")
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(RewardRedemption::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, path, uid)
+        )
+    }
+
+    fun observePlatformConfig(): Flow<PlatformConfig> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("platform_config").document("marketplace")
+                .snapshots()
+                .map { snap ->
+                    snap.toObject(PlatformConfig::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        ?: PlatformConfig()
+                }
+                .logFirestoreErrors(OperationType.GET, "platform_config/marketplace", uid)
+        )
+    }
+
+    fun observeAnnouncements(): Flow<List<PlatformAnnouncement>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("announcements")
+                .whereEqualTo("published", true)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PlatformAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logFirestoreErrors(OperationType.LIST, "announcements", uid)
+        )
+    }
+
+    suspend fun ensureUserProfile(
+        user: FirebaseUser,
+        draft: com.example.data.model.RegistrationDraft? = null
+    ): Result<Unit> {
+        val path = "users/${user.uid}"
+        return try {
+            val uid = requireUserId()
+            check(uid == user.uid) { "UID mismatch during profile initialization." }
+            val docRef = db.collection("users").document(uid)
+            val existing = docRef.get().await()
+            val cleanUsername = draft?.username?.trim()?.takeIf { it.isNotBlank() }?.take(40)
+            val cleanCountry = draft?.countryCode?.trim()?.takeIf { it.isNotBlank() }?.take(64)
+            val cleanPhone = draft?.phoneNumber?.trim()?.takeIf { it.isNotBlank() }?.take(24)
+            val cleanPassHash = draft?.passwordHash?.trim()?.takeIf { it.isNotBlank() }?.take(128)
+            val cleanRef = draft?.referralCode?.trim()?.uppercase()?.takeIf { it.length in 4..24 }
+
+            if (!existing.exists()) {
+                val safeName = (cleanUsername
+                    ?: user.displayName?.takeIf { it.isNotBlank() }
+                    ?: user.email?.substringBefore("@")
+                    ?: "Nova Collector").take(60)
+                val initialPoints = if (cleanRef != null) 1250L else 1000L
+                val payload = mapOf(
+                    "userId" to uid,
+                    "displayName" to safeName,
+                    "username" to cleanUsername,
+                    "email" to (draft?.email?.trim()?.takeIf { it.isNotBlank() } ?: user.email)?.take(120),
+                    "countryCode" to cleanCountry,
+                    "phoneNumber" to cleanPhone,
+                    "passwordHash" to cleanPassHash,
+                    "photoUrl" to user.photoUrl?.toString()?.take(500),
+                    "walletAddress" to NovaCatalog.generateWalletAddress(uid),
+                    "connectedProvider" to "NovaVault",
+                    "ethBalance" to 3.5,
+                    "maticBalance" to 1450.0,
+                    "bnbBalance" to 4.8,
+                    "solBalance" to 18.2,
+                    "usdcBalance" to 2500.0,
+                    "novaPoints" to initialPoints,
+                    "referralCode" to NovaCatalog.generateReferralCode(uid),
+                    "referredByCode" to cleanRef,
+                    "invitedCount" to 0L,
+                    "activeTradersCount" to 0L,
+                    "commissionEarnedEth" to 0.0,
+                    "checkInStreak" to 0L,
+                    "lastCheckInDay" to 0L,
+                    "biometricEnabled" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                docRef.set(payload).await()
+            } else if (draft != null) {
+                val updates = mapOf(
+                    "displayName" to cleanUsername?.take(60),
+                    "username" to cleanUsername,
+                    "countryCode" to cleanCountry,
+                    "phoneNumber" to cleanPhone,
+                    "passwordHash" to cleanPassHash,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ).filterValues { it != null }
+                if (updates.size > 1) {
+                    docRef.update(updates).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun mintNft(
+        profile: UserProfile,
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        mediaType: String,
+        mediaResKey: String,
+        localMediaUri: String?,
+        blockchain: String,
+        listingType: String,
+        priceCrypto: Double,
+        royaltyPercent: Long,
+        traits: List<String>
+    ): Result<String> {
+        val docRef = db.collection("nfts").document()
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim()
+            require(cleanTitle.length in 1..80) { "NFT title must be 1 to 80 characters." }
+            val cleanCollection = collectionName.trim().ifBlank { "Nova Originals" }.take(80)
+            require(priceCrypto >= 0.0) { "Price must be non-negative." }
+            require(royaltyPercent in 0L..25L) { "Royalty must be 0% to 25%." }
+
+            val currency = NovaCatalog.currencyForChain(blockchain)
+            val ipfsCid = NovaCatalog.generateIpfsCid("$uid:$cleanTitle")
+            val payload = mapOf(
+                "creatorId" to uid,
+                "creatorName" to profile.displayName.take(80),
+                "originCreator" to profile.displayName.take(80),
+                "ownerId" to uid,
+                "ownerName" to profile.displayName.take(80),
+                "title" to cleanTitle,
+                "description" to description.trim().take(600),
+                "collectionName" to cleanCollection,
+                "category" to category,
+                "rarity" to rarity,
+                "mediaType" to mediaType,
+                "mediaResKey" to mediaResKey,
+                "localMediaUri" to localMediaUri?.take(500),
+                "ipfsCid" to ipfsCid,
+                "blockchain" to blockchain,
+                "listingType" to listingType,
+                "priceCrypto" to priceCrypto,
+                "currencySymbol" to currency,
+                "highestBid" to if (listingType == "AUCTION") priceCrypto else 0.0,
+                "royaltyPercent" to royaltyPercent,
+                "listed" to true,
+                "verified" to false,
+                "featured" to false,
+                "visibility" to "PUBLIC",
+                "traits" to traits.take(12),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
+            docRef.set(payload).await()
+
+            val gasFee = when (blockchain) {
+                "Polygon" -> 0.004
+                "BNB Chain" -> 0.0015
+                "Solana" -> 0.00025
+                else -> 0.008
+            }
+            recordTransactionInternal(
+                uid = uid,
+                txType = "MINT",
+                title = "Minted $cleanTitle",
+                amount = gasFee,
+                currency = currency,
+                gasFee = gasFee,
+                chain = blockchain,
+                counterpartyAddress = NovaCatalog.smartContracts.firstOrNull { it.chain.contains(blockchain.split(" ").first()) }?.contractAddress
+                    ?: "0x94F2c8B10e4D93a7481C501B82A4E023F91C1180",
+                nftId = docRef.id
+            )
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "novaPoints" to FieldValue.increment(100L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(ipfsCid)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun buyNft(profile: UserProfile, nft: NftItem): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val balance = balanceForSymbol(profile, nft.currencySymbol)
+            require(balance >= nft.priceCrypto) {
+                "Insufficient ${nft.currencySymbol} balance (need ${nft.priceCrypto}, have $balance)."
+            }
+            val balanceField = balanceFieldForSymbol(nft.currencySymbol)
+            val newBalance = (balance - nft.priceCrypto).coerceAtLeast(0.0)
+
+            var targetNftId = nft.id
+            if (nft.showcaseOnly) {
+                val newDocRef = db.collection("nfts").document()
+                targetNftId = newDocRef.id
+                val payload = mapOf(
+                    "creatorId" to uid,
+                    "creatorName" to nft.creatorName.take(80),
+                    "originCreator" to nft.originCreator.ifBlank { nft.creatorName }.take(80),
+                    "ownerId" to uid,
+                    "ownerName" to profile.displayName.take(80),
+                    "title" to nft.title.take(80),
+                    "description" to nft.description.take(600),
+                    "collectionName" to nft.collectionName.take(80),
+                    "category" to nft.category,
+                    "rarity" to nft.rarity,
+                    "mediaType" to nft.mediaType,
+                    "mediaResKey" to nft.mediaResKey,
+                    "ipfsCid" to nft.ipfsCid,
+                    "blockchain" to nft.blockchain,
+                    "listingType" to nft.listingType,
+                    "priceCrypto" to nft.priceCrypto,
+                    "currencySymbol" to nft.currencySymbol,
+                    "highestBid" to 0.0,
+                    "royaltyPercent" to nft.royaltyPercent,
+                    "listed" to false,
+                    "verified" to false,
+                    "featured" to false,
+                    "visibility" to "PUBLIC",
+                    "traits" to nft.traits.take(12),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                newDocRef.set(payload).await()
+            } else {
+                require(nft.ownerId != uid) { "You already own this NFT." }
+                require(nft.listed && nft.listingType == "BUY_NOW") { "NFT is not available for instant buy." }
+                db.collection("nfts").document(nft.id).update(
+                    mapOf(
+                        "ownerId" to uid,
+                        "ownerName" to profile.displayName.take(80),
+                        "listed" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    balanceField to newBalance,
+                    "novaPoints" to FieldValue.increment(75L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "PURCHASE",
+                title = "Purchased ${nft.title}",
+                amount = nft.priceCrypto,
+                currency = nft.currencySymbol,
+                gasFee = 0.0025,
+                chain = nft.blockchain,
+                counterpartyAddress = nft.ownerName,
+                nftId = targetNftId
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "nfts/${nft.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun placeBid(profile: UserProfile, nft: NftItem, bidAmount: Double): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            val minBid = maxOf(nft.highestBid, nft.priceCrypto * 0.5)
+            require(bidAmount > minBid) { "Bid must exceed ${"%.3f".format(minBid)} ${nft.currencySymbol}." }
+            val balance = balanceForSymbol(profile, nft.currencySymbol)
+            require(balance >= bidAmount) { "Insufficient ${nft.currencySymbol} balance for bid." }
+
+            if (!nft.showcaseOnly) {
+                require(nft.ownerId != uid) { "Cannot bid on your own NFT." }
+                db.collection("nfts").document(nft.id).update(
+                    mapOf(
+                        "highestBid" to bidAmount,
+                        "highestBidderId" to uid,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "novaPoints" to FieldValue.increment(25L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "BID",
+                title = "Bid on ${nft.title}",
+                amount = bidAmount,
+                currency = nft.currencySymbol,
+                gasFee = 0.001,
+                chain = nft.blockchain,
+                counterpartyAddress = nft.ownerName,
+                nftId = nft.id
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "nfts/${nft.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleNftListing(nft: NftItem, newPrice: Double, listed: Boolean): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            require(nft.ownerId == uid && !nft.showcaseOnly) { "Only your owned NFTs can be relisted." }
+            require(newPrice >= 0.0) { "Price must be positive." }
+            db.collection("nfts").document(nft.id).update(
+                mapOf(
+                    "listed" to listed,
+                    "priceCrypto" to newPrice,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "nfts/${nft.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendCrypto(
+        profile: UserProfile,
+        recipientAddress: String,
+        symbol: String,
+        amount: Double,
+        chain: String
+    ): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            val cleanRecipient = recipientAddress.trim()
+            require(cleanRecipient.length in 8..100) { "Enter a valid wallet address." }
+            require(amount > 0.0) { "Amount must be greater than zero." }
+            val currentBal = balanceForSymbol(profile, symbol)
+            require(currentBal >= amount) { "Insufficient $symbol balance." }
+            val field = balanceFieldForSymbol(symbol)
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    field to (currentBal - amount).coerceAtLeast(0.0),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "SEND",
+                title = "Sent $symbol",
+                amount = amount,
+                currency = symbol,
+                gasFee = 0.0012,
+                chain = chain,
+                counterpartyAddress = cleanRecipient,
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun connectWeb3Wallet(provider: String, customAddress: String?): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uid"
+        return try {
+            val authedUid = requireUserId()
+            val addr = customAddress?.trim()?.takeIf { it.length in 8..64 }
+                ?: NovaCatalog.generateWalletAddress("$authedUid:$provider")
+            db.collection("users").document(authedUid).update(
+                mapOf(
+                    "connectedProvider" to provider,
+                    "walletAddress" to addr,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateSecuritySettings(biometricEnabled: Boolean, newPin: String?): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uid"
+        return try {
+            val authedUid = requireUserId()
+            val updates = mutableMapOf<String, Any>(
+                "biometricEnabled" to biometricEnabled,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (newPin != null) {
+                require(newPin.length == 6 && newPin.all { it.isDigit() }) { "PIN must be 6 digits." }
+                updates["pinHash"] = NovaCatalog.hashPin(newPin)
+            }
+            db.collection("users").document(authedUid).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun claimDailyCheckIn(profile: UserProfile, rewardPoints: Long): Result<Long> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            val today = System.currentTimeMillis() / 86_400_000L
+            require(profile.lastCheckInDay < today) { "Today's check-in reward has already been claimed." }
+            val nextStreak = if (profile.lastCheckInDay == today - 1L) profile.checkInStreak + 1L else 1L
+            val bonus = rewardPoints + (nextStreak.coerceAtMost(7L) - 1L) * 10L
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "checkInStreak" to nextStreak,
+                    "lastCheckInDay" to today,
+                    "novaPoints" to FieldValue.increment(bonus),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "REWARD",
+                title = "Day $nextStreak Check-In Bonus",
+                amount = bonus.toDouble(),
+                currency = "NOVA",
+                gasFee = 0.0,
+                chain = "Polygon",
+                counterpartyAddress = "NovaRewardsVault",
+                nftId = null
+            )
+            Result.success(bonus)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun applyReferralCode(profile: UserProfile, code: String, bonusPoints: Long): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            val cleanCode = code.trim().uppercase()
+            require(cleanCode.length in 4..24) { "Enter a valid referral code." }
+            require(cleanCode != profile.referralCode) { "You cannot apply your own referral code." }
+            require(profile.referredByCode.isNullOrBlank()) { "Referral code already linked to your account." }
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "referredByCode" to cleanCode,
+                    "novaPoints" to FieldValue.increment(bonusPoints),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "REWARD",
+                title = "Referral Bonus ($cleanCode)",
+                amount = bonusPoints.toDouble(),
+                currency = "NOVA",
+                gasFee = 0.0,
+                chain = "Polygon",
+                counterpartyAddress = cleanCode,
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun redeemReward(profile: UserProfile, reward: RewardOption): Result<String> {
+        val path = "users/${profile.userId}/redemptions"
+        return try {
+            val uid = requireUserId()
+            require(profile.novaPoints >= reward.costPoints) { "Not enough NOVA points." }
+            val voucher = "NOVA-${reward.id.take(4).uppercase()}-${(1000..9999).random()}"
+            val redemptionRef = db.collection("users").document(uid).collection("redemptions").document()
+            redemptionRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "rewardId" to reward.id,
+                    "rewardTitle" to reward.title.take(100),
+                    "pointsSpent" to reward.costPoints,
+                    "voucherCode" to voucher,
+                    "status" to "ACTIVE",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "novaPoints" to FieldValue.increment(-reward.costPoints),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(voucher)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addPriceAlert(collectionName: String, targetFloorEth: Double, condition: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val docRef = db.collection("users").document(uid).collection("price_alerts").document()
+        return try {
+            val authedUid = requireUserId()
+            require(targetFloorEth > 0.0) { "Target price must be greater than zero." }
+            db.collection("users").document(authedUid).collection("price_alerts").document(docRef.id).set(
+                mapOf(
+                    "userId" to authedUid,
+                    "collectionName" to collectionName.take(80),
+                    "targetFloorEth" to targetFloorEth,
+                    "condition" to condition,
+                    "active" to true,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePriceAlert(alert: PriceAlert, active: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uid/price_alerts/${alert.id}"
+        return try {
+            val authedUid = requireUserId()
+            db.collection("users").document(authedUid).collection("price_alerts").document(alert.id).update(
+                mapOf(
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deletePriceAlert(alertId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uid/price_alerts/$alertId"
+        return try {
+            val authedUid = requireUserId()
+            db.collection("users").document(authedUid).collection("price_alerts").document(alertId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("users")
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.novaPoints }
+                }
+                .logFirestoreErrors(OperationType.LIST, "users", uid)
+        )
+    }
+
+    fun observeAllNftsForAdmin(): Flow<List<NftItem>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("nfts")
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(OperationType.LIST, "nfts", uid)
+        )
+    }
+
+    fun observeAllTransactionsForAdmin(): Flow<List<WalletTransaction>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collectionGroup("transactions")
+                .limit(100)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(OperationType.LIST, "transactions", uid)
+        )
+    }
+
+    fun observeAllAnnouncementsForAdmin(): Flow<List<PlatformAnnouncement>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("announcements")
+                .limit(50)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(PlatformAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(OperationType.LIST, "announcements", uid)
+        )
+    }
+
+    suspend fun adminModerateNft(
+        nftId: String,
+        verified: Boolean,
+        featured: Boolean,
+        listed: Boolean,
+        visibility: String
+    ): Result<Unit> {
+        val path = "nfts/$nftId"
+        return try {
+            requireUserId()
+            val cleanVisibility = if (visibility == "PRIVATE") "PRIVATE" else "PUBLIC"
+            db.collection("nfts").document(nftId).update(
+                mapOf(
+                    "verified" to verified,
+                    "featured" to featured,
+                    "listed" to listed,
+                    "visibility" to cleanVisibility,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteNft(nftId: String): Result<Unit> {
+        val path = "nfts/$nftId"
+        return try {
+            requireUserId()
+            db.collection("nfts").document(nftId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateUserPoints(targetUserId: String, newPoints: Long): Result<Unit> {
+        val path = "users/$targetUserId"
+        return try {
+            requireUserId()
+            val safePoints = newPoints.coerceAtLeast(0L)
+            db.collection("users").document(targetUserId).update(
+                mapOf(
+                    "novaPoints" to safePoints,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdatePlatformConfig(
+        commissionPercent: Double,
+        referralBonusPoints: Long,
+        dailyCheckInPoints: Long,
+        featuredBannerTitle: String
+    ): Result<Unit> {
+        val path = "platform_config/marketplace"
+        return try {
+            requireUserId()
+            db.collection("platform_config").document("marketplace").set(
+                mapOf(
+                    "publicConfig" to true,
+                    "commissionPercent" to commissionPercent.coerceIn(0.0, 20.0),
+                    "referralBonusPoints" to referralBonusPoints.coerceIn(0L, 100000L),
+                    "dailyCheckInPoints" to dailyCheckInPoints.coerceIn(0L, 10000L),
+                    "featuredBannerTitle" to featuredBannerTitle.trim().ifBlank { "Genesis Nebula Drop" }.take(100),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminPublishAnnouncement(title: String, message: String): Result<Unit> {
+        val docRef = db.collection("announcements").document()
+        return try {
+            val uid = requireUserId()
+            db.collection("announcements").document(docRef.id).set(
+                mapOf(
+                    "title" to title.trim().take(100),
+                    "message" to message.trim().take(400),
+                    "published" to true,
+                    "createdBy" to uid,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminToggleAnnouncement(announcementId: String, published: Boolean): Result<Unit> {
+        val path = "announcements/$announcementId"
+        return try {
+            requireUserId()
+            db.collection("announcements").document(announcementId).update(
+                mapOf("published" to published)
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteAnnouncement(announcementId: String): Result<Unit> {
+        val path = "announcements/$announcementId"
+        return try {
+            requireUserId()
+            db.collection("announcements").document(announcementId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun recordTransactionInternal(
+        uid: String,
+        txType: String,
+        title: String,
+        amount: Double,
+        currency: String,
+        gasFee: Double,
+        chain: String,
+        counterpartyAddress: String,
+        nftId: String?
+    ) {
+        val txRef = db.collection("users").document(uid).collection("transactions").document()
+        val payload = mapOf(
+            "userId" to uid,
+            "txType" to txType,
+            "title" to title.take(100),
+            "amount" to amount.coerceAtLeast(0.0),
+            "currency" to currency.take(16),
+            "gasFee" to gasFee.coerceAtLeast(0.0),
+            "chain" to chain.take(32),
+            "counterpartyAddress" to counterpartyAddress.take(100),
+            "txHash" to NovaCatalog.generateTxHash("$uid:$title"),
+            "nftId" to nftId,
+            "status" to "CONFIRMED",
+            "createdAt" to FieldValue.serverTimestamp()
+        ).filterValues { it != null }
+        txRef.set(payload).await()
+    }
+
+    private fun balanceForSymbol(profile: UserProfile, symbol: String): Double = when (symbol) {
+        "ETH" -> profile.ethBalance
+        "MATIC" -> profile.maticBalance
+        "BNB" -> profile.bnbBalance
+        "SOL" -> profile.solBalance
+        "USDC" -> profile.usdcBalance
+        else -> 0.0
+    }
+
+    private fun balanceFieldForSymbol(symbol: String): String = when (symbol) {
+        "ETH" -> "ethBalance"
+        "MATIC" -> "maticBalance"
+        "BNB" -> "bnbBalance"
+        "SOL" -> "solBalance"
+        else -> "usdcBalance"
+    }
+}

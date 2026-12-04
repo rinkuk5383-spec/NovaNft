@@ -1,0 +1,6 @@
+{
+  "name": "NovaNFT",
+  "description": "Modern Web3 NFT Marketplace and Digital Collectibles platform with integrated crypto wallet, live market analytics, no-code minting, and referral rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

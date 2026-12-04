@@ -1,0 +1,199 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
+data class RegistrationDraft(
+    val username: String? = null,
+    val email: String? = null,
+    val countryCode: String? = null,
+    val phoneNumber: String? = null,
+    val passwordHash: String? = null,
+    val referralCode: String? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "Nova Collector",
+    val username: String? = null,
+    val email: String? = null,
+    val countryCode: String? = null,
+    val phoneNumber: String? = null,
+    val passwordHash: String? = null,
+    val photoUrl: String? = null,
+    val walletAddress: String = "0x0000...0000",
+    val connectedProvider: String = "NovaVault",
+    val ethBalance: Double = 3.5,
+    val maticBalance: Double = 1450.0,
+    val bnbBalance: Double = 4.8,
+    val solBalance: Double = 18.2,
+    val usdcBalance: Double = 2500.0,
+    val novaPoints: Long = 1000L,
+    val referralCode: String = "NOVA1000",
+    val referredByCode: String? = null,
+    val invitedCount: Long = 0L,
+    val activeTradersCount: Long = 0L,
+    val commissionEarnedEth: Double = 0.0,
+    val checkInStreak: Long = 0L,
+    val lastCheckInDay: Long = 0L,
+    val biometricEnabled: Boolean = false,
+    val pinHash: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class NftItem(
+    @DocumentId val id: String = "",
+    val creatorId: String = "",
+    val creatorName: String = "",
+    val originCreator: String = "",
+    val ownerId: String = "",
+    val ownerName: String = "",
+    val title: String = "",
+    val description: String = "",
+    val collectionName: String = "",
+    val category: String = "Digital Art",
+    val rarity: String = "Rare",
+    val mediaType: String = "Image",
+    val mediaResKey: String = "img_nft_cyber_oni",
+    val localMediaUri: String? = null,
+    val ipfsCid: String = "",
+    val blockchain: String = "Polygon",
+    val listingType: String = "BUY_NOW",
+    val priceCrypto: Double = 0.0,
+    val currencySymbol: String = "ETH",
+    val highestBid: Double = 0.0,
+    val highestBidderId: String? = null,
+    val royaltyPercent: Long = 7L,
+    val listed: Boolean = true,
+    val verified: Boolean = false,
+    val featured: Boolean = false,
+    val visibility: String = "PUBLIC",
+    val traits: List<String> = emptyList(),
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+    @get:com.google.firebase.firestore.Exclude val showcaseOnly: Boolean = false
+)
+
+@Keep
+@IgnoreExtraProperties
+data class WalletTransaction(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val txType: String = "PURCHASE",
+    val title: String = "",
+    val amount: Double = 0.0,
+    val currency: String = "ETH",
+    val gasFee: Double = 0.0,
+    val chain: String = "Polygon",
+    val counterpartyAddress: String = "",
+    val txHash: String = "",
+    val nftId: String? = null,
+    val status: String = "CONFIRMED",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PriceAlert(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val collectionName: String = "",
+    val targetFloorEth: Double = 1.0,
+    val condition: String = "BELOW",
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class RewardRedemption(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val rewardId: String = "",
+    val rewardTitle: String = "",
+    val pointsSpent: Long = 0L,
+    val voucherCode: String = "",
+    val status: String = "ACTIVE",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PlatformConfig(
+    @DocumentId val id: String = "marketplace",
+    val publicConfig: Boolean = true,
+    val commissionPercent: Double = 2.5,
+    val referralBonusPoints: Long = 250L,
+    val dailyCheckInPoints: Long = 50L,
+    val featuredBannerTitle: String = "Genesis Nebula Drop",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class PlatformAnnouncement(
+    @DocumentId val id: String = "",
+    val title: String = "",
+    val message: String = "",
+    val published: Boolean = true,
+    val createdBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class CollectionStat(
+    val rank: Int,
+    val name: String,
+    val chain: String,
+    val floorEth: Double,
+    val volume24hEth: Double,
+    val change24hPercent: Double,
+    val ownersCount: Int,
+    val verified: Boolean,
+    val coverResKey: String
+)
+
+data class RewardOption(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val costPoints: Long,
+    val badge: String
+)
+
+data class MarketPoint(
+    val label: String,
+    val value: Float
+)
+
+data class NftFilterState(
+    val searchQuery: String = "",
+    val category: String = "All",
+    val blockchain: String = "All",
+    val rarity: String = "All",
+    val listingType: String = "All",
+    val maxPrice: Double = 10.0
+)
+
+data class SmartContractSpec(
+    val standard: String,
+    val chain: String,
+    val contractAddress: String,
+    val ipfsGateway: String,
+    val royaltyEip: String
+)
