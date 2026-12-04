@@ -395,4 +395,60 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
     })
   );
   await assertSucceeds(realAdminDb.collection("announcements").doc("ann_1").delete());
+
+  // Customer deposit & withdrawal transactions + app_installs tracking
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 3700.0,
+      totalDepositedUsd: 500.0,
+      depositCount: 1,
+      totalWithdrawnUsd: 150.0,
+      withdrawalCount: 1,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_1").set({
+      userId: ALICE_UID,
+      txType: "DEPOSIT",
+      title: "Added 500.00 USDC via UPI",
+      amount: 500.0,
+      currency: "USDC",
+      gasFee: 0.0,
+      chain: "Multi-Chain",
+      counterpartyAddress: "UPI / Bank Transfer",
+      txHash: "0xdep12345678",
+      status: "CONFIRMED",
+      createdAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_1").set({
+      userId: ALICE_UID,
+      txType: "WITHDRAW",
+      title: "Withdrew 150.00 USDC",
+      amount: 150.0,
+      currency: "USDC",
+      gasFee: 0.5,
+      chain: "Multi-Chain",
+      counterpartyAddress: "user@upi",
+      txHash: "0xwd12345678",
+      status: "CONFIRMED",
+      createdAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("app_installs").doc(ALICE_UID).set({
+      installId: "inst_alice_device_01",
+      userId: ALICE_UID,
+      deviceModel: "Pixel 9",
+      countryLocale: "IN",
+      registered: true,
+      installedAt: past,
+      updatedAt: past,
+    })
+  );
+  // Non-admin cannot list all app_installs; admin can
+  await assertFails(aliceDb.collection("app_installs").get());
+  await assertSucceeds(realAdminDb.collection("app_installs").get());
 });

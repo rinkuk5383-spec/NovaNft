@@ -14,6 +14,8 @@ val NeonViolet = Color(0xFF8B5CF6)
 val AcidMint = Color(0xFF10B981)
 val AmberGold = Color(0xFFF59E0B)
 val CoralCrimson = Color(0xFFF43F5E)
+val ProfileGreenSurface = Color(0xFF0A291F)
+val ProfileRedSurface = Color(0xFF2C0F19)
 
 val TextPrimary = Color(0xFFF8FAFC)
 val TextSecondary = Color(0xFF94A3B8)

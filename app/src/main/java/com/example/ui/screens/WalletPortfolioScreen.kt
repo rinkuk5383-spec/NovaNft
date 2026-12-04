@@ -25,7 +25,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -91,11 +93,15 @@ fun WalletPortfolioScreen(
     onOpenNftDetail: (NftItem) -> Unit,
     onToggleListing: (NftItem, Double, Boolean) -> Unit,
     onSendCrypto: (recipient: String, symbol: String, amount: Double, chain: String) -> Unit,
+    onDepositFunds: (symbol: String, amount: Double, sourceMethod: String, chain: String) -> Unit,
+    onWithdrawFunds: (symbol: String, amount: Double, destination: String, chain: String) -> Unit,
     onNotify: (String) -> Unit
 ) {
     val context = LocalContext.current
     var showReceiveSheet by remember { mutableStateOf(false) }
     var showSendSheet by remember { mutableStateOf(false) }
+    var showDepositSheet by remember { mutableStateOf(false) }
+    var showWithdrawSheet by remember { mutableStateOf(false) }
     var txFilter by remember { mutableStateOf("ALL") }
     var relistTarget by remember { mutableStateOf<NftItem?>(null) }
 
@@ -184,19 +190,45 @@ fun WalletPortfolioScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy wallet address", tint = NeonCyan, modifier = Modifier.size(14.dp))
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
+                            onClick = { showDepositSheet = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wallet_deposit_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Add Funds")
+                        }
+                        Button(
+                            onClick = { showWithdrawSheet = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonViolet, contentColor = TextPrimary),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wallet_withdraw_button")
+                        ) {
+                            Icon(Icons.Rounded.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Withdraw")
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
                             onClick = { showSendSheet = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("wallet_send_button")
                         ) {
-                            Icon(Icons.Rounded.ArrowUpward, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Send")
+                            Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Send", color = TextPrimary)
                         }
                         OutlinedButton(
                             onClick = { showReceiveSheet = true },
@@ -206,7 +238,7 @@ fun WalletPortfolioScreen(
                                 .testTag("wallet_receive_button")
                         ) {
                             Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text("Receive", color = TextPrimary)
                         }
                         OutlinedButton(
@@ -215,7 +247,7 @@ fun WalletPortfolioScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = NeonViolet, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text("Link", color = TextPrimary)
                         }
                     }
@@ -338,7 +370,7 @@ fun WalletPortfolioScreen(
             Text("Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("ALL", "PURCHASE", "MINT", "BID", "SEND", "REWARD")) { type ->
+                items(listOf("ALL", "DEPOSIT", "WITHDRAW", "PURCHASE", "MINT", "BID", "SEND", "REWARD")) { type ->
                     FilterChip(
                         selected = txFilter == type,
                         onClick = { txFilter = type },
@@ -367,13 +399,13 @@ fun WalletPortfolioScreen(
                         modifier = Modifier.padding(12.dp)
                     ) {
                         val icon = when (tx.txType) {
-                            "SEND" -> Icons.Rounded.ArrowUpward
-                            "REWARD" -> Icons.Rounded.ArrowDownward
+                            "SEND", "WITHDRAW" -> Icons.Rounded.ArrowUpward
+                            "REWARD", "DEPOSIT" -> Icons.Rounded.ArrowDownward
                             else -> Icons.Rounded.SwapHoriz
                         }
                         val tint = when (tx.txType) {
-                            "REWARD" -> AcidMint
-                            "SEND" -> CoralCrimson
+                            "REWARD", "DEPOSIT" -> AcidMint
+                            "SEND", "WITHDRAW" -> CoralCrimson
                             else -> NeonCyan
                         }
                         Box(
@@ -507,6 +539,142 @@ fun WalletPortfolioScreen(
                         .height(50.dp)
                 ) {
                     Text("Authorize & Send", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showDepositSheet && profile != null) {
+        var depositAmount by remember { mutableStateOf("250") }
+        var depositSymbol by remember { mutableStateOf("USDC") }
+        var depositChain by remember { mutableStateOf("Polygon") }
+        var depositMethod by remember { mutableStateOf("UPI / Bank Transfer") }
+
+        ModalBottomSheet(
+            onDismissRequest = { showDepositSheet = false },
+            containerColor = ObsidianSurface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text("Add Funds (Deposit)", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Select currency and deposit method to fund your NovaVault.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("USDC" to "Polygon", "ETH" to "Ethereum", "MATIC" to "Polygon", "BNB" to "BNB Chain", "SOL" to "Solana")) { (sym, chain) ->
+                        FilterChip(
+                            selected = depositSymbol == sym,
+                            onClick = {
+                                depositSymbol = sym
+                                depositChain = chain
+                            },
+                            label = { Text(sym) }
+                        )
+                    }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("UPI / Bank Transfer", "Debit / Credit Card", "External Crypto Wallet")) { method ->
+                        FilterChip(
+                            selected = depositMethod == method,
+                            onClick = { depositMethod = method },
+                            label = { Text(method) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = depositAmount,
+                    onValueChange = { depositAmount = it },
+                    label = { Text("Deposit Amount ($depositSymbol)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("deposit_amount_input")
+                )
+                Button(
+                    onClick = {
+                        val amt = depositAmount.toDoubleOrNull() ?: 0.0
+                        onDepositFunds(depositSymbol, amt, depositMethod, depositChain)
+                        showDepositSheet = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("confirm_deposit_button")
+                ) {
+                    Text("Confirm & Add Funds", style = MaterialTheme.typography.titleMedium)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showWithdrawSheet && profile != null) {
+        var withdrawAmount by remember { mutableStateOf("100") }
+        var withdrawSymbol by remember { mutableStateOf("USDC") }
+        var withdrawChain by remember { mutableStateOf("Polygon") }
+        var withdrawDest by remember { mutableStateOf("") }
+
+        ModalBottomSheet(
+            onDismissRequest = { showWithdrawSheet = false },
+            containerColor = ObsidianSurface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Text("Withdraw Funds", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Transfer funds to your bank, UPI ID, or external Web3 wallet.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("USDC" to "Polygon", "ETH" to "Ethereum", "MATIC" to "Polygon", "BNB" to "BNB Chain", "SOL" to "Solana")) { (sym, chain) ->
+                        FilterChip(
+                            selected = withdrawSymbol == sym,
+                            onClick = {
+                                withdrawSymbol = sym
+                                withdrawChain = chain
+                            },
+                            label = { Text(sym) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = withdrawDest,
+                    onValueChange = { withdrawDest = it },
+                    label = { Text("UPI ID / Bank Account / Wallet Address") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("withdraw_destination_input")
+                )
+                OutlinedTextField(
+                    value = withdrawAmount,
+                    onValueChange = { withdrawAmount = it },
+                    label = { Text("Withdraw Amount ($withdrawSymbol)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("withdraw_amount_input")
+                )
+                Button(
+                    onClick = {
+                        val amt = withdrawAmount.toDoubleOrNull() ?: 0.0
+                        onWithdrawFunds(withdrawSymbol, amt, withdrawDest, withdrawChain)
+                        showWithdrawSheet = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NeonViolet, contentColor = TextPrimary),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("confirm_withdraw_button")
+                ) {
+                    Text("Confirm Withdrawal", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }

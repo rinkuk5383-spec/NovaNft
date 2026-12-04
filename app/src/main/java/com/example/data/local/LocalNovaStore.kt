@@ -1,0 +1,1249 @@
+package com.example.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import com.example.data.model.AppInstallRecord
+import com.example.data.model.NftItem
+import com.example.data.model.NovaCatalog
+import com.example.data.model.PlatformAnnouncement
+import com.example.data.model.PlatformConfig
+import com.example.data.model.PriceAlert
+import com.example.data.model.RewardOption
+import com.example.data.model.RewardRedemption
+import com.example.data.model.UserProfile
+import com.example.data.model.WalletTransaction
+import java.util.Locale
+import com.google.firebase.Timestamp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
+
+/**
+ * Persistent on-device store for direct OTP registration/login and instant Customer <-> Admin sync
+ * without forcing users to create or sign into a Gmail/Google account.
+ */
+class LocalNovaStore private constructor(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val lock = Any()
+
+    private val _activeLocalUserId = MutableStateFlow<String?>(null)
+    val activeLocalUserId: StateFlow<String?> = _activeLocalUserId.asStateFlow()
+
+    private val _users = MutableStateFlow<List<UserProfile>>(emptyList())
+    val users: StateFlow<List<UserProfile>> = _users.asStateFlow()
+
+    private val _nfts = MutableStateFlow<List<NftItem>>(emptyList())
+    val nfts: StateFlow<List<NftItem>> = _nfts.asStateFlow()
+
+    private val _transactions = MutableStateFlow<List<WalletTransaction>>(emptyList())
+    val transactions: StateFlow<List<WalletTransaction>> = _transactions.asStateFlow()
+
+    private val _alerts = MutableStateFlow<List<PriceAlert>>(emptyList())
+    val alerts: StateFlow<List<PriceAlert>> = _alerts.asStateFlow()
+
+    private val _redemptions = MutableStateFlow<List<RewardRedemption>>(emptyList())
+    val redemptions: StateFlow<List<RewardRedemption>> = _redemptions.asStateFlow()
+
+    private val _platformConfig = MutableStateFlow(PlatformConfig())
+    val platformConfig: StateFlow<PlatformConfig> = _platformConfig.asStateFlow()
+
+    private val _announcements = MutableStateFlow<List<PlatformAnnouncement>>(emptyList())
+    val announcements: StateFlow<List<PlatformAnnouncement>> = _announcements.asStateFlow()
+
+    private val _installs = MutableStateFlow<List<AppInstallRecord>>(emptyList())
+    val installs: StateFlow<List<AppInstallRecord>> = _installs.asStateFlow()
+
+    init {
+        loadFromDisk()
+    }
+
+    private fun loadFromDisk() {
+        synchronized(lock) {
+            _activeLocalUserId.value = prefs.getString(KEY_ACTIVE_UID, null)
+            _users.value = parseUsers(prefs.getString(KEY_USERS, null))
+            _nfts.value = parseNfts(prefs.getString(KEY_NFTS, null))
+            _transactions.value = parseTransactions(prefs.getString(KEY_TXS, null))
+            _alerts.value = parseAlerts(prefs.getString(KEY_ALERTS, null))
+            _redemptions.value = parseRedemptions(prefs.getString(KEY_REDEMPTIONS, null))
+            _platformConfig.value = parseConfig(prefs.getString(KEY_CONFIG, null))
+            _announcements.value = parseAnnouncements(prefs.getString(KEY_ANNOUNCEMENTS, null))
+            _installs.value = parseInstalls(prefs.getString(KEY_INSTALLS, null))
+        }
+    }
+
+    private fun persistLocked() {
+        prefs.edit()
+            .putString(KEY_ACTIVE_UID, _activeLocalUserId.value)
+            .putString(KEY_USERS, serializeUsers(_users.value))
+            .putString(KEY_NFTS, serializeNfts(_nfts.value))
+            .putString(KEY_TXS, serializeTransactions(_transactions.value))
+            .putString(KEY_ALERTS, serializeAlerts(_alerts.value))
+            .putString(KEY_REDEMPTIONS, serializeRedemptions(_redemptions.value))
+            .putString(KEY_CONFIG, serializeConfig(_platformConfig.value))
+            .putString(KEY_ANNOUNCEMENTS, serializeAnnouncements(_announcements.value))
+            .putString(KEY_INSTALLS, serializeInstalls(_installs.value))
+            .apply()
+    }
+
+    fun getOrCreateDeviceInstallId(): String = synchronized(lock) {
+        val existing = prefs.getString(KEY_DEVICE_INSTALL_ID, null)
+        if (!existing.isNullOrBlank()) return existing
+        val generated = "inst_${UUID.randomUUID().toString().replace("-", "").take(14)}"
+        prefs.edit().putString(KEY_DEVICE_INSTALL_ID, generated).apply()
+        generated
+    }
+
+    fun recordCustomerAppDownload(registeredUserId: String? = null) {
+        synchronized(lock) {
+            val installId = getOrCreateDeviceInstallId()
+            val now = Timestamp.now()
+            val model = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }.take(120)
+            val locale = Locale.getDefault().country.ifBlank { "GLOBAL" }.take(64)
+            val currentList = _installs.value.toMutableList()
+            val idx = currentList.indexOfFirst { it.installId == installId }
+            if (idx < 0) {
+                currentList.add(
+                    0,
+                    AppInstallRecord(
+                        id = installId,
+                        installId = installId,
+                        userId = registeredUserId,
+                        deviceModel = model,
+                        countryLocale = locale,
+                        registered = !registeredUserId.isNullOrBlank(),
+                        installedAt = now,
+                        updatedAt = now
+                    )
+                )
+            } else if (!registeredUserId.isNullOrBlank()) {
+                val prev = currentList[idx]
+                currentList[idx] = prev.copy(
+                    userId = registeredUserId,
+                    registered = true,
+                    updatedAt = now
+                )
+            }
+            _installs.value = currentList
+            persistLocked()
+        }
+    }
+
+    fun registerWithOtp(
+        username: String,
+        password: String,
+        email: String,
+        countryCode: String,
+        phoneNumber: String?,
+        referralCode: String?
+    ): Result<UserProfile> = synchronized(lock) {
+        val cleanUser = username.trim().take(40)
+        val cleanEmail = email.trim().lowercase().take(120)
+        val cleanPhone = phoneNumber?.trim()?.takeIf { it.isNotBlank() }?.take(24)
+        val cleanCountry = countryCode.trim().take(64)
+        val cleanRef = referralCode?.trim()?.uppercase()?.takeIf { it.length in 4..24 }
+
+        val duplicate = _users.value.firstOrNull {
+            it.email.equals(cleanEmail, ignoreCase = true) ||
+                it.username.equals(cleanUser, ignoreCase = true)
+        }
+        if (duplicate != null) {
+            return Result.failure(IllegalArgumentException("Account with this username or email already exists. Please log in."))
+        }
+
+        val uid = "otp_${shortHash("$cleanEmail:${System.currentTimeMillis()}")}"
+        val now = Timestamp.now()
+        val bonusPoints = if (cleanRef != null) _platformConfig.value.referralBonusPoints else 0L
+        val profile = UserProfile(
+            id = uid,
+            userId = uid,
+            displayName = cleanUser.take(60),
+            username = cleanUser,
+            email = cleanEmail,
+            countryCode = cleanCountry,
+            phoneNumber = cleanPhone,
+            passwordHash = NovaCatalog.hashPassword(password),
+            walletAddress = NovaCatalog.generateWalletAddress(uid),
+            connectedProvider = "NovaVault",
+            ethBalance = 3.5,
+            maticBalance = 1450.0,
+            bnbBalance = 4.8,
+            solBalance = 18.2,
+            usdcBalance = 2500.0,
+            novaPoints = 1000L + bonusPoints,
+            referralCode = NovaCatalog.generateReferralCode(uid),
+            referredByCode = cleanRef,
+            invitedCount = 0L,
+            activeTradersCount = 0L,
+            commissionEarnedEth = 0.0,
+            checkInStreak = 0L,
+            lastCheckInDay = 0L,
+            biometricEnabled = false,
+            pinHash = null,
+            createdAt = now,
+            updatedAt = now
+        )
+
+        val updatedUsers = _users.value.toMutableList()
+        if (cleanRef != null) {
+            val inviterIdx = updatedUsers.indexOfFirst { it.referralCode.equals(cleanRef, ignoreCase = true) }
+            if (inviterIdx >= 0) {
+                val inviter = updatedUsers[inviterIdx]
+                updatedUsers[inviterIdx] = inviter.copy(
+                    invitedCount = inviter.invitedCount + 1L,
+                    novaPoints = inviter.novaPoints + _platformConfig.value.referralBonusPoints,
+                    updatedAt = now
+                )
+            }
+        }
+        updatedUsers.add(0, profile)
+        _users.value = updatedUsers
+        _activeLocalUserId.value = uid
+
+        // Mark this device install as registered (or create a fresh install record if new user on same device)
+        val installId = getOrCreateDeviceInstallId()
+        val installsList = _installs.value.toMutableList()
+        val existingIdx = installsList.indexOfFirst { it.installId == installId && !it.registered }
+        val model = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }.take(120)
+        val locale = Locale.getDefault().country.ifBlank { "GLOBAL" }.take(64)
+        if (existingIdx >= 0) {
+            installsList[existingIdx] = installsList[existingIdx].copy(
+                userId = uid,
+                registered = true,
+                updatedAt = now
+            )
+        } else {
+            val regInstallId = "inst_${uid.takeLast(12)}"
+            if (installsList.none { it.userId == uid }) {
+                installsList.add(
+                    0,
+                    AppInstallRecord(
+                        id = regInstallId,
+                        installId = regInstallId,
+                        userId = uid,
+                        deviceModel = model,
+                        countryLocale = locale,
+                        registered = true,
+                        installedAt = now,
+                        updatedAt = now
+                    )
+                )
+            }
+        }
+        _installs.value = installsList
+
+        if (bonusPoints > 0L) {
+            appendTxLocked(
+                uid = uid,
+                txType = "REWARD",
+                title = "Welcome Referral Bonus ($cleanRef)",
+                amount = bonusPoints.toDouble(),
+                currency = "NOVA",
+                gasFee = 0.0,
+                chain = "Polygon",
+                counterparty = cleanRef ?: "NovaRewards",
+                nftId = null
+            )
+        }
+        persistLocked()
+        Result.success(profile)
+    }
+
+    fun loginWithCredentials(identifier: String, password: String): Result<UserProfile> = synchronized(lock) {
+        val cleanId = identifier.trim()
+        val passHash = NovaCatalog.hashPassword(password)
+        val matched = _users.value.firstOrNull { user ->
+            user.email.equals(cleanId, ignoreCase = true) ||
+                user.username.equals(cleanId, ignoreCase = true) ||
+                (!user.phoneNumber.isNullOrBlank() && user.phoneNumber == cleanId)
+        } ?: return Result.failure(IllegalArgumentException("Account not found. Please Sign up first with OTP."))
+
+        if (matched.passwordHash != passHash) {
+            return Result.failure(IllegalArgumentException("Incorrect password. Use Forgot Password? to reset via OTP."))
+        }
+        _activeLocalUserId.value = matched.userId
+        persistLocked()
+        Result.success(matched)
+    }
+
+    fun resetPasswordByIdentifier(identifier: String, newPassword: String): Result<Unit> = synchronized(lock) {
+        val cleanId = identifier.trim()
+        val idx = _users.value.indexOfFirst {
+            it.email.equals(cleanId, ignoreCase = true) ||
+                it.username.equals(cleanId, ignoreCase = true) ||
+                (!it.phoneNumber.isNullOrBlank() && it.phoneNumber == cleanId)
+        }
+        if (idx < 0) {
+            return Result.failure(IllegalArgumentException("No registered account found for $cleanId."))
+        }
+        val list = _users.value.toMutableList()
+        list[idx] = list[idx].copy(
+            passwordHash = NovaCatalog.hashPassword(newPassword),
+            updatedAt = Timestamp.now()
+        )
+        _users.value = list
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun signOutLocal() {
+        synchronized(lock) {
+            _activeLocalUserId.value = null
+            persistLocked()
+        }
+    }
+
+    fun observeUserProfile(userId: String): Flow<UserProfile?> =
+        _users.map { list -> list.firstOrNull { it.userId == userId } }
+
+    fun observePublicNfts(): Flow<List<NftItem>> =
+        _nfts.map { list -> list.filter { it.visibility == "PUBLIC" } }
+
+    fun observeOwnedNfts(userId: String): Flow<List<NftItem>> =
+        _nfts.map { list -> list.filter { it.ownerId == userId } }
+
+    fun observeTransactions(userId: String): Flow<List<WalletTransaction>> =
+        _transactions.map { list ->
+            list.filter { it.userId == userId }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+        }
+
+    fun observePriceAlerts(userId: String): Flow<List<PriceAlert>> =
+        _alerts.map { list -> list.filter { it.userId == userId } }
+
+    fun observeRedemptions(userId: String): Flow<List<RewardRedemption>> =
+        _redemptions.map { list -> list.filter { it.userId == userId } }
+
+    fun observePublishedAnnouncements(): Flow<List<PlatformAnnouncement>> =
+        _announcements.map { list -> list.filter { it.published } }
+
+    fun mintNft(
+        uid: String,
+        profile: UserProfile,
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        mediaType: String,
+        mediaResKey: String,
+        localMediaUri: String?,
+        blockchain: String,
+        listingType: String,
+        priceCrypto: Double,
+        royaltyPercent: Long,
+        traits: List<String>
+    ): Result<String> = synchronized(lock) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return Result.failure(IllegalArgumentException("NFT title is required."))
+        val currency = NovaCatalog.currencyForChain(blockchain)
+        val ipfsCid = NovaCatalog.generateIpfsCid("$uid:$cleanTitle")
+        val id = "nft_${UUID.randomUUID().toString().take(12)}"
+        val now = Timestamp.now()
+        val item = NftItem(
+            id = id,
+            creatorId = uid,
+            creatorName = profile.displayName.take(80),
+            originCreator = profile.displayName.take(80),
+            ownerId = uid,
+            ownerName = profile.displayName.take(80),
+            title = cleanTitle.take(80),
+            description = description.trim().take(600),
+            collectionName = collectionName.trim().ifBlank { "Nova Originals" }.take(80),
+            category = category,
+            rarity = rarity,
+            mediaType = mediaType,
+            mediaResKey = mediaResKey,
+            localMediaUri = localMediaUri?.take(500),
+            ipfsCid = ipfsCid,
+            blockchain = blockchain,
+            listingType = listingType,
+            priceCrypto = priceCrypto.coerceAtLeast(0.0),
+            currencySymbol = currency,
+            highestBid = if (listingType == "AUCTION") priceCrypto else 0.0,
+            royaltyPercent = royaltyPercent.coerceIn(0L, 25L),
+            listed = true,
+            verified = false,
+            featured = false,
+            visibility = "PUBLIC",
+            traits = traits.take(12),
+            createdAt = now,
+            updatedAt = now,
+            showcaseOnly = false
+        )
+        _nfts.value = listOf(item) + _nfts.value
+        val gasFee = when (blockchain) {
+            "Polygon" -> 0.004
+            "BNB Chain" -> 0.0015
+            "Solana" -> 0.00025
+            else -> 0.008
+        }
+        updateUserLocked(uid) { it.copy(novaPoints = it.novaPoints + 100L, updatedAt = now) }
+        appendTxLocked(
+            uid = uid,
+            txType = "MINT",
+            title = "Minted $cleanTitle",
+            amount = gasFee,
+            currency = currency,
+            gasFee = gasFee,
+            chain = blockchain,
+            counterparty = "0x94F2c8B10e4D93a7481C501B82A4E023F91C1180",
+            nftId = id
+        )
+        persistLocked()
+        Result.success(ipfsCid)
+    }
+
+    fun buyNft(uid: String, profile: UserProfile, nft: NftItem): Result<Unit> = synchronized(lock) {
+        val currentBal = balanceForSymbol(profile, nft.currencySymbol)
+        if (currentBal < nft.priceCrypto) {
+            return Result.failure(IllegalArgumentException("Insufficient ${nft.currencySymbol} balance."))
+        }
+        val now = Timestamp.now()
+        var targetId = nft.id
+        if (nft.showcaseOnly) {
+            targetId = "nft_${UUID.randomUUID().toString().take(12)}"
+            val ownedCopy = nft.copy(
+                id = targetId,
+                creatorId = uid,
+                ownerId = uid,
+                ownerName = profile.displayName,
+                listed = false,
+                showcaseOnly = false,
+                createdAt = now,
+                updatedAt = now
+            )
+            _nfts.value = listOf(ownedCopy) + _nfts.value
+        } else {
+            if (nft.ownerId == uid) return Result.failure(IllegalArgumentException("You already own this NFT."))
+            _nfts.value = _nfts.value.map {
+                if (it.id == nft.id) it.copy(ownerId = uid, ownerName = profile.displayName, listed = false, updatedAt = now)
+                else it
+            }
+        }
+        updateUserLocked(uid) { user ->
+            withUpdatedBalance(user, nft.currencySymbol, (currentBal - nft.priceCrypto).coerceAtLeast(0.0))
+                .copy(novaPoints = user.novaPoints + 75L, updatedAt = now)
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "PURCHASE",
+            title = "Purchased ${nft.title}",
+            amount = nft.priceCrypto,
+            currency = nft.currencySymbol,
+            gasFee = 0.0025,
+            chain = nft.blockchain,
+            counterparty = nft.ownerName,
+            nftId = targetId
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun placeBid(uid: String, profile: UserProfile, nft: NftItem, bidAmount: Double): Result<Unit> = synchronized(lock) {
+        val minBid = maxOf(nft.highestBid, nft.priceCrypto * 0.5)
+        if (bidAmount <= minBid) {
+            return Result.failure(IllegalArgumentException("Bid must exceed ${"%.3f".format(minBid)} ${nft.currencySymbol}."))
+        }
+        if (balanceForSymbol(profile, nft.currencySymbol) < bidAmount) {
+            return Result.failure(IllegalArgumentException("Insufficient ${nft.currencySymbol} balance for bid."))
+        }
+        val now = Timestamp.now()
+        if (!nft.showcaseOnly) {
+            if (nft.ownerId == uid) return Result.failure(IllegalArgumentException("Cannot bid on your own NFT."))
+            _nfts.value = _nfts.value.map {
+                if (it.id == nft.id) it.copy(highestBid = bidAmount, highestBidderId = uid, updatedAt = now) else it
+            }
+        }
+        updateUserLocked(uid) { it.copy(novaPoints = it.novaPoints + 25L, updatedAt = now) }
+        appendTxLocked(
+            uid = uid,
+            txType = "BID",
+            title = "Bid on ${nft.title}",
+            amount = bidAmount,
+            currency = nft.currencySymbol,
+            gasFee = 0.001,
+            chain = nft.blockchain,
+            counterparty = nft.ownerName,
+            nftId = nft.id
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun toggleNftListing(uid: String, nft: NftItem, newPrice: Double, listed: Boolean): Result<Unit> = synchronized(lock) {
+        if (nft.ownerId != uid) return Result.failure(IllegalArgumentException("Only your owned NFTs can be updated."))
+        _nfts.value = _nfts.value.map {
+            if (it.id == nft.id) it.copy(listed = listed, priceCrypto = newPrice.coerceAtLeast(0.0), updatedAt = Timestamp.now())
+            else it
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun sendCrypto(
+        uid: String,
+        profile: UserProfile,
+        recipientAddress: String,
+        symbol: String,
+        amount: Double,
+        chain: String
+    ): Result<Unit> = synchronized(lock) {
+        val cleanRecipient = recipientAddress.trim()
+        if (cleanRecipient.length < 8) return Result.failure(IllegalArgumentException("Enter a valid wallet address."))
+        if (amount <= 0.0) return Result.failure(IllegalArgumentException("Amount must be greater than zero."))
+        val currentBal = balanceForSymbol(profile, symbol)
+        if (currentBal < amount) return Result.failure(IllegalArgumentException("Insufficient $symbol balance."))
+        updateUserLocked(uid) { user ->
+            withUpdatedBalance(user, symbol, (currentBal - amount).coerceAtLeast(0.0)).copy(updatedAt = Timestamp.now())
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "SEND",
+            title = "Sent $symbol",
+            amount = amount,
+            currency = symbol,
+            gasFee = 0.0012,
+            chain = chain,
+            counterparty = cleanRecipient,
+            nftId = null
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun depositFunds(
+        uid: String,
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        sourceMethod: String,
+        chain: String
+    ): Result<Unit> = synchronized(lock) {
+        if (amount <= 0.0) return Result.failure(IllegalArgumentException("Deposit amount must be greater than zero."))
+        val currentBal = balanceForSymbol(profile, symbol)
+        val usdValue = amount * NovaCatalog.usdPricePerToken(symbol)
+        val now = Timestamp.now()
+        updateUserLocked(uid) { user ->
+            withUpdatedBalance(user, symbol, currentBal + amount).copy(
+                totalDepositedUsd = user.totalDepositedUsd + usdValue,
+                depositCount = user.depositCount + 1L,
+                updatedAt = now
+            )
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "DEPOSIT",
+            title = "Added ${"%.2f".format(amount)} $symbol via ${sourceMethod.trim().ifBlank { "Payment" }}",
+            amount = amount,
+            currency = symbol,
+            gasFee = 0.0,
+            chain = chain,
+            counterparty = sourceMethod.trim().ifBlank { "Fiat / Wallet Deposit" },
+            nftId = null
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun withdrawFunds(
+        uid: String,
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        destination: String,
+        chain: String
+    ): Result<Unit> = synchronized(lock) {
+        val cleanDest = destination.trim()
+        if (cleanDest.length < 4) return Result.failure(IllegalArgumentException("Enter a valid bank / UPI / wallet destination."))
+        if (amount <= 0.0) return Result.failure(IllegalArgumentException("Withdrawal amount must be greater than zero."))
+        val currentBal = balanceForSymbol(profile, symbol)
+        if (currentBal < amount) return Result.failure(IllegalArgumentException("Insufficient $symbol balance for withdrawal."))
+        val usdValue = amount * NovaCatalog.usdPricePerToken(symbol)
+        val now = Timestamp.now()
+        updateUserLocked(uid) { user ->
+            withUpdatedBalance(user, symbol, (currentBal - amount).coerceAtLeast(0.0)).copy(
+                totalWithdrawnUsd = user.totalWithdrawnUsd + usdValue,
+                withdrawalCount = user.withdrawalCount + 1L,
+                updatedAt = now
+            )
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "WITHDRAW",
+            title = "Withdrew ${"%.2f".format(amount)} $symbol",
+            amount = amount,
+            currency = symbol,
+            gasFee = 0.001,
+            chain = chain,
+            counterparty = cleanDest,
+            nftId = null
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun connectWeb3Wallet(uid: String, provider: String, customAddress: String?): Result<Unit> = synchronized(lock) {
+        val addr = customAddress?.trim()?.takeIf { it.length in 8..64 }
+            ?: NovaCatalog.generateWalletAddress("$uid:$provider")
+        updateUserLocked(uid) { it.copy(connectedProvider = provider, walletAddress = addr, updatedAt = Timestamp.now()) }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun updateSecuritySettings(uid: String, biometricEnabled: Boolean, newPin: String?): Result<Unit> = synchronized(lock) {
+        val pinHash = if (newPin != null) {
+            if (newPin.length != 6 || !newPin.all { it.isDigit() }) {
+                return Result.failure(IllegalArgumentException("PIN must be 6 digits."))
+            }
+            NovaCatalog.hashPin(newPin)
+        } else null
+        updateUserLocked(uid) {
+            it.copy(
+                biometricEnabled = biometricEnabled,
+                pinHash = pinHash ?: it.pinHash,
+                updatedAt = Timestamp.now()
+            )
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun claimDailyCheckIn(uid: String, profile: UserProfile, rewardPoints: Long): Result<Long> = synchronized(lock) {
+        val today = System.currentTimeMillis() / 86_400_000L
+        if (profile.lastCheckInDay >= today) {
+            return Result.failure(IllegalArgumentException("Today's check-in reward has already been claimed."))
+        }
+        val nextStreak = if (profile.lastCheckInDay == today - 1L) profile.checkInStreak + 1L else 1L
+        val bonus = rewardPoints + (nextStreak.coerceAtMost(7L) - 1L) * 10L
+        updateUserLocked(uid) {
+            it.copy(
+                checkInStreak = nextStreak,
+                lastCheckInDay = today,
+                novaPoints = it.novaPoints + bonus,
+                updatedAt = Timestamp.now()
+            )
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "REWARD",
+            title = "Day $nextStreak Check-In Bonus",
+            amount = bonus.toDouble(),
+            currency = "NOVA",
+            gasFee = 0.0,
+            chain = "Polygon",
+            counterparty = "NovaRewardsVault",
+            nftId = null
+        )
+        persistLocked()
+        Result.success(bonus)
+    }
+
+    fun applyReferralCode(uid: String, profile: UserProfile, code: String, bonusPoints: Long): Result<Unit> = synchronized(lock) {
+        val cleanCode = code.trim().uppercase()
+        if (cleanCode.length !in 4..24) return Result.failure(IllegalArgumentException("Enter a valid referral code."))
+        if (cleanCode == profile.referralCode) return Result.failure(IllegalArgumentException("Cannot apply your own referral code."))
+        if (!profile.referredByCode.isNullOrBlank()) return Result.failure(IllegalArgumentException("Referral code already linked."))
+        updateUserLocked(uid) {
+            it.copy(
+                referredByCode = cleanCode,
+                novaPoints = it.novaPoints + bonusPoints,
+                updatedAt = Timestamp.now()
+            )
+        }
+        appendTxLocked(
+            uid = uid,
+            txType = "REWARD",
+            title = "Referral Bonus ($cleanCode)",
+            amount = bonusPoints.toDouble(),
+            currency = "NOVA",
+            gasFee = 0.0,
+            chain = "Polygon",
+            counterparty = cleanCode,
+            nftId = null
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun redeemReward(uid: String, profile: UserProfile, reward: RewardOption): Result<String> = synchronized(lock) {
+        if (profile.novaPoints < reward.costPoints) {
+            return Result.failure(IllegalArgumentException("Not enough NOVA points."))
+        }
+        val voucher = "NOVA-${reward.id.take(4).uppercase()}-${(1000..9999).random()}"
+        val redemption = RewardRedemption(
+            id = "red_${UUID.randomUUID().toString().take(10)}",
+            userId = uid,
+            rewardId = reward.id,
+            rewardTitle = reward.title,
+            pointsSpent = reward.costPoints,
+            voucherCode = voucher,
+            status = "ACTIVE",
+            createdAt = Timestamp.now()
+        )
+        _redemptions.value = listOf(redemption) + _redemptions.value
+        updateUserLocked(uid) { it.copy(novaPoints = (it.novaPoints - reward.costPoints).coerceAtLeast(0L), updatedAt = Timestamp.now()) }
+        persistLocked()
+        Result.success(voucher)
+    }
+
+    fun addPriceAlert(uid: String, collectionName: String, targetFloorEth: Double, condition: String): Result<Unit> = synchronized(lock) {
+        if (targetFloorEth <= 0.0) return Result.failure(IllegalArgumentException("Target price must be positive."))
+        val now = Timestamp.now()
+        val alert = PriceAlert(
+            id = "alert_${UUID.randomUUID().toString().take(10)}",
+            userId = uid,
+            collectionName = collectionName.take(80),
+            targetFloorEth = targetFloorEth,
+            condition = condition,
+            active = true,
+            createdAt = now,
+            updatedAt = now
+        )
+        _alerts.value = listOf(alert) + _alerts.value
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun togglePriceAlert(alertId: String, active: Boolean): Result<Unit> = synchronized(lock) {
+        _alerts.value = _alerts.value.map { if (it.id == alertId) it.copy(active = active, updatedAt = Timestamp.now()) else it }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun deletePriceAlert(alertId: String): Result<Unit> = synchronized(lock) {
+        _alerts.value = _alerts.value.filterNot { it.id == alertId }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    // --- Admin Controls (Shared on-device for standalone NovaNFT Admin app) ---
+    fun adminUpdateConfig(commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String): Result<Unit> = synchronized(lock) {
+        _platformConfig.value = PlatformConfig(
+            id = "marketplace",
+            publicConfig = true,
+            commissionPercent = commission.coerceIn(0.0, 20.0),
+            referralBonusPoints = referralBonus.coerceIn(0L, 100000L),
+            dailyCheckInPoints = checkInBonus.coerceIn(0L, 10000L),
+            featuredBannerTitle = bannerTitle.trim().ifBlank { "Genesis Nebula Drop" }.take(100),
+            updatedAt = Timestamp.now()
+        )
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminModerateNft(nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String): Result<Unit> = synchronized(lock) {
+        _nfts.value = _nfts.value.map {
+            if (it.id == nftId) it.copy(
+                verified = verified,
+                featured = featured,
+                listed = listed,
+                visibility = if (visibility == "PRIVATE") "PRIVATE" else "PUBLIC",
+                updatedAt = Timestamp.now()
+            ) else it
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminDeleteNft(nftId: String): Result<Unit> = synchronized(lock) {
+        _nfts.value = _nfts.value.filterNot { it.id == nftId }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminAdjustUserPoints(userId: String, newPoints: Long): Result<Unit> = synchronized(lock) {
+        updateUserLocked(userId) { it.copy(novaPoints = newPoints.coerceAtLeast(0L), updatedAt = Timestamp.now()) }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminPublishAnnouncement(title: String, message: String, createdBy: String): Result<Unit> = synchronized(lock) {
+        val ann = PlatformAnnouncement(
+            id = "ann_${UUID.randomUUID().toString().take(10)}",
+            title = title.trim().take(100),
+            message = message.trim().take(400),
+            published = true,
+            createdBy = createdBy,
+            createdAt = Timestamp.now()
+        )
+        _announcements.value = listOf(ann) + _announcements.value
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminToggleAnnouncement(id: String, published: Boolean): Result<Unit> = synchronized(lock) {
+        _announcements.value = _announcements.value.map { if (it.id == id) it.copy(published = published) else it }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminDeleteAnnouncement(id: String): Result<Unit> = synchronized(lock) {
+        _announcements.value = _announcements.value.filterNot { it.id == id }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    private fun updateUserLocked(uid: String, transform: (UserProfile) -> UserProfile) {
+        _users.value = _users.value.map { if (it.userId == uid) transform(it) else it }
+    }
+
+    private fun appendTxLocked(
+        uid: String,
+        txType: String,
+        title: String,
+        amount: Double,
+        currency: String,
+        gasFee: Double,
+        chain: String,
+        counterparty: String,
+        nftId: String?
+    ) {
+        val tx = WalletTransaction(
+            id = "tx_${UUID.randomUUID().toString().take(12)}",
+            userId = uid,
+            txType = txType,
+            title = title.take(100),
+            amount = amount.coerceAtLeast(0.0),
+            currency = currency.take(16),
+            gasFee = gasFee.coerceAtLeast(0.0),
+            chain = chain.take(32),
+            counterpartyAddress = counterparty.take(100),
+            txHash = NovaCatalog.generateTxHash("$uid:$title:${System.currentTimeMillis()}"),
+            nftId = nftId,
+            status = "CONFIRMED",
+            createdAt = Timestamp.now()
+        )
+        _transactions.value = listOf(tx) + _transactions.value
+    }
+
+    private fun balanceForSymbol(profile: UserProfile, symbol: String): Double = when (symbol) {
+        "ETH" -> profile.ethBalance
+        "MATIC" -> profile.maticBalance
+        "BNB" -> profile.bnbBalance
+        "SOL" -> profile.solBalance
+        "USDC" -> profile.usdcBalance
+        else -> 0.0
+    }
+
+    private fun withUpdatedBalance(profile: UserProfile, symbol: String, newValue: Double): UserProfile = when (symbol) {
+        "ETH" -> profile.copy(ethBalance = newValue)
+        "MATIC" -> profile.copy(maticBalance = newValue)
+        "BNB" -> profile.copy(bnbBalance = newValue)
+        "SOL" -> profile.copy(solBalance = newValue)
+        else -> profile.copy(usdcBalance = newValue)
+    }
+
+    private fun shortHash(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) }.take(16)
+    }
+
+    // --- JSON Serialization Helpers ---
+    private fun serializeUsers(list: List<UserProfile>): String {
+        val arr = JSONArray()
+        list.forEach { u ->
+            arr.put(JSONObject().apply {
+                put("id", u.id)
+                put("userId", u.userId)
+                put("displayName", u.displayName)
+                put("username", u.username ?: "")
+                put("email", u.email ?: "")
+                put("countryCode", u.countryCode ?: "")
+                put("phoneNumber", u.phoneNumber ?: "")
+                put("passwordHash", u.passwordHash ?: "")
+                put("walletAddress", u.walletAddress)
+                put("connectedProvider", u.connectedProvider)
+                put("ethBalance", u.ethBalance)
+                put("maticBalance", u.maticBalance)
+                put("bnbBalance", u.bnbBalance)
+                put("solBalance", u.solBalance)
+                put("usdcBalance", u.usdcBalance)
+                put("novaPoints", u.novaPoints)
+                put("referralCode", u.referralCode)
+                put("referredByCode", u.referredByCode ?: "")
+                put("invitedCount", u.invitedCount)
+                put("activeTradersCount", u.activeTradersCount)
+                put("commissionEarnedEth", u.commissionEarnedEth)
+                put("checkInStreak", u.checkInStreak)
+                put("lastCheckInDay", u.lastCheckInDay)
+                put("biometricEnabled", u.biometricEnabled)
+                put("pinHash", u.pinHash ?: "")
+                put("totalDepositedUsd", u.totalDepositedUsd)
+                put("depositCount", u.depositCount)
+                put("totalWithdrawnUsd", u.totalWithdrawnUsd)
+                put("withdrawalCount", u.withdrawalCount)
+                put("createdAtSec", u.createdAt?.seconds ?: 0L)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseUsers(raw: String?): List<UserProfile> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val sec = o.optLong("createdAtSec", 0L)
+                val ts = if (sec > 0L) Timestamp(sec, 0) else null
+                UserProfile(
+                    id = o.optString("id"),
+                    userId = o.optString("userId"),
+                    displayName = o.optString("displayName", "Nova Collector"),
+                    username = o.optString("username").takeIf { it.isNotBlank() },
+                    email = o.optString("email").takeIf { it.isNotBlank() },
+                    countryCode = o.optString("countryCode").takeIf { it.isNotBlank() },
+                    phoneNumber = o.optString("phoneNumber").takeIf { it.isNotBlank() },
+                    passwordHash = o.optString("passwordHash").takeIf { it.isNotBlank() },
+                    walletAddress = o.optString("walletAddress", "0x0000...0000"),
+                    connectedProvider = o.optString("connectedProvider", "NovaVault"),
+                    ethBalance = o.optDouble("ethBalance", 3.5),
+                    maticBalance = o.optDouble("maticBalance", 1450.0),
+                    bnbBalance = o.optDouble("bnbBalance", 4.8),
+                    solBalance = o.optDouble("solBalance", 18.2),
+                    usdcBalance = o.optDouble("usdcBalance", 2500.0),
+                    novaPoints = o.optLong("novaPoints", 1000L),
+                    referralCode = o.optString("referralCode", "NOVA1000"),
+                    referredByCode = o.optString("referredByCode").takeIf { it.isNotBlank() },
+                    invitedCount = o.optLong("invitedCount", 0L),
+                    activeTradersCount = o.optLong("activeTradersCount", 0L),
+                    commissionEarnedEth = o.optDouble("commissionEarnedEth", 0.0),
+                    checkInStreak = o.optLong("checkInStreak", 0L),
+                    lastCheckInDay = o.optLong("lastCheckInDay", 0L),
+                    biometricEnabled = o.optBoolean("biometricEnabled", false),
+                    pinHash = o.optString("pinHash").takeIf { it.isNotBlank() },
+                    totalDepositedUsd = o.optDouble("totalDepositedUsd", 0.0),
+                    depositCount = o.optLong("depositCount", 0L),
+                    totalWithdrawnUsd = o.optDouble("totalWithdrawnUsd", 0.0),
+                    withdrawalCount = o.optLong("withdrawalCount", 0L),
+                    createdAt = ts,
+                    updatedAt = ts
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeNfts(list: List<NftItem>): String {
+        val arr = JSONArray()
+        list.forEach { n ->
+            arr.put(JSONObject().apply {
+                put("id", n.id)
+                put("creatorId", n.creatorId)
+                put("creatorName", n.creatorName)
+                put("originCreator", n.originCreator)
+                put("ownerId", n.ownerId)
+                put("ownerName", n.ownerName)
+                put("title", n.title)
+                put("description", n.description)
+                put("collectionName", n.collectionName)
+                put("category", n.category)
+                put("rarity", n.rarity)
+                put("mediaType", n.mediaType)
+                put("mediaResKey", n.mediaResKey)
+                put("localMediaUri", n.localMediaUri ?: "")
+                put("ipfsCid", n.ipfsCid)
+                put("blockchain", n.blockchain)
+                put("listingType", n.listingType)
+                put("priceCrypto", n.priceCrypto)
+                put("currencySymbol", n.currencySymbol)
+                put("highestBid", n.highestBid)
+                put("highestBidderId", n.highestBidderId ?: "")
+                put("royaltyPercent", n.royaltyPercent)
+                put("listed", n.listed)
+                put("verified", n.verified)
+                put("featured", n.featured)
+                put("visibility", n.visibility)
+                put("traits", JSONArray(n.traits))
+                put("createdAtSec", n.createdAt?.seconds ?: 0L)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseNfts(raw: String?): List<NftItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val tArr = o.optJSONArray("traits") ?: JSONArray()
+                val traits = (0 until tArr.length()).map { tArr.optString(it) }
+                val sec = o.optLong("createdAtSec", 0L)
+                val ts = if (sec > 0L) Timestamp(sec, 0) else null
+                NftItem(
+                    id = o.optString("id"),
+                    creatorId = o.optString("creatorId"),
+                    creatorName = o.optString("creatorName"),
+                    originCreator = o.optString("originCreator"),
+                    ownerId = o.optString("ownerId"),
+                    ownerName = o.optString("ownerName"),
+                    title = o.optString("title"),
+                    description = o.optString("description"),
+                    collectionName = o.optString("collectionName"),
+                    category = o.optString("category", "Digital Art"),
+                    rarity = o.optString("rarity", "Rare"),
+                    mediaType = o.optString("mediaType", "Image"),
+                    mediaResKey = o.optString("mediaResKey", "img_nft_cyber_oni"),
+                    localMediaUri = o.optString("localMediaUri").takeIf { it.isNotBlank() },
+                    ipfsCid = o.optString("ipfsCid"),
+                    blockchain = o.optString("blockchain", "Polygon"),
+                    listingType = o.optString("listingType", "BUY_NOW"),
+                    priceCrypto = o.optDouble("priceCrypto", 0.0),
+                    currencySymbol = o.optString("currencySymbol", "ETH"),
+                    highestBid = o.optDouble("highestBid", 0.0),
+                    highestBidderId = o.optString("highestBidderId").takeIf { it.isNotBlank() },
+                    royaltyPercent = o.optLong("royaltyPercent", 7L),
+                    listed = o.optBoolean("listed", true),
+                    verified = o.optBoolean("verified", false),
+                    featured = o.optBoolean("featured", false),
+                    visibility = o.optString("visibility", "PUBLIC"),
+                    traits = traits,
+                    createdAt = ts,
+                    updatedAt = ts,
+                    showcaseOnly = false
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeTransactions(list: List<WalletTransaction>): String {
+        val arr = JSONArray()
+        list.forEach { t ->
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("userId", t.userId)
+                put("txType", t.txType)
+                put("title", t.title)
+                put("amount", t.amount)
+                put("currency", t.currency)
+                put("gasFee", t.gasFee)
+                put("chain", t.chain)
+                put("counterpartyAddress", t.counterpartyAddress)
+                put("txHash", t.txHash)
+                put("nftId", t.nftId ?: "")
+                put("status", t.status)
+                put("createdAtSec", t.createdAt?.seconds ?: 0L)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseTransactions(raw: String?): List<WalletTransaction> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val sec = o.optLong("createdAtSec", 0L)
+                WalletTransaction(
+                    id = o.optString("id"),
+                    userId = o.optString("userId"),
+                    txType = o.optString("txType", "PURCHASE"),
+                    title = o.optString("title"),
+                    amount = o.optDouble("amount", 0.0),
+                    currency = o.optString("currency", "ETH"),
+                    gasFee = o.optDouble("gasFee", 0.0),
+                    chain = o.optString("chain", "Polygon"),
+                    counterpartyAddress = o.optString("counterpartyAddress"),
+                    txHash = o.optString("txHash"),
+                    nftId = o.optString("nftId").takeIf { it.isNotBlank() },
+                    status = o.optString("status", "CONFIRMED"),
+                    createdAt = if (sec > 0L) Timestamp(sec, 0) else null
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeAlerts(list: List<PriceAlert>): String {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(JSONObject().apply {
+                put("id", a.id)
+                put("userId", a.userId)
+                put("collectionName", a.collectionName)
+                put("targetFloorEth", a.targetFloorEth)
+                put("condition", a.condition)
+                put("active", a.active)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseAlerts(raw: String?): List<PriceAlert> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                PriceAlert(
+                    id = o.optString("id"),
+                    userId = o.optString("userId"),
+                    collectionName = o.optString("collectionName"),
+                    targetFloorEth = o.optDouble("targetFloorEth", 1.0),
+                    condition = o.optString("condition", "BELOW"),
+                    active = o.optBoolean("active", true)
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeRedemptions(list: List<RewardRedemption>): String {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(JSONObject().apply {
+                put("id", r.id)
+                put("userId", r.userId)
+                put("rewardId", r.rewardId)
+                put("rewardTitle", r.rewardTitle)
+                put("pointsSpent", r.pointsSpent)
+                put("voucherCode", r.voucherCode)
+                put("status", r.status)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseRedemptions(raw: String?): List<RewardRedemption> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                RewardRedemption(
+                    id = o.optString("id"),
+                    userId = o.optString("userId"),
+                    rewardId = o.optString("rewardId"),
+                    rewardTitle = o.optString("rewardTitle"),
+                    pointsSpent = o.optLong("pointsSpent", 0L),
+                    voucherCode = o.optString("voucherCode"),
+                    status = o.optString("status", "ACTIVE")
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeConfig(c: PlatformConfig): String = JSONObject().apply {
+        put("commissionPercent", c.commissionPercent)
+        put("referralBonusPoints", c.referralBonusPoints)
+        put("dailyCheckInPoints", c.dailyCheckInPoints)
+        put("featuredBannerTitle", c.featuredBannerTitle)
+    }.toString()
+
+    private fun parseConfig(raw: String?): PlatformConfig {
+        if (raw.isNullOrBlank()) return PlatformConfig()
+        return runCatching {
+            val o = JSONObject(raw)
+            PlatformConfig(
+                id = "marketplace",
+                publicConfig = true,
+                commissionPercent = o.optDouble("commissionPercent", 2.5),
+                referralBonusPoints = o.optLong("referralBonusPoints", 250L),
+                dailyCheckInPoints = o.optLong("dailyCheckInPoints", 50L),
+                featuredBannerTitle = o.optString("featuredBannerTitle", "Genesis Nebula Drop")
+            )
+        }.getOrDefault(PlatformConfig())
+    }
+
+    private fun serializeAnnouncements(list: List<PlatformAnnouncement>): String {
+        val arr = JSONArray()
+        list.forEach { a ->
+            arr.put(JSONObject().apply {
+                put("id", a.id)
+                put("title", a.title)
+                put("message", a.message)
+                put("published", a.published)
+                put("createdBy", a.createdBy)
+                put("createdAtSec", a.createdAt?.seconds ?: 0L)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseAnnouncements(raw: String?): List<PlatformAnnouncement> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val sec = o.optLong("createdAtSec", 0L)
+                PlatformAnnouncement(
+                    id = o.optString("id"),
+                    title = o.optString("title"),
+                    message = o.optString("message"),
+                    published = o.optBoolean("published", true),
+                    createdBy = o.optString("createdBy"),
+                    createdAt = if (sec > 0L) Timestamp(sec, 0) else null
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeInstalls(list: List<AppInstallRecord>): String {
+        val arr = JSONArray()
+        list.forEach { rec ->
+            arr.put(JSONObject().apply {
+                put("id", rec.id)
+                put("installId", rec.installId)
+                put("userId", rec.userId ?: "")
+                put("deviceModel", rec.deviceModel)
+                put("countryLocale", rec.countryLocale)
+                put("registered", rec.registered)
+                put("installedAtSec", rec.installedAt?.seconds ?: 0L)
+            })
+        }
+        return arr.toString()
+    }
+
+    private fun parseInstalls(raw: String?): List<AppInstallRecord> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val sec = o.optLong("installedAtSec", 0L)
+                val ts = if (sec > 0L) Timestamp(sec, 0) else null
+                AppInstallRecord(
+                    id = o.optString("id"),
+                    installId = o.optString("installId"),
+                    userId = o.optString("userId").takeIf { it.isNotBlank() },
+                    deviceModel = o.optString("deviceModel", "Android Device"),
+                    countryLocale = o.optString("countryLocale", "GLOBAL"),
+                    registered = o.optBoolean("registered", false),
+                    installedAt = ts,
+                    updatedAt = ts
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        private const val PREFS_NAME = "novanft_local_otp_store"
+        private const val KEY_ACTIVE_UID = "active_local_uid"
+        private const val KEY_DEVICE_INSTALL_ID = "device_install_id"
+        private const val KEY_USERS = "users_json"
+        private const val KEY_NFTS = "nfts_json"
+        private const val KEY_TXS = "txs_json"
+        private const val KEY_ALERTS = "alerts_json"
+        private const val KEY_REDEMPTIONS = "redemptions_json"
+        private const val KEY_CONFIG = "config_json"
+        private const val KEY_ANNOUNCEMENTS = "announcements_json"
+        private const val KEY_INSTALLS = "installs_json"
+
+        @Volatile
+        private var instance: LocalNovaStore? = null
+
+        fun getInstance(context: Context): LocalNovaStore =
+            instance ?: synchronized(this) {
+                instance ?: LocalNovaStore(context).also { instance = it }
+            }
+    }
+}

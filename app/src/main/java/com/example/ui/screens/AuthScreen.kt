@@ -76,13 +76,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.data.local.LocalNovaStore
 import com.example.data.model.CountryCodes
-import com.example.data.model.CountryDialItem
-import com.example.data.model.NovaCatalog
 import com.example.data.model.RegistrationDraft
 import com.example.data.remote.GoogleSignInButton
 import com.example.data.remote.attemptAutoSignIn
-import com.example.data.remote.onGoogleSignInClicked
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
@@ -102,8 +100,10 @@ private val NovaPillGradient = Brush.horizontalGradient(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
+    localStore: LocalNovaStore,
     onSubmitRegistration: (RegistrationDraft?) -> Unit,
-    onAuthSuccess: () -> Unit
+    onLocalAuthSuccess: (String) -> Unit,
+    onGoogleAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -141,7 +141,7 @@ fun AuthScreen(
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
-            onAuthSuccess = onAuthSuccess,
+            onAuthSuccess = onGoogleAuthSuccess,
             onUnauthenticated = {},
             scope = scope
         )
@@ -289,27 +289,14 @@ fun AuthScreen(
                                 }
                             } else {
                                 authError = null
-                                isLoading = true
-                                val draft = RegistrationDraft(
-                                    username = loginIdentifier.trim().substringBefore("@"),
-                                    email = if (loginIdentifier.contains("@")) loginIdentifier.trim() else null,
-                                    passwordHash = NovaCatalog.hashPassword(loginPassword)
-                                )
-                                onSubmitRegistration(draft)
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        isLoading = false
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        isLoading = false
-                                        authError = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false }
-                                )
+                                authNotice = null
+                                val result = localStore.loginWithCredentials(loginIdentifier, loginPassword)
+                                result.onSuccess { user ->
+                                    onLocalAuthSuccess(user.userId)
+                                }.onFailure { err ->
+                                    authError = err.localizedMessage
+                                        ?: if (isHindi) "खाता नहीं मिला। कृपया पहले साइन अप करें।" else "Invalid credentials. Please Sign up first."
+                                }
                             }
                         },
                         modifier = Modifier.testTag("login_submit_button")
@@ -550,30 +537,21 @@ fun AuthScreen(
                                 authError = err
                             } else {
                                 authError = null
-                                isLoading = true
-                                val draft = RegistrationDraft(
-                                    username = signUpUsername.trim(),
-                                    email = signUpEmail.trim(),
+                                authNotice = null
+                                val regResult = localStore.registerWithOtp(
+                                    username = signUpUsername,
+                                    password = signUpPassword,
+                                    email = signUpEmail,
                                     countryCode = selectedCountry.fullLabel,
                                     phoneNumber = mobileNumber.trim().takeIf { it.isNotBlank() },
-                                    passwordHash = NovaCatalog.hashPassword(signUpPassword),
                                     referralCode = referralCodeInput.trim().takeIf { it.length >= 4 }
                                 )
-                                onSubmitRegistration(draft)
-                                onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        isLoading = false
-                                        onAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        isLoading = false
-                                        authError = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false }
-                                )
+                                regResult.onSuccess { user ->
+                                    onLocalAuthSuccess(user.userId)
+                                }.onFailure { fail ->
+                                    authError = fail.localizedMessage
+                                        ?: if (isHindi) "रजिस्ट्रेशन असफल रहा।" else "Registration failed."
+                                }
                             }
                         },
                         modifier = Modifier.testTag("signup_submit_button")
@@ -624,7 +602,7 @@ fun AuthScreen(
                 GoogleSignInButton(
                     onAuthSuccess = {
                         onSubmitRegistration(null)
-                        onAuthSuccess()
+                        onGoogleAuthSuccess()
                     },
                     onAuthError = { msg -> authError = msg }
                 )
@@ -823,10 +801,17 @@ fun AuthScreen(
                 Button(
                     onClick = {
                         if (sentCode != null && resetCode == sentCode && newPass.length >= 6) {
-                            loginIdentifier = resetEmail
-                            loginPassword = newPass
-                            authNotice = "Password updated. Tap Log in to authenticate."
-                            showForgotPasswordDialog = false
+                            val resetRes = localStore.resetPasswordByIdentifier(resetEmail, newPass)
+                            resetRes.onSuccess {
+                                loginIdentifier = resetEmail
+                                loginPassword = newPass
+                                authError = null
+                                authNotice = if (isHindi) "पासवर्ड अपडेट हो गया। अब Log in दबाएं।" else "Password updated. Tap Log in to continue."
+                                showForgotPasswordDialog = false
+                            }.onFailure { fail ->
+                                authError = fail.localizedMessage
+                                showForgotPasswordDialog = false
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid)

@@ -15,16 +15,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Explore
-import androidx.compose.material.icons.rounded.ShowChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -63,6 +63,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.local.LocalNovaStore
 import com.example.data.model.NftItem
 import com.example.data.model.RegistrationDraft
 import com.example.data.model.UiState
@@ -70,7 +71,6 @@ import com.example.data.remote.NovaRepository
 import com.example.data.remote.signOut
 import com.example.ui.components.TransactionPinDialog
 import com.example.ui.components.Web3WalletConnectSheet
-import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.CreateMintScreen
 import com.example.ui.screens.ExploreScreen
@@ -79,11 +79,10 @@ import com.example.ui.screens.NftDetailScreen
 import com.example.ui.screens.ProfileRewardsScreen
 import com.example.ui.screens.WalletPortfolioScreen
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NovaNftTheme
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.NovaNftTheme
-import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.NovaViewModel
 import com.google.firebase.Firebase
@@ -108,12 +107,16 @@ private data class NovaTab(
 
 private val novaTabs = listOf(
     NovaTab(ROUTE_EXPLORE, R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore),
-    NovaTab(ROUTE_MARKET, R.string.nav_market, Icons.Rounded.ShowChart, Icons.Outlined.ShowChart),
+    NovaTab(ROUTE_MARKET, R.string.nav_market, Icons.AutoMirrored.Rounded.ShowChart, Icons.AutoMirrored.Outlined.ShowChart),
     NovaTab(ROUTE_CREATE, R.string.nav_create, Icons.Rounded.AddCircle, Icons.Outlined.AddCircleOutline),
     NovaTab(ROUTE_WALLET, R.string.nav_wallet, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
     NovaTab(ROUTE_REWARDS, R.string.nav_rewards, Icons.Rounded.CardGiftcard, Icons.Outlined.CardGiftcard)
 )
 
+/**
+ * Pure Customer App entry point (NovaNFT).
+ * Completely separated from the Admin Panel (which lives in standalone AdminActivity).
+ */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,28 +131,41 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppNavigation() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val localStore = remember(context) { LocalNovaStore.getInstance(context) }
+
+    LaunchedEffect(localStore) {
+        localStore.recordCustomerAppDownload()
+    }
+
+    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val activeLocalUid by localStore.activeLocalUserId.collectAsStateWithLifecycle()
     var pendingRegistration by remember { mutableStateOf<RegistrationDraft?>(null) }
+
     DisposableEffect(Unit) {
         val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+            firebaseUser = auth.currentUser
         }
         Firebase.auth.addAuthStateListener(listener)
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
+    val activeUid = firebaseUser?.uid ?: activeLocalUid
+
+    if (activeUid == null) {
         AuthScreen(
+            localStore = localStore,
             onSubmitRegistration = { draft -> pendingRegistration = draft },
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            onLocalAuthSuccess = { /* activeLocalUid flow updates automatically */ },
+            onGoogleAuthSuccess = { firebaseUser = Firebase.auth.currentUser }
         )
     } else {
-        val uid = user.uid
-        key(uid) {
+        val sessionKey = if (firebaseUser != null) "cloud_$activeUid" else "local_$activeUid"
+        key(sessionKey) {
             NovaAuthenticatedShell(
-                currentUserId = uid,
-                currentUser = user,
+                currentUserId = activeUid,
+                firebaseUser = firebaseUser,
+                localStore = localStore,
                 initialRegistrationDraft = pendingRegistration
             )
         }
@@ -159,26 +175,33 @@ fun AppNavigation() {
 @Composable
 private fun NovaAuthenticatedShell(
     currentUserId: String,
-    currentUser: FirebaseUser,
+    firebaseUser: FirebaseUser?,
+    localStore: LocalNovaStore,
     initialRegistrationDraft: RegistrationDraft?
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    val vmKey = if (firebaseUser != null) "cloud_$currentUserId" else "local_$currentUserId"
 
     val viewModel: NovaViewModel = viewModel(
-        key = currentUserId,
+        key = vmKey,
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = if (firebaseUser != null) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    NovaRepository(db = FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    null
+                }
                 NovaViewModel(
-                    repository = NovaRepository(db = db),
+                    repository = repo,
+                    localStore = localStore,
                     currentUserId = currentUserId,
-                    currentUser = currentUser,
+                    firebaseUser = firebaseUser,
                     initialRegistrationDraft = initialRegistrationDraft
                 )
             }
@@ -195,10 +218,6 @@ private fun NovaAuthenticatedShell(
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val platformConfig by viewModel.platformConfig.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
-    val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
-    val adminNftsState by viewModel.adminNftsState.collectAsStateWithLifecycle()
-    val adminTransactionsState by viewModel.adminTransactionsState.collectAsStateWithLifecycle()
-    val adminAnnouncementsState by viewModel.adminAnnouncementsState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
@@ -210,7 +229,6 @@ private fun NovaAuthenticatedShell(
 
     var selectedNftId by remember { mutableStateOf<String?>(null) }
     var fallbackSelectedNft by remember { mutableStateOf<NftItem?>(null) }
-    var showAdminDashboard by remember { mutableStateOf(false) }
     var showWalletConnectSheet by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -265,28 +283,6 @@ private fun NovaAuthenticatedShell(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 84.dp)
-            )
-        }
-    } else if (showAdminDashboard && viewModel.isAdminUser) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            AdminDashboardScreen(
-                platformConfig = platformConfig,
-                usersState = adminUsersState,
-                nftsState = adminNftsState,
-                transactionsState = adminTransactionsState,
-                announcementsState = adminAnnouncementsState,
-                onBack = { showAdminDashboard = false },
-                onUpdateConfig = viewModel::adminUpdatePlatformConfig,
-                onModerateNft = viewModel::adminModerateNft,
-                onDeleteNft = viewModel::adminDeleteNft,
-                onAdjustUserPoints = viewModel::adminAdjustUserPoints,
-                onPublishAnnouncement = viewModel::adminPublishAnnouncement,
-                onToggleAnnouncement = viewModel::adminToggleAnnouncement,
-                onDeleteAnnouncement = viewModel::adminDeleteAnnouncement
-            )
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
     } else {
@@ -399,13 +395,11 @@ private fun NovaAuthenticatedShell(
                                     filterState = filterState,
                                     platformConfig = platformConfig,
                                     announcements = announcements,
-                                    isAdminUser = viewModel.isAdminUser,
                                     onSearchChange = viewModel::updateSearch,
                                     onCategoryChange = viewModel::updateCategory,
                                     onApplyFilters = viewModel::updateFilters,
                                     onResetFilters = viewModel::resetFilters,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
-                                    onOpenAdminPanel = { showAdminDashboard = true },
                                     onOpenNftDetail = { nft ->
                                         fallbackSelectedNft = nft
                                         selectedNftId = nft.id
@@ -467,6 +461,16 @@ private fun NovaAuthenticatedShell(
                                             viewModel.sendCrypto(profile, recipient, symbol, amount, chain)
                                         }
                                     },
+                                    onDepositFunds = { symbol, amount, source, chain ->
+                                        if (profile != null) {
+                                            viewModel.depositFunds(profile, symbol, amount, source, chain)
+                                        }
+                                    },
+                                    onWithdrawFunds = { symbol, amount, destination, chain ->
+                                        if (profile != null) {
+                                            viewModel.withdrawFunds(profile, symbol, amount, destination, chain)
+                                        }
+                                    },
                                     onNotify = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
@@ -479,7 +483,6 @@ private fun NovaAuthenticatedShell(
                                     redemptionsState = redemptionsState,
                                     ownedCount = ownedCount,
                                     txCount = txCount,
-                                    isAdminUser = viewModel.isAdminUser,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
                                     onClaimDailyCheckIn = viewModel::claimDailyCheckIn,
                                     onApplyReferralCode = viewModel::applyReferralCode,
@@ -488,9 +491,11 @@ private fun NovaAuthenticatedShell(
                                         viewModel.unlockApp()
                                         viewModel.updateSecuritySettings(bio, pin)
                                     },
-                                    onOpenAdminPanel = { showAdminDashboard = true },
                                     onSignOut = {
-                                        signOut(credentialManager, scope)
+                                        localStore.signOutLocal()
+                                        if (firebaseUser != null) {
+                                            signOut(credentialManager, scope)
+                                        }
                                     },
                                     onNotify = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -513,7 +518,6 @@ private fun NovaAuthenticatedShell(
         )
     }
 
-    // Optional Vault Lock on launch when user has configured a PIN or biometric lock
     if (profile != null && !isAppUnlocked && (!profile.pinHash.isNullOrBlank() || profile.biometricEnabled)) {
         TransactionPinDialog(
             title = "Unlock NovaVault",

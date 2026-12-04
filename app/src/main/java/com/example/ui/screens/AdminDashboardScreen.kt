@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -25,15 +24,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Verified
@@ -67,11 +69,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.AppInstallRecord
 import com.example.data.model.NftItem
+import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
@@ -87,9 +92,24 @@ import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.ProfileGreenSurface
+import com.example.ui.theme.ProfileRedSurface
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+
+private data class AdminAnalyticsSummary(
+    val totalDownloads: Int,
+    val totalRegistered: Int,
+    val depositorUsersCount: Int,
+    val totalDepositTxCount: Int,
+    val totalDepositedUsd: Double,
+    val withdrawerUsersCount: Int,
+    val totalWithdrawalTxCount: Int,
+    val totalWithdrawnUsd: Double,
+    val totalNfts: Int,
+    val totalTransactions: Int
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,7 +119,9 @@ fun AdminDashboardScreen(
     nftsState: UiState<List<NftItem>>,
     transactionsState: UiState<List<WalletTransaction>>,
     announcementsState: UiState<List<PlatformAnnouncement>>,
-    onBack: () -> Unit,
+    installsState: UiState<List<AppInstallRecord>>,
+    modeBadge: String = "ADMIN",
+    onSignOut: () -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit,
     onDeleteNft: (nftId: String) -> Unit,
@@ -108,17 +130,54 @@ fun AdminDashboardScreen(
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit
 ) {
-    BackHandler(onBack = onBack)
-
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Overview & Rules", "Users", "NFTs", "Transactions")
+    val tabs = listOf("Analytics & Rules", "Customer Ledger", "NFTs", "Transactions")
 
     val users = (usersState as? UiState.Success)?.data ?: emptyList()
     val remoteNfts = (nftsState as? UiState.Success)?.data ?: emptyList()
     val transactions = (transactionsState as? UiState.Success)?.data ?: emptyList()
     val announcements = (announcementsState as? UiState.Success)?.data ?: emptyList()
+    val installs = (installsState as? UiState.Success)?.data ?: emptyList()
+
+    val summary = remember(users, remoteNfts, transactions, installs) {
+        val depositTxs = transactions.filter { it.txType == "DEPOSIT" }
+        val withdrawTxs = transactions.filter { it.txType == "WITHDRAW" }
+
+        val depositorIds = (
+            users.filter { it.depositCount > 0L || it.totalDepositedUsd > 0.0 }.map { it.userId } +
+                depositTxs.map { it.userId }
+            ).filter { it.isNotBlank() }.toSet()
+
+        val withdrawerIds = (
+            users.filter { it.withdrawalCount > 0L || it.totalWithdrawnUsd > 0.0 }.map { it.userId } +
+                withdrawTxs.map { it.userId }
+            ).filter { it.isNotBlank() }.toSet()
+
+        val totalDepositedUsd = maxOf(
+            users.sumOf { it.totalDepositedUsd },
+            depositTxs.sumOf { it.amount * NovaCatalog.usdPricePerToken(it.currency) }
+        )
+        val totalWithdrawnUsd = maxOf(
+            users.sumOf { it.totalWithdrawnUsd },
+            withdrawTxs.sumOf { it.amount * NovaCatalog.usdPricePerToken(it.currency) }
+        )
+
+        AdminAnalyticsSummary(
+            totalDownloads = maxOf(installs.size, users.size),
+            totalRegistered = users.size,
+            depositorUsersCount = depositorIds.size,
+            totalDepositTxCount = maxOf(users.sumOf { it.depositCount }.toInt(), depositTxs.size),
+            totalDepositedUsd = totalDepositedUsd,
+            withdrawerUsersCount = withdrawerIds.size,
+            totalWithdrawalTxCount = maxOf(users.sumOf { it.withdrawalCount }.toInt(), withdrawTxs.size),
+            totalWithdrawnUsd = totalWithdrawnUsd,
+            totalNfts = remoteNfts.size,
+            totalTransactions = transactions.size
+        )
+    }
 
     var editingUser by remember { mutableStateOf<UserProfile?>(null) }
+    var ledgerUser by remember { mutableStateOf<UserProfile?>(null) }
     var deletingNft by remember { mutableStateOf<NftItem?>(null) }
 
     Column(
@@ -128,40 +187,40 @@ fun AdminDashboardScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("admin_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                }
+                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(28.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("Admin Control Center", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text("Live Firestore Governance", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                    Text("NovaNFT Admin", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Text("Customer Analytics & Governance", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 }
             }
-            Surface(
-                color = NeonViolet.copy(alpha = 0.22f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.border(1.dp, NeonViolet.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    color = NeonViolet.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.border(1.dp, NeonViolet.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                 ) {
-                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("ADMIN", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                    Text(
+                        text = modeBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextPrimary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+                IconButton(onClick = onSignOut, modifier = Modifier.testTag("admin_sign_out_button")) {
+                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out admin", tint = CoralCrimson)
                 }
             }
         }
 
-        // Scrollable Tab Row
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedTab,
             containerColor = ObsidianSurface,
@@ -170,9 +229,9 @@ fun AdminDashboardScreen(
         ) {
             tabs.forEachIndexed { index, title ->
                 val badgeCount = when (index) {
-                    1 -> if (users.isNotEmpty()) " (${users.size})" else ""
-                    2 -> if (remoteNfts.isNotEmpty()) " (${remoteNfts.size})" else ""
-                    3 -> if (transactions.isNotEmpty()) " (${transactions.size})" else ""
+                    1 -> " (${users.size})"
+                    2 -> " (${remoteNfts.size})"
+                    3 -> " (${transactions.size})"
                     else -> ""
                 }
                 Tab(
@@ -202,9 +261,7 @@ fun AdminDashboardScreen(
                 when (selectedTab) {
                     0 -> AdminOverviewAndRulesTab(
                         platformConfig = platformConfig,
-                        usersCount = users.size,
-                        nftsCount = remoteNfts.size,
-                        txCount = transactions.size,
+                        summary = summary,
                         announcements = announcements,
                         onUpdateConfig = onUpdateConfig,
                         onPublishAnnouncement = onPublishAnnouncement,
@@ -213,10 +270,12 @@ fun AdminDashboardScreen(
                     )
                     1 -> AdminUsersTab(
                         usersState = usersState,
+                        transactions = transactions,
                         onQuickGrantPoints = { user, delta ->
                             onAdjustUserPoints(user.userId, (user.novaPoints + delta).coerceAtLeast(0L))
                         },
-                        onEditUserPoints = { editingUser = it }
+                        onEditUserPoints = { editingUser = it },
+                        onOpenFullLedger = { ledgerUser = it }
                     )
                     2 -> AdminNftsTab(
                         nftsState = nftsState,
@@ -224,11 +283,20 @@ fun AdminDashboardScreen(
                         onRequestDeleteNft = { deletingNft = it }
                     )
                     3 -> AdminTransactionsTab(
-                        transactionsState = transactionsState
+                        transactionsState = transactionsState,
+                        users = users
                     )
                 }
             }
         }
+    }
+
+    ledgerUser?.let { customer ->
+        AdminCustomerLedgerSheet(
+            customer = customer,
+            allTransactions = transactions,
+            onDismiss = { ledgerUser = null }
+        )
     }
 
     editingUser?.let { targetUser ->
@@ -281,7 +349,7 @@ fun AdminDashboardScreen(
             title = { Text("Remove NFT Listing?", color = TextPrimary) },
             text = {
                 Text(
-                    "Permanently delete \"${nft.title}\" from Firestore? This cannot be undone.",
+                    "Permanently delete \"${nft.title}\"? This cannot be undone.",
                     color = TextSecondary
                 )
             },
@@ -308,9 +376,7 @@ fun AdminDashboardScreen(
 @Composable
 private fun AdminOverviewAndRulesTab(
     platformConfig: PlatformConfig,
-    usersCount: Int,
-    nftsCount: Int,
-    txCount: Int,
+    summary: AdminAnalyticsSummary,
     announcements: List<PlatformAnnouncement>,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onPublishAnnouncement: (title: String, message: String) -> Unit,
@@ -330,39 +396,74 @@ private fun AdminOverviewAndRulesTab(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        // Core Customer & Fund Counting Dashboard
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Live Customer & Fund Counting", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     AdminKpiCard(
-                        icon = Icons.Rounded.Group,
-                        label = "Registered Users",
-                        value = usersCount.toString(),
+                        icon = Icons.Rounded.DownloadDone,
+                        label = "App Downloads",
+                        value = summary.totalDownloads.toString(),
+                        subValue = "${summary.totalRegistered} registered",
                         accent = NeonCyan,
                         modifier = Modifier.weight(1f)
                     )
                     AdminKpiCard(
-                        icon = Icons.Rounded.Collections,
-                        label = "Minted NFTs",
-                        value = nftsCount.toString(),
+                        icon = Icons.Rounded.Group,
+                        label = "Registered Users",
+                        value = summary.totalRegistered.toString(),
+                        subValue = if (summary.totalDownloads > 0) {
+                            "${(summary.totalRegistered * 100 / summary.totalDownloads)}% signup rate"
+                        } else "0% signup rate",
                         accent = NeonViolet,
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     AdminKpiCard(
-                        icon = Icons.Rounded.ReceiptLong,
-                        label = "Live Txns",
-                        value = txCount.toString(),
+                        icon = Icons.Rounded.AddCard,
+                        label = "Users Added Funds",
+                        value = summary.depositorUsersCount.toString(),
+                        subValue = "${summary.totalDepositTxCount} txns • $${"%,.0f".format(summary.totalDepositedUsd)}",
                         accent = AcidMint,
                         modifier = Modifier.weight(1f)
                     )
                     AdminKpiCard(
-                        icon = Icons.Rounded.Settings,
-                        label = "Platform Fee",
-                        value = "${"%.1f".format(platformConfig.commissionPercent)}%",
-                        accent = AmberGold,
+                        icon = Icons.Rounded.AccountBalance,
+                        label = "Users Withdrew",
+                        value = summary.withdrawerUsersCount.toString(),
+                        subValue = "${summary.totalWithdrawalTxCount} txns • $${"%,.0f".format(summary.totalWithdrawnUsd)}",
+                        accent = CoralCrimson,
                         modifier = Modifier.weight(1f)
                     )
+                }
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("NET PLATFORM FUND FLOW", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            val netFlow = summary.totalDepositedUsd - summary.totalWithdrawnUsd
+                            Text(
+                                text = "${if (netFlow >= 0) "+" else "-"}$${"%,.2f".format(kotlin.math.abs(netFlow))}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = if (netFlow >= 0) AcidMint else CoralCrimson
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("NFTs: ${summary.totalNfts} • Txns: ${summary.totalTransactions}", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text("Fee: ${"%.1f".format(platformConfig.commissionPercent)}%", style = MaterialTheme.typography.labelSmall, color = AmberGold)
+                        }
+                    }
                 }
             }
         }
@@ -528,10 +629,15 @@ private fun AdminOverviewAndRulesTab(
 @Composable
 private fun AdminUsersTab(
     usersState: UiState<List<UserProfile>>,
+    transactions: List<WalletTransaction>,
     onQuickGrantPoints: (UserProfile, Long) -> Unit,
-    onEditUserPoints: (UserProfile) -> Unit
+    onEditUserPoints: (UserProfile) -> Unit,
+    onOpenFullLedger: (UserProfile) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
+    var fundFilter by remember { mutableStateOf("All") }
+
+    val txByUser = remember(transactions) { transactions.groupBy { it.userId } }
 
     Column(
         modifier = Modifier
@@ -542,58 +648,190 @@ private fun AdminUsersTab(
         AdminSearchBar(
             value = search,
             onValueChange = { search = it },
-            placeholder = "Search user by name, email, phone, or wallet"
+            placeholder = "Search customer by name, email, mobile, or wallet"
         )
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(listOf("All", "Added Funds", "Withdrew", "No Deposits")) { mode ->
+                val chipAccent = when (mode) {
+                    "Added Funds" -> AcidMint
+                    "Withdrew" -> CoralCrimson
+                    else -> NeonCyan
+                }
+                FilterChip(
+                    selected = fundFilter == mode,
+                    onClick = { fundFilter = mode },
+                    label = { Text(mode) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = chipAccent.copy(alpha = 0.22f),
+                        selectedLabelColor = chipAccent,
+                        containerColor = ObsidianCard,
+                        labelColor = if (mode == "Added Funds" || mode == "Withdrew") chipAccent.copy(alpha = 0.85f) else TextSecondary
+                    )
+                )
+            }
+        }
+
+        // Color status legend for Admin
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(AcidMint)
+                )
+                Text("Green = Fund Added", style = MaterialTheme.typography.labelSmall, color = AcidMint)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(CoralCrimson)
+                )
+                Text("Red = Withdrew", style = MaterialTheme.typography.labelSmall, color = CoralCrimson)
+            }
+        }
 
         when (usersState) {
             is UiState.Loading -> AdminLoadingBox()
             is UiState.Error -> AdminErrorBanner(usersState.message)
             is UiState.Success -> {
                 val q = search.trim().lowercase()
-                val filtered = remember(usersState.data, q) {
-                    if (q.isBlank()) usersState.data
-                    else usersState.data.filter { u ->
-                        u.displayName.lowercase().contains(q) ||
+                val filtered = remember(usersState.data, q, fundFilter, txByUser) {
+                    usersState.data.filter { u ->
+                        val uTxs = txByUser[u.userId].orEmpty()
+                        val hasDeposit = u.depositCount > 0L || u.totalDepositedUsd > 0.0 || uTxs.any { it.txType == "DEPOSIT" }
+                        val hasWithdraw = u.withdrawalCount > 0L || u.totalWithdrawnUsd > 0.0 || uTxs.any { it.txType == "WITHDRAW" }
+                        val matchesQ = q.isBlank() ||
+                            u.displayName.lowercase().contains(q) ||
                             (u.username?.lowercase()?.contains(q) == true) ||
                             (u.email?.lowercase()?.contains(q) == true) ||
                             (u.phoneNumber?.contains(q) == true) ||
+                            u.referralCode.lowercase().contains(q) ||
                             u.walletAddress.lowercase().contains(q)
+                        val matchesFund = when (fundFilter) {
+                            "Added Funds" -> hasDeposit
+                            "Withdrew" -> hasWithdraw
+                            "No Deposits" -> !hasDeposit
+                            else -> true
+                        }
+                        matchesQ && matchesFund
                     }
                 }
 
                 if (filtered.isEmpty()) {
-                    AdminEmptyCard("No registered users match your filter.")
+                    AdminEmptyCard("No registered customers match this filter yet.")
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(filtered, key = { it.userId.ifBlank { it.id } }) { user ->
+                            val uTxs = txByUser[user.userId].orEmpty()
+                            val depCount = maxOf(user.depositCount.toInt(), uTxs.count { it.txType == "DEPOSIT" })
+                            val depUsd = maxOf(
+                                user.totalDepositedUsd,
+                                uTxs.filter { it.txType == "DEPOSIT" }.sumOf { it.amount * NovaCatalog.usdPricePerToken(it.currency) }
+                            )
+                            val wdCount = maxOf(user.withdrawalCount.toInt(), uTxs.count { it.txType == "WITHDRAW" })
+                            val wdUsd = maxOf(
+                                user.totalWithdrawnUsd,
+                                uTxs.filter { it.txType == "WITHDRAW" }.sumOf { it.amount * NovaCatalog.usdPricePerToken(it.currency) }
+                            )
+
+                            val fundVisualStatus = resolveCustomerFundVisualStatus(
+                                user = user,
+                                userTransactions = uTxs,
+                                activeFilter = fundFilter
+                            )
+                            val cardContainerColor = when (fundVisualStatus) {
+                                CustomerFundVisualStatus.DEPOSITED -> ProfileGreenSurface
+                                CustomerFundVisualStatus.WITHDRAWN -> ProfileRedSurface
+                                CustomerFundVisualStatus.NONE -> ObsidianCard
+                            }
+                            val cardBorderColor = when (fundVisualStatus) {
+                                CustomerFundVisualStatus.DEPOSITED -> AcidMint.copy(alpha = 0.85f)
+                                CustomerFundVisualStatus.WITHDRAWN -> CoralCrimson.copy(alpha = 0.85f)
+                                CustomerFundVisualStatus.NONE -> ObsidianBorder
+                            }
+                            val profileAccent = when (fundVisualStatus) {
+                                CustomerFundVisualStatus.DEPOSITED -> AcidMint
+                                CustomerFundVisualStatus.WITHDRAWN -> CoralCrimson
+                                CustomerFundVisualStatus.NONE -> NeonCyan
+                            }
+                            val statusLabel = when (fundVisualStatus) {
+                                CustomerFundVisualStatus.DEPOSITED -> "FUND ADDED"
+                                CustomerFundVisualStatus.WITHDRAWN -> "WITHDREW"
+                                CustomerFundVisualStatus.NONE -> null
+                            }
+
                             Surface(
-                                color = ObsidianCard,
+                                color = cardContainerColor,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                                    .border(
+                                        width = if (fundVisualStatus == CustomerFundVisualStatus.NONE) 1.dp else 1.5.dp,
+                                        color = cardBorderColor,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .testTag("customer_profile_card_${user.userId}")
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(40.dp)
+                                                .size(42.dp)
                                                 .clip(CircleShape)
-                                                .background(NeonCyan.copy(alpha = 0.18f))
+                                                .background(profileAccent.copy(alpha = 0.24f))
+                                                .border(1.5.dp, profileAccent, CircleShape)
                                         ) {
                                             Text(
                                                 text = (user.displayName.firstOrNull() ?: 'U').uppercase(),
                                                 style = MaterialTheme.typography.titleMedium,
-                                                color = NeonCyan
+                                                color = profileAccent
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text(user.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    user.displayName,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (statusLabel != null) {
+                                                    Surface(
+                                                        color = profileAccent.copy(alpha = 0.2f),
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        modifier = Modifier.border(
+                                                            1.dp,
+                                                            profileAccent.copy(alpha = 0.65f),
+                                                            RoundedCornerShape(6.dp)
+                                                        )
+                                                    ) {
+                                                        Text(
+                                                            text = statusLabel,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = profileAccent,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             val handleAndEmail = listOfNotNull(
                                                 user.username?.takeIf { it.isNotBlank() }?.let { "@$it" },
                                                 user.email?.takeIf { it.isNotBlank() }
@@ -605,10 +843,11 @@ private fun AdminUsersTab(
                                                 Text(
                                                     "${user.countryCode ?: ""} ${user.phoneNumber}".trim(),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = NeonCyan
+                                                    color = profileAccent
                                                 )
                                             }
                                         }
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
                                             color = AmberGold.copy(alpha = 0.16f),
                                             shape = RoundedCornerShape(8.dp)
@@ -622,52 +861,84 @@ private fun AdminUsersTab(
                                         }
                                     }
 
+                                    // Per-customer Deposit & Withdrawal Ledger Strip
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Surface(
+                                            color = AcidMint.copy(alpha = 0.12f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                                Text("Fund Added ($depCount)", style = MaterialTheme.typography.labelSmall, color = AcidMint)
+                                                Text("$${"%,.2f".format(depUsd)}", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                            }
+                                        }
+                                        Surface(
+                                            color = CoralCrimson.copy(alpha = 0.12f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                                Text("Withdrawn ($wdCount)", style = MaterialTheme.typography.labelSmall, color = CoralCrimson)
+                                                Text("$${"%,.2f".format(wdUsd)}", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                            }
+                                        }
+                                    }
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            "Wallet: ${user.walletAddress.take(10)}... • ${user.connectedProvider}",
+                                            "Ref: ${user.referralCode} • Wallet ${user.walletAddress.take(10)}...",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextSecondary
                                         )
                                         Text(
-                                            "${"%.2f".format(user.ethBalance)} ETH • Streak ${user.checkInStreak}d",
+                                            "${"%.2f".format(user.ethBalance)} ETH • $${"%,.0f".format(user.usdcBalance)} USDC",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AcidMint
+                                            color = NeonCyan
                                         )
                                     }
 
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
+                                        Button(
+                                            onClick = { onOpenFullLedger(user) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier
+                                                .weight(1.3f)
+                                                .testTag("customer_ledger_button_${user.userId}")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Full Ledger", style = MaterialTheme.typography.labelMedium)
+                                        }
                                         OutlinedButton(
                                             onClick = { onQuickGrantPoints(user, 100L) },
                                             shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Text("+100 NOVA", color = AcidMint, style = MaterialTheme.typography.labelMedium)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onQuickGrantPoints(user, 500L) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text("+500 NOVA", color = NeonCyan, style = MaterialTheme.typography.labelMedium)
+                                            Text("+100", color = AcidMint, style = MaterialTheme.typography.labelMedium)
                                         }
                                         Button(
                                             onClick = { onEditUserPoints(user) },
                                             colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = TextPrimary),
                                             shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f)
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(0.9f)
                                         ) {
                                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Set", style = MaterialTheme.typography.labelMedium)
+                                            Text("Pts", style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
@@ -741,7 +1012,7 @@ private fun AdminNftsTab(
                 }
 
                 if (filtered.isEmpty()) {
-                    AdminEmptyCard("No minted NFTs found in Firestore yet. Mint an NFT in the Mint tab to moderate it here.")
+                    AdminEmptyCard("No minted NFTs found yet. Customer-minted NFTs appear here for moderation.")
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -817,9 +1088,11 @@ private fun AdminNftsTab(
 
 @Composable
 private fun AdminTransactionsTab(
-    transactionsState: UiState<List<WalletTransaction>>
+    transactionsState: UiState<List<WalletTransaction>>,
+    users: List<UserProfile>
 ) {
     var txTypeFilter by remember { mutableStateOf("All") }
+    val userMap = remember(users) { users.associateBy { it.userId } }
 
     Column(
         modifier = Modifier
@@ -828,7 +1101,7 @@ private fun AdminTransactionsTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("All", "MINT", "PURCHASE", "BID", "SEND", "REWARD")) { type ->
+            items(listOf("All", "DEPOSIT", "WITHDRAW", "MINT", "PURCHASE", "BID", "SEND", "REWARD")) { type ->
                 FilterChip(
                     selected = txTypeFilter == type,
                     onClick = { txTypeFilter = type },
@@ -860,18 +1133,34 @@ private fun AdminTransactionsTab(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(filtered, key = { "${it.userId}_${it.id}_${it.txHash}" }) { tx ->
+                            val customer = userMap[tx.userId]
                             val accent = when (tx.txType) {
+                                "DEPOSIT", "REWARD" -> AcidMint
+                                "WITHDRAW", "SEND" -> CoralCrimson
                                 "PURCHASE", "MINT" -> NeonCyan
                                 "BID" -> AmberGold
-                                "REWARD" -> AcidMint
                                 else -> NeonViolet
                             }
+                            val txCardColor = when (tx.txType) {
+                                "DEPOSIT" -> ProfileGreenSurface
+                                "WITHDRAW" -> ProfileRedSurface
+                                else -> ObsidianCard
+                            }
+                            val txBorderColor = when (tx.txType) {
+                                "DEPOSIT" -> AcidMint.copy(alpha = 0.75f)
+                                "WITHDRAW" -> CoralCrimson.copy(alpha = 0.75f)
+                                else -> ObsidianBorder
+                            }
                             Surface(
-                                color = ObsidianCard,
+                                color = txCardColor,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                                    .border(
+                                        width = if (tx.txType == "DEPOSIT" || tx.txType == "WITHDRAW") 1.5.dp else 1.dp,
+                                        color = txBorderColor,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -892,9 +1181,11 @@ private fun AdminTransactionsTab(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(tx.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "User: ${tx.userId.take(8)}... • ${tx.chain} • Gas ${tx.gasFee}",
+                                            "${customer?.displayName ?: tx.userId.take(10)} • ${tx.chain} • ${tx.counterpartyAddress.take(18)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             "Hash: ${tx.txHash.take(16)}...",
@@ -904,7 +1195,7 @@ private fun AdminTransactionsTab(
                                     }
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = "${"%.3f".format(tx.amount)} ${tx.currency}",
+                                            text = "${"%.2f".format(tx.amount)} ${tx.currency}",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = accent
                                         )
@@ -939,35 +1230,34 @@ private fun CompactAdminSwitch(
 
 @Composable
 private fun AdminKpiCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     value: String,
+    subValue: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
         color = ObsidianCard,
         shape = RoundedCornerShape(16.dp),
-        modifier = modifier.border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+        modifier = modifier.border(1.dp, accent.copy(alpha = 0.38f), RoundedCornerShape(16.dp))
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(14.dp)
-        ) {
-            Surface(
-                color = accent.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = accent.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+                    }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(value, style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             }
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                Text(value, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subValue, style = MaterialTheme.typography.labelSmall, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

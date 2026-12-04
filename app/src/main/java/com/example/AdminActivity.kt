@@ -1,0 +1,196 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.LocalNovaStore
+import com.example.data.remote.NovaRepository
+import com.example.data.remote.signOut
+import com.example.ui.screens.AdminAuthScreen
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.theme.NovaNftTheme
+import com.example.ui.viewmodel.AdminViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+/**
+ * Standalone NovaNFT Admin App Activity (separate launcher icon & task from Customer App).
+ */
+class AdminActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            NovaNftTheme {
+                AdminAppRoot()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminAppRoot() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val localStore = remember(context) { LocalNovaStore.getInstance(context) }
+
+    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var localAdminEmail by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            firebaseUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val isVerifiedGoogleAdmin = firebaseUser != null &&
+        firebaseUser?.email.equals("rinkuk5383@gmail.com", ignoreCase = true) &&
+        firebaseUser?.isEmailVerified == true
+
+    val deniedMsg = if (firebaseUser != null && !isVerifiedGoogleAdmin && localAdminEmail == null) {
+        "Access denied for ${firebaseUser?.email ?: "current user"}. Admin privileges require rinkuk5383@gmail.com."
+    } else null
+
+    when {
+        isVerifiedGoogleAdmin -> {
+            val uid = firebaseUser!!.uid
+            key("admin_cloud_$uid") {
+                AdminDashboardHost(
+                    sessionKey = "admin_cloud_$uid",
+                    isCloudAdmin = true,
+                    adminActorId = uid,
+                    firebaseUser = firebaseUser,
+                    localStore = localStore,
+                    onSignOut = {
+                        localAdminEmail = null
+                        signOut(credentialManager, scope)
+                    }
+                )
+            }
+        }
+        localAdminEmail != null -> {
+            val email = localAdminEmail!!
+            key("admin_local_$email") {
+                AdminDashboardHost(
+                    sessionKey = "admin_local_$email",
+                    isCloudAdmin = false,
+                    adminActorId = email,
+                    firebaseUser = null,
+                    localStore = localStore,
+                    onSignOut = { localAdminEmail = null }
+                )
+            }
+        }
+        else -> {
+            AdminAuthScreen(
+                accessDeniedMessage = deniedMsg,
+                onAdminOtpSuccess = { email -> localAdminEmail = email },
+                onGoogleAdminSuccess = { firebaseUser = Firebase.auth.currentUser },
+                onClearDeniedAndSignOut = { signOut(credentialManager, scope) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminDashboardHost(
+    sessionKey: String,
+    isCloudAdmin: Boolean,
+    adminActorId: String,
+    firebaseUser: FirebaseUser?,
+    localStore: LocalNovaStore,
+    onSignOut: () -> Unit
+) {
+    val viewModel: AdminViewModel = viewModel(
+        key = sessionKey,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val repo = if (isCloudAdmin && firebaseUser != null) {
+                    val dbId = app.getString(R.string.firestore_database_id)
+                    NovaRepository(db = FirebaseFirestore.getInstance(dbId))
+                } else {
+                    null
+                }
+                AdminViewModel(
+                    repository = repo,
+                    localStore = localStore,
+                    isCloudAdmin = isCloudAdmin,
+                    adminActorId = adminActorId
+                )
+            }
+        }
+    )
+
+    val platformConfig by viewModel.platformConfig.collectAsStateWithLifecycle()
+    val usersState by viewModel.usersState.collectAsStateWithLifecycle()
+    val nftsState by viewModel.nftsState.collectAsStateWithLifecycle()
+    val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
+    val announcementsState by viewModel.announcementsState.collectAsStateWithLifecycle()
+    val installsState by viewModel.installsState.collectAsStateWithLifecycle()
+    val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(statusMessage) {
+        val msg = statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            viewModel.clearMessage()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        AdminDashboardScreen(
+            platformConfig = platformConfig,
+            usersState = usersState,
+            nftsState = nftsState,
+            transactionsState = transactionsState,
+            announcementsState = announcementsState,
+            installsState = installsState,
+            modeBadge = if (isCloudAdmin) "CLOUD ADMIN" else "OTP ADMIN",
+            onSignOut = onSignOut,
+            onUpdateConfig = viewModel::updatePlatformConfig,
+            onModerateNft = viewModel::moderateNft,
+            onDeleteNft = viewModel::deleteNft,
+            onAdjustUserPoints = viewModel::adjustUserPoints,
+            onPublishAnnouncement = viewModel::publishAnnouncement,
+            onToggleAnnouncement = viewModel::toggleAnnouncement,
+            onDeleteAnnouncement = viewModel::deleteAnnouncement
+        )
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}

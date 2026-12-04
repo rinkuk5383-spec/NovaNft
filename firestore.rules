@@ -65,7 +65,21 @@ service cloud.firestore {
         data.lastCheckInDay is int && data.lastCheckInDay >= 0 &&
         data.biometricEnabled is bool &&
         (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128)) &&
+        (!('totalDepositedUsd' in data) || (data.totalDepositedUsd is number && data.totalDepositedUsd >= 0)) &&
+        (!('depositCount' in data) || (data.depositCount is int && data.depositCount >= 0)) &&
+        (!('totalWithdrawnUsd' in data) || (data.totalWithdrawnUsd is number && data.totalWithdrawnUsd >= 0)) &&
+        (!('withdrawalCount' in data) || (data.withdrawalCount is int && data.withdrawalCount >= 0)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAppInstall(data) {
+      return data.installId is string && data.installId.size() >= 4 && data.installId.size() <= 128 &&
+        (!('userId' in data) || (data.userId is string && data.userId.size() <= 128)) &&
+        data.deviceModel is string && data.deviceModel.size() <= 120 &&
+        data.countryLocale is string && data.countryLocale.size() <= 64 &&
+        data.registered is bool &&
+        data.installedAt is timestamp && data.installedAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
@@ -103,7 +117,7 @@ service cloud.firestore {
 
     function isValidWalletTransaction(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.txType in ['MINT', 'PURCHASE', 'SALE', 'DEPOSIT', 'SEND', 'BID', 'REWARD'] &&
+        data.txType in ['MINT', 'PURCHASE', 'SALE', 'DEPOSIT', 'WITHDRAW', 'SEND', 'BID', 'REWARD'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
         data.amount is number && data.amount >= 0 &&
         data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
@@ -179,7 +193,9 @@ service cloud.firestore {
           'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
           'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
-          'biometricEnabled', 'pinHash', 'createdAt', 'updatedAt'
+          'biometricEnabled', 'pinHash',
+          'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
+          'createdAt', 'updatedAt'
         ]) &&
         isValidUserProfile(incoming());
 
@@ -194,7 +210,9 @@ service cloud.firestore {
           'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
           'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
-          'biometricEnabled', 'pinHash', 'updatedAt'
+          'biometricEnabled', 'pinHash',
+          'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
+          'updatedAt'
         ]);
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -361,6 +379,22 @@ service cloud.firestore {
         isValidAnnouncement(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'published']);
       allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    match /app_installs/{installDocId} {
+      allow get: if isValidId(installDocId) && (isOwner(installDocId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(installDocId) && isOwner(installDocId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().keys().hasAll(['installId', 'userId', 'deviceModel', 'countryLocale', 'registered', 'installedAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['installId', 'userId', 'deviceModel', 'countryLocale', 'registered', 'installedAt', 'updatedAt']) &&
+        isValidAppInstall(incoming());
+      allow update: if isValidId(installDocId) && (isOwner(installDocId) || isAdmin()) &&
+        incoming().userId == existing().userId &&
+        incoming().installedAt == existing().installedAt &&
+        isValidAppInstall(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['installId', 'deviceModel', 'countryLocale', 'registered', 'updatedAt']);
+      allow delete: if isAdmin();
     }
 
     match /{path=**}/transactions/{txId} {

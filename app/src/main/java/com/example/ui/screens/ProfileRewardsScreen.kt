@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -82,13 +81,11 @@ fun ProfileRewardsScreen(
     redemptionsState: UiState<List<RewardRedemption>>,
     ownedCount: Int,
     txCount: Int,
-    isAdminUser: Boolean,
     onOpenWalletConnect: () -> Unit,
     onClaimDailyCheckIn: (UserProfile) -> Unit,
     onApplyReferralCode: (UserProfile, String) -> Unit,
     onRedeemReward: (UserProfile, RewardOption) -> Unit,
     onUpdateSecurity: (biometricEnabled: Boolean, newPin: String?) -> Unit,
-    onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit,
     onNotify: (String) -> Unit
 ) {
@@ -156,24 +153,6 @@ fun ProfileRewardsScreen(
                     IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
                         Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = CoralCrimson)
                     }
-                }
-            }
-        }
-
-        if (isAdminUser) {
-            item {
-                Button(
-                    onClick = onOpenAdminPanel,
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonViolet, contentColor = TextPrimary),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("open_admin_panel_button")
-                ) {
-                    Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Open Admin Moderation & Fee Dashboard", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

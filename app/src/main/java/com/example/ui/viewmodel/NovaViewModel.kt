@@ -3,12 +3,14 @@ package com.example.ui.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.local.LocalNovaStore
 import com.example.data.model.NftFilterState
 import com.example.data.model.NftItem
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.PriceAlert
+import com.example.data.model.RegistrationDraft
 import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
 import com.example.data.model.UiState
@@ -30,12 +32,20 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/**
+ * Pure Customer App ViewModel.
+ * Routes automatically to Cloud Firestore when authenticated via Google Sign-In,
+ * or to LocalNovaStore when registered/logged in via in-app OTP (zero unauthenticated Firestore calls).
+ */
 class NovaViewModel(
-    private val repository: NovaRepository,
+    private val repository: NovaRepository?,
+    private val localStore: LocalNovaStore,
     val currentUserId: String,
-    currentUser: FirebaseUser,
-    initialRegistrationDraft: com.example.data.model.RegistrationDraft? = null
+    firebaseUser: FirebaseUser?,
+    initialRegistrationDraft: RegistrationDraft? = null
 ) : ViewModel() {
+
+    val isCloudBacked: Boolean = firebaseUser != null && repository != null
 
     private val _filterState = MutableStateFlow(NftFilterState())
     val filterState: StateFlow<NftFilterState> = _filterState.asStateFlow()
@@ -49,22 +59,21 @@ class NovaViewModel(
     private val _isAppUnlocked = MutableStateFlow(false)
     val isAppUnlocked: StateFlow<Boolean> = _isAppUnlocked.asStateFlow()
 
-    val isAdminUser: Boolean =
-        currentUser.email.equals("rinkuk5383@gmail.com", ignoreCase = true) && currentUser.isEmailVerified
-
     init {
-        viewModelScope.launch {
-            repository.ensureUserProfile(currentUser, initialRegistrationDraft)
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to initialize profile" }
+        if (firebaseUser != null && repository != null) {
+            viewModelScope.launch {
+                repository.ensureUserProfile(firebaseUser, initialRegistrationDraft)
+                    .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to initialize profile" }
+            }
         }
     }
 
     val userProfileState: StateFlow<UiState<UserProfile?>> =
-        repository.observeUserProfile(currentUserId)
+        (if (isCloudBacked) repository!!.observeUserProfile(currentUserId) else localStore.observeUserProfile(currentUserId))
             .toUiState("profile")
 
     val publicNftsState: StateFlow<UiState<List<NftItem>>> =
-        repository.observePublicNfts()
+        (if (isCloudBacked) repository!!.observePublicNfts() else localStore.observePublicNfts())
             .map { remoteNfts ->
                 (remoteNfts + NovaCatalog.showcaseNfts).distinctBy { it.id }
             }
@@ -103,23 +112,23 @@ class NovaViewModel(
         )
 
     val ownedNftsState: StateFlow<UiState<List<NftItem>>> =
-        repository.observeOwnedNfts(currentUserId)
+        (if (isCloudBacked) repository!!.observeOwnedNfts(currentUserId) else localStore.observeOwnedNfts(currentUserId))
             .toUiState("owned_nfts")
 
     val transactionsState: StateFlow<UiState<List<WalletTransaction>>> =
-        repository.observeTransactions(currentUserId)
+        (if (isCloudBacked) repository!!.observeTransactions(currentUserId) else localStore.observeTransactions(currentUserId))
             .toUiState("transactions")
 
     val priceAlertsState: StateFlow<UiState<List<PriceAlert>>> =
-        repository.observePriceAlerts(currentUserId)
+        (if (isCloudBacked) repository!!.observePriceAlerts(currentUserId) else localStore.observePriceAlerts(currentUserId))
             .toUiState("price_alerts")
 
     val redemptionsState: StateFlow<UiState<List<RewardRedemption>>> =
-        repository.observeRedemptions(currentUserId)
+        (if (isCloudBacked) repository!!.observeRedemptions(currentUserId) else localStore.observeRedemptions(currentUserId))
             .toUiState("redemptions")
 
     val platformConfig: StateFlow<PlatformConfig> =
-        repository.observePlatformConfig()
+        (if (isCloudBacked) repository!!.observePlatformConfig() else localStore.platformConfig)
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
@@ -134,7 +143,7 @@ class NovaViewModel(
             )
 
     val announcements: StateFlow<List<PlatformAnnouncement>> =
-        repository.observeAnnouncements()
+        (if (isCloudBacked) repository!!.observeAnnouncements() else localStore.observePublishedAnnouncements())
             .catch { error ->
                 val firestoreError = generateSequence(error) { it.cause }
                     .filterIsInstance<FirebaseFirestoreException>()
@@ -147,34 +156,6 @@ class NovaViewModel(
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
                 initialValue = emptyList()
             )
-
-    val adminUsersState: StateFlow<UiState<List<UserProfile>>> =
-        if (isAdminUser) {
-            repository.observeAllUsersForAdmin().toUiState("admin_users")
-        } else {
-            MutableStateFlow(UiState.Success(emptyList()))
-        }
-
-    val adminNftsState: StateFlow<UiState<List<NftItem>>> =
-        if (isAdminUser) {
-            repository.observeAllNftsForAdmin().toUiState("admin_nfts")
-        } else {
-            MutableStateFlow(UiState.Success(emptyList()))
-        }
-
-    val adminTransactionsState: StateFlow<UiState<List<WalletTransaction>>> =
-        if (isAdminUser) {
-            repository.observeAllTransactionsForAdmin().toUiState("admin_transactions")
-        } else {
-            MutableStateFlow(UiState.Success(emptyList()))
-        }
-
-    val adminAnnouncementsState: StateFlow<UiState<List<PlatformAnnouncement>>> =
-        if (isAdminUser) {
-            repository.observeAllAnnouncementsForAdmin().toUiState("admin_announcements")
-        } else {
-            MutableStateFlow(UiState.Success(emptyList()))
-        }
 
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -209,19 +190,9 @@ class NovaViewModel(
         _filterState.update { it.copy(category = category) }
     }
 
-    fun updateFilters(
-        blockchain: String,
-        rarity: String,
-        listingType: String,
-        maxPrice: Double
-    ) {
+    fun updateFilters(blockchain: String, rarity: String, listingType: String, maxPrice: Double) {
         _filterState.update {
-            it.copy(
-                blockchain = blockchain,
-                rarity = rarity,
-                listingType = listingType,
-                maxPrice = maxPrice
-            )
+            it.copy(blockchain = blockchain, rarity = rarity, listingType = listingType, maxPrice = maxPrice)
         }
     }
 
@@ -248,22 +219,19 @@ class NovaViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.mintNft(
-                profile = profile,
-                title = title,
-                description = description,
-                collectionName = collectionName,
-                category = category,
-                rarity = rarity,
-                mediaType = mediaType,
-                mediaResKey = mediaResKey,
-                localMediaUri = localMediaUri,
-                blockchain = blockchain,
-                listingType = listingType,
-                priceCrypto = priceCrypto,
-                royaltyPercent = royaltyPercent,
-                traits = traits
-            )
+            val result = if (isCloudBacked) {
+                repository!!.mintNft(
+                    profile, title, description, collectionName, category, rarity,
+                    mediaType, mediaResKey, localMediaUri, blockchain, listingType,
+                    priceCrypto, royaltyPercent, traits
+                )
+            } else {
+                localStore.mintNft(
+                    currentUserId, profile, title, description, collectionName, category, rarity,
+                    mediaType, mediaResKey, localMediaUri, blockchain, listingType,
+                    priceCrypto, royaltyPercent, traits
+                )
+            }
             _isBusy.value = false
             result.onSuccess { cid ->
                 _statusMessage.value = "Minted! Pinned to $cid (+100 NOVA)"
@@ -277,7 +245,7 @@ class NovaViewModel(
     fun buyNft(profile: UserProfile, nft: NftItem, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.buyNft(profile, nft)
+            val result = if (isCloudBacked) repository!!.buyNft(profile, nft) else localStore.buyNft(currentUserId, profile, nft)
             _isBusy.value = false
             result.onSuccess {
                 _statusMessage.value = "Acquired ${nft.title}! Added to My Collection (+75 NOVA)"
@@ -291,7 +259,7 @@ class NovaViewModel(
     fun placeBid(profile: UserProfile, nft: NftItem, bidAmount: Double, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             _isBusy.value = true
-            val result = repository.placeBid(profile, nft, bidAmount)
+            val result = if (isCloudBacked) repository!!.placeBid(profile, nft, bidAmount) else localStore.placeBid(currentUserId, profile, nft, bidAmount)
             _isBusy.value = false
             result.onSuccess {
                 _statusMessage.value = "Bid of $bidAmount ${nft.currencySymbol} placed! (+25 NOVA)"
@@ -305,11 +273,10 @@ class NovaViewModel(
     fun toggleListing(nft: NftItem, newPrice: Double, listed: Boolean) {
         viewModelScope.launch {
             _isBusy.value = true
-            repository.toggleNftListing(nft, newPrice, listed)
-                .onSuccess {
-                    _statusMessage.value = if (listed) "Listed ${nft.title} for $newPrice ${nft.currencySymbol}" else "Removed ${nft.title} from sale"
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
+            val result = if (isCloudBacked) repository!!.toggleNftListing(nft, newPrice, listed) else localStore.toggleNftListing(currentUserId, nft, newPrice, listed)
+            result.onSuccess {
+                _statusMessage.value = if (listed) "Listed ${nft.title} for $newPrice ${nft.currencySymbol}" else "Removed ${nft.title} from sale"
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
             _isBusy.value = false
         }
     }
@@ -324,12 +291,61 @@ class NovaViewModel(
     ) {
         viewModelScope.launch {
             _isBusy.value = true
-            repository.sendCrypto(profile, recipientAddress, symbol, amount, chain)
-                .onSuccess {
-                    _statusMessage.value = "Sent $amount $symbol to ${recipientAddress.take(10)}..."
-                    onSuccess()
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Transfer failed" }
+            val result = if (isCloudBacked) {
+                repository!!.sendCrypto(profile, recipientAddress, symbol, amount, chain)
+            } else {
+                localStore.sendCrypto(currentUserId, profile, recipientAddress, symbol, amount, chain)
+            }
+            result.onSuccess {
+                _statusMessage.value = "Sent $amount $symbol to ${recipientAddress.take(10)}..."
+                onSuccess()
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Transfer failed" }
+            _isBusy.value = false
+        }
+    }
+
+    fun depositFunds(
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        sourceMethod: String,
+        chain: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = if (isCloudBacked) {
+                repository!!.depositFunds(profile, symbol, amount, sourceMethod, chain)
+            } else {
+                localStore.depositFunds(currentUserId, profile, symbol, amount, sourceMethod, chain)
+            }
+            result.onSuccess {
+                _statusMessage.value = "Funds added: +$amount $symbol"
+                onSuccess()
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Deposit failed" }
+            _isBusy.value = false
+        }
+    }
+
+    fun withdrawFunds(
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        destination: String,
+        chain: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = if (isCloudBacked) {
+                repository!!.withdrawFunds(profile, symbol, amount, destination, chain)
+            } else {
+                localStore.withdrawFunds(currentUserId, profile, symbol, amount, destination, chain)
+            }
+            result.onSuccess {
+                _statusMessage.value = "Withdrawal processed: $amount $symbol to ${destination.take(14)}"
+                onSuccess()
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false
         }
     }
@@ -337,8 +353,12 @@ class NovaViewModel(
     fun connectWeb3Wallet(provider: String, customAddress: String?) {
         viewModelScope.launch {
             _isBusy.value = true
-            repository.connectWeb3Wallet(provider, customAddress)
-                .onSuccess { _statusMessage.value = "Connected to $provider" }
+            val result = if (isCloudBacked) {
+                repository!!.connectWeb3Wallet(provider, customAddress)
+            } else {
+                localStore.connectWeb3Wallet(currentUserId, provider, customAddress)
+            }
+            result.onSuccess { _statusMessage.value = "Connected to $provider" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Wallet connection failed" }
             _isBusy.value = false
         }
@@ -346,19 +366,26 @@ class NovaViewModel(
 
     fun updateSecuritySettings(biometricEnabled: Boolean, newPin: String?) {
         viewModelScope.launch {
-            repository.updateSecuritySettings(biometricEnabled, newPin)
-                .onSuccess {
-                    _statusMessage.value = if (newPin != null) "6-digit Transaction PIN updated" else "Security settings saved"
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update security" }
+            val result = if (isCloudBacked) {
+                repository!!.updateSecuritySettings(biometricEnabled, newPin)
+            } else {
+                localStore.updateSecuritySettings(currentUserId, biometricEnabled, newPin)
+            }
+            result.onSuccess {
+                _statusMessage.value = if (newPin != null) "6-digit Transaction PIN updated" else "Security settings saved"
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update security" }
         }
     }
 
     fun claimDailyCheckIn(profile: UserProfile) {
         viewModelScope.launch {
             val base = platformConfig.value.dailyCheckInPoints
-            repository.claimDailyCheckIn(profile, base)
-                .onSuccess { bonus -> _statusMessage.value = "Daily check-in claimed: +$bonus NOVA!" }
+            val result = if (isCloudBacked) {
+                repository!!.claimDailyCheckIn(profile, base)
+            } else {
+                localStore.claimDailyCheckIn(currentUserId, profile, base)
+            }
+            result.onSuccess { bonus -> _statusMessage.value = "Daily check-in claimed: +$bonus NOVA!" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Already claimed today" }
         }
     }
@@ -366,109 +393,60 @@ class NovaViewModel(
     fun applyReferralCode(profile: UserProfile, code: String) {
         viewModelScope.launch {
             val bonus = platformConfig.value.referralBonusPoints
-            repository.applyReferralCode(profile, code, bonus)
-                .onSuccess { _statusMessage.value = "Referral linked! Earned +$bonus NOVA" }
+            val result = if (isCloudBacked) {
+                repository!!.applyReferralCode(profile, code, bonus)
+            } else {
+                localStore.applyReferralCode(currentUserId, profile, code, bonus)
+            }
+            result.onSuccess { _statusMessage.value = "Referral linked! Earned +$bonus NOVA" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
         }
     }
 
     fun redeemReward(profile: UserProfile, reward: RewardOption) {
         viewModelScope.launch {
-            repository.redeemReward(profile, reward)
-                .onSuccess { code -> _statusMessage.value = "Redeemed! Voucher: $code" }
+            val result = if (isCloudBacked) {
+                repository!!.redeemReward(profile, reward)
+            } else {
+                localStore.redeemReward(currentUserId, profile, reward)
+            }
+            result.onSuccess { code -> _statusMessage.value = "Redeemed! Voucher: $code" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Redemption failed" }
         }
     }
 
     fun addPriceAlert(collectionName: String, targetFloorEth: Double, condition: String) {
         viewModelScope.launch {
-            repository.addPriceAlert(collectionName, targetFloorEth, condition)
-                .onSuccess { _statusMessage.value = "Price alert set for $collectionName" }
+            val result = if (isCloudBacked) {
+                repository!!.addPriceAlert(collectionName, targetFloorEth, condition)
+            } else {
+                localStore.addPriceAlert(currentUserId, collectionName, targetFloorEth, condition)
+            }
+            result.onSuccess { _statusMessage.value = "Price alert set for $collectionName" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to create alert" }
         }
     }
 
     fun togglePriceAlert(alert: PriceAlert, active: Boolean) {
         viewModelScope.launch {
-            repository.togglePriceAlert(alert, active)
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update alert" }
+            val result = if (isCloudBacked) {
+                repository!!.togglePriceAlert(alert, active)
+            } else {
+                localStore.togglePriceAlert(alert.id, active)
+            }
+            result.onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update alert" }
         }
     }
 
     fun deletePriceAlert(alertId: String) {
         viewModelScope.launch {
-            repository.deletePriceAlert(alertId)
-                .onSuccess { _statusMessage.value = "Price alert removed" }
+            val result = if (isCloudBacked) {
+                repository!!.deletePriceAlert(alertId)
+            } else {
+                localStore.deletePriceAlert(alertId)
+            }
+            result.onSuccess { _statusMessage.value = "Price alert removed" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to delete alert" }
-        }
-    }
-
-    fun adminModerateNft(
-        nftId: String,
-        verified: Boolean,
-        featured: Boolean,
-        listed: Boolean,
-        visibility: String
-    ) {
-        viewModelScope.launch {
-            repository.adminModerateNft(nftId, verified, featured, listed, visibility)
-                .onSuccess { _statusMessage.value = "Updated listing moderation flags" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Admin update denied" }
-        }
-    }
-
-    fun adminDeleteNft(nftId: String) {
-        viewModelScope.launch {
-            repository.adminDeleteNft(nftId)
-                .onSuccess { _statusMessage.value = "NFT listing removed" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Delete denied" }
-        }
-    }
-
-    fun adminAdjustUserPoints(targetUserId: String, newPoints: Long) {
-        viewModelScope.launch {
-            repository.adminUpdateUserPoints(targetUserId, newPoints)
-                .onSuccess { _statusMessage.value = "Updated user NOVA balance to $newPoints" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "User update denied" }
-        }
-    }
-
-    fun adminUpdatePlatformConfig(
-        commissionPercent: Double,
-        referralBonusPoints: Long,
-        dailyCheckInPoints: Long,
-        featuredBannerTitle: String
-    ) {
-        viewModelScope.launch {
-            repository.adminUpdatePlatformConfig(commissionPercent, referralBonusPoints, dailyCheckInPoints, featuredBannerTitle)
-                .onSuccess { _statusMessage.value = "Platform rules updated" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Admin update denied" }
-        }
-    }
-
-    fun adminPublishAnnouncement(title: String, message: String) {
-        viewModelScope.launch {
-            repository.adminPublishAnnouncement(title, message)
-                .onSuccess { _statusMessage.value = "Broadcast sent to marketplace" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Broadcast failed" }
-        }
-    }
-
-    fun adminToggleAnnouncement(announcementId: String, published: Boolean) {
-        viewModelScope.launch {
-            repository.adminToggleAnnouncement(announcementId, published)
-                .onSuccess {
-                    _statusMessage.value = if (published) "Announcement published" else "Announcement hidden"
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
-        }
-    }
-
-    fun adminDeleteAnnouncement(announcementId: String) {
-        viewModelScope.launch {
-            repository.adminDeleteAnnouncement(announcementId)
-                .onSuccess { _statusMessage.value = "Announcement deleted" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Delete failed" }
         }
     }
 

@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -100,13 +99,11 @@ fun ExploreScreen(
     filterState: NftFilterState,
     platformConfig: PlatformConfig,
     announcements: List<PlatformAnnouncement>,
-    isAdminUser: Boolean = false,
     onSearchChange: (String) -> Unit,
     onCategoryChange: (String) -> Unit,
     onApplyFilters: (blockchain: String, rarity: String, listingType: String, maxPrice: Double) -> Unit,
     onResetFilters: () -> Unit,
     onOpenWalletConnect: () -> Unit,
-    onOpenAdminPanel: () -> Unit = {},
     onOpenNftDetail: (NftItem) -> Unit
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
@@ -141,64 +138,30 @@ fun ExploreScreen(
                     }
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenWalletConnect)
+                        .testTag("explore_wallet_chip")
                 ) {
-                    if (isAdminUser) {
-                        Surface(
-                            color = NeonViolet.copy(alpha = 0.24f),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .border(1.dp, NeonViolet.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                                .clickable(onClick = onOpenAdminPanel)
-                                .testTag("explore_admin_chip")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Rounded.AdminPanelSettings,
-                                    contentDescription = "Open Admin Panel",
-                                    tint = NeonCyan,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Admin",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextPrimary
-                                )
-                            }
-                        }
-                    }
-
-                    Surface(
-                        color = ObsidianCard,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
-                            .clickable(onClick = onOpenWalletConnect)
-                            .testTag("explore_wallet_chip")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AccountBalanceWallet,
-                                contentDescription = "Connected wallet",
-                                tint = NeonCyan,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = profile?.let { "${"%.2f".format(it.ethBalance)} ETH" } ?: "Connect",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextPrimary
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.AccountBalanceWallet,
+                            contentDescription = "Connected wallet",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = profile?.let { "${"%.2f".format(it.ethBalance)} ETH" } ?: "Connect",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = TextPrimary
+                        )
                     }
                 }
             }

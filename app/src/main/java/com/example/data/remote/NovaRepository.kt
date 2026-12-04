@@ -1,7 +1,9 @@
 package com.example.data.remote
 
 import android.content.Context
+import android.os.Build
 import com.example.R
+import com.example.data.model.AppInstallRecord
 import com.example.data.model.NftItem
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
@@ -11,6 +13,7 @@ import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
 import com.example.data.model.UserProfile
 import com.example.data.model.WalletTransaction
+import java.util.Locale
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -208,6 +211,10 @@ class NovaRepository(
                     "checkInStreak" to 0L,
                     "lastCheckInDay" to 0L,
                     "biometricEnabled" to false,
+                    "totalDepositedUsd" to 0.0,
+                    "depositCount" to 0L,
+                    "totalWithdrawnUsd" to 0.0,
+                    "withdrawalCount" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
@@ -224,6 +231,23 @@ class NovaRepository(
                 if (updates.size > 1) {
                     docRef.update(updates).await()
                 }
+            }
+            val installRef = db.collection("app_installs").document(uid)
+            val installSnap = installRef.get().await()
+            val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }.take(120)
+            val countryLocale = Locale.getDefault().country.ifBlank { "GLOBAL" }.take(64)
+            if (!installSnap.exists()) {
+                installRef.set(
+                    mapOf(
+                        "installId" to "inst_${uid.take(16)}",
+                        "userId" to uid,
+                        "deviceModel" to deviceModel,
+                        "countryLocale" to countryLocale,
+                        "registered" to true,
+                        "installedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -520,6 +544,98 @@ class NovaRepository(
         }
     }
 
+    suspend fun depositFunds(
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        sourceMethod: String,
+        chain: String
+    ): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            require(amount > 0.0) { "Deposit amount must be greater than zero." }
+            val currentBal = balanceForSymbol(profile, symbol)
+            val field = balanceFieldForSymbol(symbol)
+            val usdValue = amount * NovaCatalog.usdPricePerToken(symbol)
+            val cleanSource = sourceMethod.trim().ifBlank { "Fiat / Wallet Deposit" }.take(100)
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    field to (currentBal + amount),
+                    "totalDepositedUsd" to (profile.totalDepositedUsd + usdValue),
+                    "depositCount" to (profile.depositCount + 1L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "DEPOSIT",
+                title = "Added ${"%.2f".format(amount)} $symbol via $cleanSource",
+                amount = amount,
+                currency = symbol,
+                gasFee = 0.0,
+                chain = chain,
+                counterpartyAddress = cleanSource,
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun withdrawFunds(
+        profile: UserProfile,
+        symbol: String,
+        amount: Double,
+        destination: String,
+        chain: String
+    ): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            val cleanDest = destination.trim().take(100)
+            require(cleanDest.length >= 4) { "Enter a valid bank / UPI / wallet destination." }
+            require(amount > 0.0) { "Withdrawal amount must be greater than zero." }
+            val currentBal = balanceForSymbol(profile, symbol)
+            require(currentBal >= amount) { "Insufficient $symbol balance for withdrawal." }
+            val field = balanceFieldForSymbol(symbol)
+            val usdValue = amount * NovaCatalog.usdPricePerToken(symbol)
+
+            db.collection("users").document(uid).update(
+                mapOf(
+                    field to (currentBal - amount).coerceAtLeast(0.0),
+                    "totalWithdrawnUsd" to (profile.totalWithdrawnUsd + usdValue),
+                    "withdrawalCount" to (profile.withdrawalCount + 1L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "WITHDRAW",
+                title = "Withdrew ${"%.2f".format(amount)} $symbol",
+                amount = amount,
+                currency = symbol,
+                gasFee = 0.001,
+                chain = chain,
+                counterpartyAddress = cleanDest,
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun connectWeb3Wallet(provider: String, customAddress: String?): Result<Unit> {
         val uid = auth.currentUser?.uid ?: "unauthenticated"
         val path = "users/$uid"
@@ -789,6 +905,20 @@ class NovaRepository(
                         .sortedByDescending { it.createdAt?.seconds ?: 0L }
                 }
                 .logFirestoreErrors(OperationType.LIST, "announcements", uid)
+        )
+    }
+
+    fun observeAllInstallsForAdmin(): Flow<List<AppInstallRecord>> = flow {
+        val uid = requireUserId()
+        emitAll(
+            db.collection("app_installs")
+                .limit(200)
+                .snapshots()
+                .map { snap ->
+                    snap.toObjects(AppInstallRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.installedAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(OperationType.LIST, "app_installs", uid)
         )
     }
 

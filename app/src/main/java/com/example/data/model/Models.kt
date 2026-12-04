@@ -50,7 +50,24 @@ data class UserProfile(
     val lastCheckInDay: Long = 0L,
     val biometricEnabled: Boolean = false,
     val pinHash: String? = null,
+    val totalDepositedUsd: Double = 0.0,
+    val depositCount: Long = 0L,
+    val totalWithdrawnUsd: Double = 0.0,
+    val withdrawalCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class AppInstallRecord(
+    @DocumentId val id: String = "",
+    val installId: String = "",
+    val userId: String? = null,
+    val deviceModel: String = "",
+    val countryLocale: String = "",
+    val registered: Boolean = false,
+    @ServerTimestamp val installedAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
