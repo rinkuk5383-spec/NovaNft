@@ -4,8 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.LocalNovaStore
+import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.model.ActiveStake
 import com.example.data.model.NftFilterState
 import com.example.data.model.NftItem
+import com.example.data.model.NftReservation
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
@@ -13,6 +16,7 @@ import com.example.data.model.PriceAlert
 import com.example.data.model.RegistrationDraft
 import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
+import com.example.data.model.StakePool
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.WalletTransaction
@@ -40,6 +44,7 @@ import kotlinx.coroutines.launch
 class NovaViewModel(
     private val repository: NovaRepository?,
     private val localStore: LocalNovaStore,
+    private val vaultFeaturesStore: NovaVaultFeaturesStore,
     val currentUserId: String,
     firebaseUser: FirebaseUser?,
     initialRegistrationDraft: RegistrationDraft? = null
@@ -151,6 +156,22 @@ class NovaViewModel(
                 if (firestoreError == null && error is CancellationException) throw error
                 emit(emptyList())
             }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
+
+    val reservations: StateFlow<List<NftReservation>> =
+        vaultFeaturesStore.observeUserReservations(currentUserId)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
+
+    val activeStakes: StateFlow<List<ActiveStake>> =
+        vaultFeaturesStore.observeUserStakes(currentUserId)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -447,6 +468,111 @@ class NovaViewModel(
             }
             result.onSuccess { _statusMessage.value = "Price alert removed" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to delete alert" }
+        }
+    }
+
+    fun reserveNft(profile: UserProfile, nft: NftItem, offerPriceCrypto: Double) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            vaultFeaturesStore.createReservation(currentUserId, nft, offerPriceCrypto)
+                .onSuccess {
+                    if (isCloudBacked) {
+                        repository!!.placeBid(profile, nft, offerPriceCrypto)
+                    } else {
+                        localStore.placeBid(currentUserId, profile, nft, offerPriceCrypto)
+                    }
+                    _statusMessage.value = "Reserved ${nft.title} at ${"%.2f".format(offerPriceCrypto)} ${nft.currencySymbol}"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Reservation failed" }
+            _isBusy.value = false
+        }
+    }
+
+    fun completeReservation(profile: UserProfile, reservation: NftReservation, matchingNft: NftItem?) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val targetNft = matchingNft ?: NftItem(
+                id = reservation.nftId,
+                title = reservation.nftTitle,
+                collectionName = reservation.collectionName,
+                mediaResKey = reservation.mediaResKey,
+                blockchain = reservation.blockchain,
+                currencySymbol = reservation.currency,
+                priceCrypto = reservation.reservedPrice,
+                listed = true
+            )
+            val result = if (isCloudBacked) {
+                repository!!.buyNft(profile, targetNft.copy(priceCrypto = reservation.reservedPrice))
+            } else {
+                localStore.buyNft(currentUserId, profile, targetNft.copy(priceCrypto = reservation.reservedPrice))
+            }
+            result.onSuccess {
+                vaultFeaturesStore.updateReservationStatus(currentUserId, reservation.id, "COMPLETED")
+                _statusMessage.value = "Reservation settled! ${reservation.nftTitle} is now in your Assets."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Insufficient balance to settle reservation"
+            }
+            _isBusy.value = false
+        }
+    }
+
+    fun cancelReservation(reservationId: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.updateReservationStatus(currentUserId, reservationId, "CANCELLED")
+                .onSuccess { _statusMessage.value = "Reservation cancelled" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to cancel reservation" }
+        }
+    }
+
+    fun stakeInPool(
+        profile: UserProfile,
+        pool: StakePool,
+        assetType: String,
+        assetLabel: String,
+        novaAmount: Long
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            if (assetType == "NOVA" && novaAmount > profile.novaPoints) {
+                _statusMessage.value = "Insufficient NOVA points (${profile.novaPoints} available)"
+                _isBusy.value = false
+                return@launch
+            }
+            vaultFeaturesStore.createStake(currentUserId, pool, assetType, assetLabel, novaAmount)
+                .onSuccess {
+                    if (assetType == "NOVA" && !isCloudBacked) {
+                        localStore.adminAdjustUserPoints(currentUserId, (profile.novaPoints - novaAmount).coerceAtLeast(0L))
+                    }
+                    _statusMessage.value = "Staked $assetLabel in ${pool.name}"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Staking failed" }
+            _isBusy.value = false
+        }
+    }
+
+    fun claimStakeLoyaltyPoints(profile: UserProfile, stakeId: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.claimStakeLoyaltyReward(currentUserId, stakeId)
+                .onSuccess { bonus ->
+                    if (!isCloudBacked) {
+                        localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + bonus)
+                    }
+                    _statusMessage.value = "Claimed +$bonus NOVA loyalty points!"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to claim rewards" }
+        }
+    }
+
+    fun unstakeFromPool(profile: UserProfile, stakeId: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.unstake(currentUserId, stakeId)
+                .onSuccess { unstaked ->
+                    if (unstaked.assetType == "NOVA" && unstaked.stakedNovaAmount > 0L && !isCloudBacked) {
+                        localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + unstaked.stakedNovaAmount)
+                    }
+                    _statusMessage.value = "Unstaked ${unstaked.assetLabel} with zero lock fee"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unstake failed" }
         }
     }
 

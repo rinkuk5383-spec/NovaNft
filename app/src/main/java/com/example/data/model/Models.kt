@@ -214,3 +214,57 @@ data class SmartContractSpec(
     val ipfsGateway: String,
     val royaltyEip: String
 )
+
+data class NftReservation(
+    val id: String,
+    val userId: String,
+    val nftId: String,
+    val nftTitle: String,
+    val collectionName: String,
+    val mediaResKey: String,
+    val blockchain: String,
+    val currency: String,
+    val reservedPrice: Double,
+    val priceUsd: Double,
+    val status: String = "RESERVED", // RESERVED | COMPLETED | CANCELLED
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
+
+data class StakePool(
+    val id: String,
+    val name: String,
+    val collectionTag: String,
+    val chain: String,
+    val durationDays: Int,
+    val rewardRateLabel: String, // e.g., "+35 NOVA / cycle" (transparent loyalty points)
+    val rewardPointsPerClaim: Long,
+    val minNovaPoints: Long,
+    val supportsNftStake: Boolean = true,
+    val mediaResKey: String = "nft_art_1"
+)
+
+data class ActiveStake(
+    val id: String,
+    val userId: String,
+    val poolId: String,
+    val poolName: String,
+    val chain: String,
+    val assetType: String, // "NOVA" | "NFT"
+    val assetLabel: String,
+    val stakedNovaAmount: Long,
+    val durationDays: Int,
+    val rewardPointsPerClaim: Long,
+    val claimedNovaTotal: Long = 0L,
+    val status: String = "ACTIVE", // ACTIVE | UNSTAKED
+    val startedAtMillis: Long = System.currentTimeMillis(),
+    val lastClaimAtMillis: Long = 0L
+)
+
+data class CollectorTier(
+    val level: Int,
+    val title: String,
+    val nextLevelLabel: String,
+    val progress: Float,
+    val perkSummary: String
+)
+

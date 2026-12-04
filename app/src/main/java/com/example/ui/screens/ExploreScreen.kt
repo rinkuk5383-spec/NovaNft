@@ -27,12 +27,16 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -104,7 +109,11 @@ fun ExploreScreen(
     onApplyFilters: (blockchain: String, rarity: String, listingType: String, maxPrice: Double) -> Unit,
     onResetFilters: () -> Unit,
     onOpenWalletConnect: () -> Unit,
-    onOpenNftDetail: (NftItem) -> Unit
+    onOpenNftDetail: (NftItem) -> Unit,
+    onOpenReserve: () -> Unit = {},
+    onOpenEarn: () -> Unit = {},
+    onOpenMint: () -> Unit = {},
+    onOpenMarket: () -> Unit = {}
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -202,6 +211,43 @@ fun ExploreScreen(
                     onOpenNftDetail(featured)
                 }
             )
+        }
+
+        // NovaNFT Quick Actions Bar (Reserve, Stake, Mint, Market)
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                ExploreQuickTile(
+                    icon = Icons.Rounded.Gavel,
+                    label = "Reserve",
+                    accent = NeonCyan,
+                    onClick = onOpenReserve,
+                    modifier = Modifier.weight(1f).testTag("home_quick_reserve")
+                )
+                ExploreQuickTile(
+                    icon = Icons.Rounded.WorkspacePremium,
+                    label = "Stake",
+                    accent = AcidMint,
+                    onClick = onOpenEarn,
+                    modifier = Modifier.weight(1f).testTag("home_quick_stake")
+                )
+                ExploreQuickTile(
+                    icon = Icons.Rounded.AddCircleOutline,
+                    label = "Mint",
+                    accent = AmberGold,
+                    onClick = onOpenMint,
+                    modifier = Modifier.weight(1f).testTag("home_quick_mint")
+                )
+                ExploreQuickTile(
+                    icon = Icons.AutoMirrored.Rounded.ShowChart,
+                    label = "Market",
+                    accent = NeonViolet,
+                    onClick = onOpenMarket,
+                    modifier = Modifier.weight(1f).testTag("home_quick_market")
+                )
+            }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -603,3 +649,44 @@ fun NftMarketplaceCard(
         }
     }
 }
+
+@Composable
+private fun ExploreQuickTile(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianCard,
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
+            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(accent.copy(alpha = 0.16f))
+            ) {
+                Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(18.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

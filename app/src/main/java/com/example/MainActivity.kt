@@ -87,11 +87,22 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.NovaViewModel
 import com.example.data.remote.safeFirebaseAuth
 import com.google.firebase.auth.FirebaseAuth
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.WorkspacePremium
+import com.example.data.local.NovaVaultFeaturesStore
+import com.example.ui.screens.ReserveScreen
+import com.example.ui.screens.StakeScreen
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 const val ROUTE_EXPLORE = "explore"
+const val ROUTE_EARN = "earn"
+const val ROUTE_RESERVE = "reserve"
 const val ROUTE_MARKET = "market"
 const val ROUTE_CREATE = "create"
 const val ROUTE_WALLET = "wallet"
@@ -106,10 +117,10 @@ private data class NovaTab(
 
 private val novaTabs = listOf(
     NovaTab(ROUTE_EXPLORE, R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore),
-    NovaTab(ROUTE_MARKET, R.string.nav_market, Icons.AutoMirrored.Rounded.ShowChart, Icons.AutoMirrored.Outlined.ShowChart),
-    NovaTab(ROUTE_CREATE, R.string.nav_create, Icons.Rounded.AddCircle, Icons.Outlined.AddCircleOutline),
+    NovaTab(ROUTE_EARN, R.string.nav_earn, Icons.Rounded.WorkspacePremium, Icons.Outlined.WorkspacePremium),
+    NovaTab(ROUTE_RESERVE, R.string.nav_reserve, Icons.Rounded.BookmarkAdded, Icons.Outlined.BookmarkBorder),
     NovaTab(ROUTE_WALLET, R.string.nav_wallet, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
-    NovaTab(ROUTE_REWARDS, R.string.nav_rewards, Icons.Rounded.CardGiftcard, Icons.Outlined.CardGiftcard)
+    NovaTab(ROUTE_REWARDS, R.string.nav_rewards, Icons.Rounded.Person, Icons.Outlined.PersonOutline)
 )
 
 /**
@@ -204,6 +215,7 @@ private fun NovaAuthenticatedShell(
                 NovaViewModel(
                     repository = repo,
                     localStore = localStore,
+                    vaultFeaturesStore = NovaVaultFeaturesStore.getInstance(app),
                     currentUserId = currentUserId,
                     firebaseUser = firebaseUser,
                     initialRegistrationDraft = initialRegistrationDraft
@@ -222,13 +234,16 @@ private fun NovaAuthenticatedShell(
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val platformConfig by viewModel.platformConfig.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
+    val reservations by viewModel.reservations.collectAsStateWithLifecycle()
+    val activeStakes by viewModel.activeStakes.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data
     val allNfts = (publicNftsState as? UiState.Success)?.data ?: emptyList()
-    val ownedCount = (ownedNftsState as? UiState.Success)?.data?.size ?: 0
+    val ownedNfts = (ownedNftsState as? UiState.Success)?.data ?: emptyList()
+    val ownedCount = ownedNfts.size
     val txCount = (transactionsState as? UiState.Success)?.data?.size ?: 0
 
     var selectedNftId by remember { mutableStateOf<String?>(null) }
@@ -407,6 +422,52 @@ private fun NovaAuthenticatedShell(
                                     onOpenNftDetail = { nft ->
                                         fallbackSelectedNft = nft
                                         selectedNftId = nft.id
+                                    },
+                                    onOpenReserve = {
+                                        navController.navigate(ROUTE_RESERVE) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenEarn = {
+                                        navController.navigate(ROUTE_EARN) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenMint = {
+                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                    },
+                                    onOpenMarket = {
+                                        navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
+                                    }
+                                )
+                            }
+                            composable(ROUTE_EARN) {
+                                StakeScreen(
+                                    profile = profile,
+                                    ownedNfts = ownedNfts,
+                                    stakes = activeStakes,
+                                    isBusy = isBusy,
+                                    onStakeInPool = viewModel::stakeInPool,
+                                    onClaimRewards = viewModel::claimStakeLoyaltyPoints,
+                                    onUnstake = viewModel::unstakeFromPool
+                                )
+                            }
+                            composable(ROUTE_RESERVE) {
+                                ReserveScreen(
+                                    profile = profile,
+                                    nfts = allNfts,
+                                    reservations = reservations,
+                                    isBusy = isBusy,
+                                    onReserveNft = viewModel::reserveNft,
+                                    onCompleteReservation = viewModel::completeReservation,
+                                    onCancelReservation = viewModel::cancelReservation,
+                                    onOpenNftDetail = { nft ->
+                                        fallbackSelectedNft = nft
+                                        selectedNftId = nft.id
                                     }
                                 )
                             }
@@ -475,6 +536,9 @@ private fun NovaAuthenticatedShell(
                                             viewModel.withdrawFunds(profile, symbol, amount, destination, chain)
                                         }
                                     },
+                                    onOpenMint = {
+                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                    },
                                     onNotify = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
                                     }
@@ -487,7 +551,15 @@ private fun NovaAuthenticatedShell(
                                     redemptionsState = redemptionsState,
                                     ownedCount = ownedCount,
                                     txCount = txCount,
+                                    activeReservesCount = reservations.count { it.status == "RESERVED" },
+                                    activeStakesCount = activeStakes.count { it.status == "ACTIVE" },
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
+                                    onOpenMarketStats = {
+                                        navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
+                                    },
+                                    onOpenMintNft = {
+                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                    },
                                     onClaimDailyCheckIn = viewModel::claimDailyCheckIn,
                                     onApplyReferralCode = viewModel::applyReferralCode,
                                     onRedeemReward = viewModel::redeemReward,

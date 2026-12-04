@@ -27,6 +27,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.LocalNovaStore
+import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.remote.NovaRepository
 import com.example.data.remote.signOut
 import com.example.ui.screens.AdminAuthScreen
@@ -150,6 +151,7 @@ private fun AdminDashboardHost(
                 AdminViewModel(
                     repository = repo,
                     localStore = localStore,
+                    vaultFeaturesStore = NovaVaultFeaturesStore.getInstance(app),
                     isCloudAdmin = isCloudAdmin,
                     adminActorId = adminActorId
                 )
@@ -163,6 +165,8 @@ private fun AdminDashboardHost(
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
     val announcementsState by viewModel.announcementsState.collectAsStateWithLifecycle()
     val installsState by viewModel.installsState.collectAsStateWithLifecycle()
+    val allReservations by viewModel.allReservations.collectAsStateWithLifecycle()
+    val allStakes by viewModel.allStakes.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -182,6 +186,8 @@ private fun AdminDashboardHost(
             transactionsState = transactionsState,
             announcementsState = announcementsState,
             installsState = installsState,
+            allReservations = allReservations,
+            allStakes = allStakes,
             modeBadge = if (isCloudAdmin) "CLOUD ADMIN" else "OTP ADMIN",
             onSignOut = onSignOut,
             onUpdateConfig = viewModel::updatePlatformConfig,
@@ -190,7 +196,9 @@ private fun AdminDashboardHost(
             onAdjustUserPoints = viewModel::adjustUserPoints,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
-            onDeleteAnnouncement = viewModel::deleteAnnouncement
+            onDeleteAnnouncement = viewModel::deleteAnnouncement,
+            onCancelCustomerReservation = viewModel::cancelCustomerReservation,
+            onReleaseCustomerStake = viewModel::releaseCustomerStake
         )
         SnackbarHost(
             hostState = snackbarHostState,

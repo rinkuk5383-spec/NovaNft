@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AddCard
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -74,8 +76,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
 import com.example.data.model.NftItem
+import com.example.data.model.NftReservation
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
@@ -107,6 +111,10 @@ private data class AdminAnalyticsSummary(
     val withdrawerUsersCount: Int,
     val totalWithdrawalTxCount: Int,
     val totalWithdrawnUsd: Double,
+    val activeReservesCount: Int,
+    val totalReservedUsd: Double,
+    val activeStakesCount: Int,
+    val totalStakedNova: Long,
     val totalNfts: Int,
     val totalTransactions: Int
 )
@@ -120,6 +128,8 @@ fun AdminDashboardScreen(
     transactionsState: UiState<List<WalletTransaction>>,
     announcementsState: UiState<List<PlatformAnnouncement>>,
     installsState: UiState<List<AppInstallRecord>>,
+    allReservations: List<NftReservation> = emptyList(),
+    allStakes: List<ActiveStake> = emptyList(),
     modeBadge: String = "ADMIN",
     onSignOut: () -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
@@ -128,10 +138,12 @@ fun AdminDashboardScreen(
     onAdjustUserPoints: (userId: String, newPoints: Long) -> Unit,
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
-    onDeleteAnnouncement: (announcementId: String) -> Unit
+    onDeleteAnnouncement: (announcementId: String) -> Unit,
+    onCancelCustomerReservation: (userId: String, reservationId: String) -> Unit = { _, _ -> },
+    onReleaseCustomerStake: (userId: String, stakeId: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Analytics & Rules", "Customer Ledger", "NFTs", "Transactions")
+    val tabs = listOf("Analytics & Rules", "Customer Ledger", "Reserves & Stakes", "NFTs", "Transactions")
 
     val users = (usersState as? UiState.Success)?.data ?: emptyList()
     val remoteNfts = (nftsState as? UiState.Success)?.data ?: emptyList()
@@ -139,7 +151,7 @@ fun AdminDashboardScreen(
     val announcements = (announcementsState as? UiState.Success)?.data ?: emptyList()
     val installs = (installsState as? UiState.Success)?.data ?: emptyList()
 
-    val summary = remember(users, remoteNfts, transactions, installs) {
+    val summary = remember(users, remoteNfts, transactions, installs, allReservations, allStakes) {
         val depositTxs = transactions.filter { it.txType == "DEPOSIT" }
         val withdrawTxs = transactions.filter { it.txType == "WITHDRAW" }
 
@@ -161,6 +173,8 @@ fun AdminDashboardScreen(
             users.sumOf { it.totalWithdrawnUsd },
             withdrawTxs.sumOf { it.amount * NovaCatalog.usdPricePerToken(it.currency) }
         )
+        val activeRes = allReservations.filter { it.status == "RESERVED" }
+        val activeStk = allStakes.filter { it.status == "ACTIVE" }
 
         AdminAnalyticsSummary(
             totalDownloads = maxOf(installs.size, users.size),
@@ -171,6 +185,10 @@ fun AdminDashboardScreen(
             withdrawerUsersCount = withdrawerIds.size,
             totalWithdrawalTxCount = maxOf(users.sumOf { it.withdrawalCount }.toInt(), withdrawTxs.size),
             totalWithdrawnUsd = totalWithdrawnUsd,
+            activeReservesCount = activeRes.size,
+            totalReservedUsd = activeRes.sumOf { it.priceUsd },
+            activeStakesCount = activeStk.size,
+            totalStakedNova = activeStk.sumOf { it.stakedNovaAmount },
             totalNfts = remoteNfts.size,
             totalTransactions = transactions.size
         )
@@ -230,8 +248,9 @@ fun AdminDashboardScreen(
             tabs.forEachIndexed { index, title ->
                 val badgeCount = when (index) {
                     1 -> " (${users.size})"
-                    2 -> " (${remoteNfts.size})"
-                    3 -> " (${transactions.size})"
+                    2 -> " (${allReservations.size + allStakes.size})"
+                    3 -> " (${remoteNfts.size})"
+                    4 -> " (${transactions.size})"
                     else -> ""
                 }
                 Tab(
@@ -277,12 +296,19 @@ fun AdminDashboardScreen(
                         onEditUserPoints = { editingUser = it },
                         onOpenFullLedger = { ledgerUser = it }
                     )
-                    2 -> AdminNftsTab(
+                    2 -> AdminReservesStakesTab(
+                        reservations = allReservations,
+                        stakes = allStakes,
+                        users = users,
+                        onCancelCustomerReservation = onCancelCustomerReservation,
+                        onReleaseCustomerStake = onReleaseCustomerStake
+                    )
+                    3 -> AdminNftsTab(
                         nftsState = nftsState,
                         onModerateNft = onModerateNft,
                         onRequestDeleteNft = { deletingNft = it }
                     )
-                    3 -> AdminTransactionsTab(
+                    4 -> AdminTransactionsTab(
                         transactionsState = transactionsState,
                         users = users
                     )
@@ -435,6 +461,24 @@ private fun AdminOverviewAndRulesTab(
                         value = summary.withdrawerUsersCount.toString(),
                         subValue = "${summary.totalWithdrawalTxCount} txns • $${"%,.0f".format(summary.totalWithdrawnUsd)}",
                         accent = CoralCrimson,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    AdminKpiCard(
+                        icon = Icons.Rounded.BookmarkAdded,
+                        label = "Active Reserves",
+                        value = summary.activeReservesCount.toString(),
+                        subValue = "$${"%,.0f".format(summary.totalReservedUsd)} reserved",
+                        accent = AmberGold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AdminKpiCard(
+                        icon = Icons.Rounded.WorkspacePremium,
+                        label = "Active Stakes",
+                        value = summary.activeStakesCount.toString(),
+                        subValue = "${summary.totalStakedNova} NOVA staked",
+                        accent = NeonCyan,
                         modifier = Modifier.weight(1f)
                     )
                 }

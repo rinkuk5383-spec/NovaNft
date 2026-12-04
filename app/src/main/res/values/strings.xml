@@ -3,10 +3,12 @@
     <string name="admin_app_name">NovaNFT Admin</string>
     <string name="action_continue_with_google">Continue with Google</string>
     <string name="nav_explore">Explore</string>
+    <string name="nav_earn">Earn</string>
+    <string name="nav_reserve">Reserve</string>
     <string name="nav_market">Market</string>
     <string name="nav_create">Mint</string>
-    <string name="nav_wallet">Wallet</string>
-    <string name="nav_rewards">Rewards</string>
+    <string name="nav_wallet">Assets</string>
+    <string name="nav_rewards">Mine</string>
     <string name="auth_headline">Collect, Mint &amp; Trade Digital Artifacts</string>
     <string name="auth_subheadline">Multi-chain Web3 NFT marketplace with integrated crypto vault, live floor analytics, and creator rewards.</string>
 </resources>

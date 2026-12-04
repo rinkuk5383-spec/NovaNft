@@ -95,6 +95,7 @@ fun WalletPortfolioScreen(
     onSendCrypto: (recipient: String, symbol: String, amount: Double, chain: String) -> Unit,
     onDepositFunds: (symbol: String, amount: Double, sourceMethod: String, chain: String) -> Unit,
     onWithdrawFunds: (symbol: String, amount: Double, destination: String, chain: String) -> Unit,
+    onOpenMint: () -> Unit = {},
     onNotify: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -135,7 +136,7 @@ fun WalletPortfolioScreen(
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(ObsidianElevated, ObsidianCard, NeonViolet.copy(alpha = 0.25f))
+                            colors = listOf(ObsidianElevated, ObsidianCard, NeonViolet.copy(alpha = 0.22f))
                         )
                     )
                     .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
@@ -147,18 +148,34 @@ fun WalletPortfolioScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("TOTAL PORTFOLIO VALUE", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        Surface(
-                            color = ObsidianVoid.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.clickable(onClick = onOpenWalletConnect)
-                        ) {
-                            Text(
-                                text = profile?.connectedProvider ?: "NovaVault",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AcidMint,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                        Text("MY ASSETS • PORTFOLIO", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                color = NeonCyan.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier
+                                    .clickable(onClick = onOpenMint)
+                                    .testTag("assets_mint_nft_button")
+                            ) {
+                                Text(
+                                    text = "+ Mint NFT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NeonCyan,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                color = ObsidianVoid.copy(alpha = 0.7f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.clickable(onClick = onOpenWalletConnect)
+                            ) {
+                                Text(
+                                    text = profile?.connectedProvider ?: "NovaVault",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AcidMint,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))

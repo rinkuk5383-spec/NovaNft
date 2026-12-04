@@ -4,8 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.LocalNovaStore
+import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
 import com.example.data.model.NftItem
+import com.example.data.model.NftReservation
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
@@ -32,6 +35,7 @@ import kotlinx.coroutines.launch
 class AdminViewModel(
     private val repository: NovaRepository?,
     private val localStore: LocalNovaStore,
+    private val vaultFeaturesStore: NovaVaultFeaturesStore,
     val isCloudAdmin: Boolean,
     private val adminActorId: String
 ) : ViewModel() {
@@ -69,6 +73,12 @@ class AdminViewModel(
     val installsState: StateFlow<UiState<List<AppInstallRecord>>> =
         (if (isCloudAdmin && repository != null) repository.observeAllInstallsForAdmin() else localStore.installs)
             .toUiState("admin_installs")
+
+    val allReservations: StateFlow<List<NftReservation>> = vaultFeaturesStore.reservations
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
+
+    val allStakes: StateFlow<List<ActiveStake>> = vaultFeaturesStore.stakes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -179,6 +189,30 @@ class AdminViewModel(
             }
             res.onSuccess { _statusMessage.value = "Announcement deleted" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Delete failed" }
+        }
+    }
+
+    fun cancelCustomerReservation(userId: String, reservationId: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.updateReservationStatus(userId, reservationId, "CANCELLED")
+                .onSuccess { _statusMessage.value = "Customer reservation cancelled" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to cancel reservation" }
+        }
+    }
+
+    fun releaseCustomerStake(userId: String, stakeId: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.unstake(userId, stakeId)
+                .onSuccess { unstaked ->
+                    if (unstaked.assetType == "NOVA" && unstaked.stakedNovaAmount > 0L) {
+                        val user = localStore.users.value.firstOrNull { it.userId == userId }
+                        if (user != null) {
+                            localStore.adminAdjustUserPoints(userId, user.novaPoints + unstaked.stakedNovaAmount)
+                        }
+                    }
+                    _statusMessage.value = "Released stake for customer"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to release stake" }
         }
     }
 

@@ -52,9 +52,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformConfig
 import com.example.data.model.RewardOption
@@ -81,7 +83,11 @@ fun ProfileRewardsScreen(
     redemptionsState: UiState<List<RewardRedemption>>,
     ownedCount: Int,
     txCount: Int,
+    activeReservesCount: Int = 0,
+    activeStakesCount: Int = 0,
     onOpenWalletConnect: () -> Unit,
+    onOpenMarketStats: () -> Unit = {},
+    onOpenMintNft: () -> Unit = {},
     onClaimDailyCheckIn: (UserProfile) -> Unit,
     onApplyReferralCode: (UserProfile, String) -> Unit,
     onRedeemReward: (UserProfile, RewardOption) -> Unit,
@@ -96,6 +102,9 @@ fun ProfileRewardsScreen(
     val todayEpoch = System.currentTimeMillis() / 86_400_000L
     val checkedInToday = (profile?.lastCheckInDay ?: 0L) >= todayEpoch
     val redemptions = (redemptionsState as? UiState.Success)?.data ?: emptyList()
+    val tier = remember(ownedCount, txCount, profile?.novaPoints) {
+        NovaVaultFeaturesStore.computeCollectorTier(ownedCount, txCount, profile?.novaPoints ?: 0L)
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -112,46 +121,109 @@ fun ProfileRewardsScreen(
                     .fillMaxWidth()
                     .border(1.dp, ObsidianBorder, RoundedCornerShape(22.dp))
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(NeonViolet.copy(alpha = 0.28f))
-                            .border(1.5.dp, NeonCyan, CircleShape)
-                    ) {
-                        Text(
-                            text = (profile?.displayName?.firstOrNull() ?: 'N').uppercase(),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = NeonCyan
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(profile?.displayName ?: "Nova Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                        if (!profile?.username.isNullOrBlank()) {
-                            Text("@${profile?.username}", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        }
-                        Text(profile?.email ?: "Verified Google Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        if (!profile?.phoneNumber.isNullOrBlank()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(54.dp)
+                                .clip(CircleShape)
+                                .background(NeonCyan.copy(alpha = 0.16f))
+                                .border(1.5.dp, NeonCyan, CircleShape)
+                        ) {
                             Text(
-                                "${profile?.countryCode ?: ""} ${profile?.phoneNumber}".trim(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                text = (profile?.displayName?.firstOrNull() ?: 'N').uppercase(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = NeonCyan
                             )
                         }
-                        Text(
-                            text = "${profile?.novaPoints ?: 0} NOVA Points",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AmberGold
-                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(profile?.displayName ?: "Nova Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                                Surface(
+                                    color = AmberGold.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.border(1.dp, AmberGold.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                ) {
+                                    Text(
+                                        text = "LV.${tier.level}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AmberGold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            val uname = profile?.username
+                            if (!uname.isNullOrBlank()) {
+                                Text("@$uname", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                            }
+                            Text(profile?.email ?: "Verified Nova Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            val phone = profile?.phoneNumber
+                            if (!phone.isNullOrBlank()) {
+                                Text(
+                                    "${profile.countryCode ?: ""} $phone".trim(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = CoralCrimson)
+                        }
                     }
-                    IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = CoralCrimson)
+
+                    // Collector Level Progress
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(tier.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text(tier.nextLevelLabel, style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        }
+                        LinearProgressIndicator(
+                            progress = { tier.progress },
+                            color = NeonCyan,
+                            trackColor = ObsidianElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                        )
+                        Text(tier.perkSummary, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
+
+                    // Quick Mine Metrics Strip
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        MineMetricPill("NFTs", "$ownedCount", NeonCyan, Modifier.weight(1f))
+                        MineMetricPill("Stakes", "$activeStakesCount", AcidMint, Modifier.weight(1f))
+                        MineMetricPill("Reserves", "$activeReservesCount", AmberGold, Modifier.weight(1f))
+                        MineMetricPill("NOVA", "${profile?.novaPoints ?: 0}", NeonViolet, Modifier.weight(1f))
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = onOpenMarketStats,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("mine_open_market_button")
+                        ) {
+                            Text("Market Stats", color = NeonCyan)
+                        }
+                        OutlinedButton(
+                            onClick = onOpenMintNft,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("mine_open_mint_button")
+                        ) {
+                            Text("Mint NFT", color = AcidMint)
+                        }
                     }
                 }
             }
@@ -493,3 +565,26 @@ private fun MilestoneRow(title: String, current: Int, goal: Int) {
         )
     }
 }
+
+@Composable
+private fun MineMetricPill(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = ObsidianElevated,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+        ) {
+            Text(value, style = MaterialTheme.typography.titleSmall, color = accent)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+        }
+    }
+}
+
