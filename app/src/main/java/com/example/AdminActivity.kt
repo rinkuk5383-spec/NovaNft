@@ -33,10 +33,9 @@ import com.example.ui.screens.AdminAuthScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.theme.NovaNftTheme
 import com.example.ui.viewmodel.AdminViewModel
-import com.google.firebase.Firebase
+import com.example.data.remote.safeFirebaseAuth
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
@@ -61,15 +60,20 @@ private fun AdminAppRoot() {
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val localStore = remember(context) { LocalNovaStore.getInstance(context) }
 
-    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val authInstance = remember(context) { safeFirebaseAuth(context) }
+    var firebaseUser by remember { mutableStateOf(authInstance?.currentUser) }
     var localAdminEmail by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            firebaseUser = auth.currentUser
+    DisposableEffect(authInstance) {
+        if (authInstance == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                firebaseUser = auth.currentUser
+            }
+            authInstance.addAuthStateListener(listener)
+            onDispose { authInstance.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val isVerifiedGoogleAdmin = firebaseUser != null &&
@@ -114,7 +118,7 @@ private fun AdminAppRoot() {
             AdminAuthScreen(
                 accessDeniedMessage = deniedMsg,
                 onAdminOtpSuccess = { email -> localAdminEmail = email },
-                onGoogleAdminSuccess = { firebaseUser = Firebase.auth.currentUser },
+                onGoogleAdminSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser },
                 onClearDeniedAndSignOut = { signOut(credentialManager, scope) }
             )
         }

@@ -85,10 +85,9 @@ import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.NovaViewModel
-import com.google.firebase.Firebase
+import com.example.data.remote.safeFirebaseAuth
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
@@ -138,16 +137,21 @@ fun AppNavigation() {
         localStore.recordCustomerAppDownload()
     }
 
-    var firebaseUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val authInstance = remember(context) { safeFirebaseAuth(context) }
+    var firebaseUser by remember { mutableStateOf(authInstance?.currentUser) }
     val activeLocalUid by localStore.activeLocalUserId.collectAsStateWithLifecycle()
     var pendingRegistration by remember { mutableStateOf<RegistrationDraft?>(null) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            firebaseUser = auth.currentUser
+    DisposableEffect(authInstance) {
+        if (authInstance == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                firebaseUser = auth.currentUser
+            }
+            authInstance.addAuthStateListener(listener)
+            onDispose { authInstance.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val activeUid = firebaseUser?.uid ?: activeLocalUid
@@ -157,7 +161,7 @@ fun AppNavigation() {
             localStore = localStore,
             onSubmitRegistration = { draft -> pendingRegistration = draft },
             onLocalAuthSuccess = { /* activeLocalUid flow updates automatically */ },
-            onGoogleAuthSuccess = { firebaseUser = Firebase.auth.currentUser }
+            onGoogleAuthSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser }
         )
     } else {
         val sessionKey = if (firebaseUser != null) "cloud_$activeUid" else "local_$activeUid"
