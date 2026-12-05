@@ -29,18 +29,18 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.remote.NovaRepository
+import com.example.data.remote.safeFirebaseAuth
 import com.example.data.remote.signOut
 import com.example.ui.screens.AdminAuthScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.theme.NovaNftTheme
 import com.example.ui.viewmodel.AdminViewModel
-import com.example.data.remote.safeFirebaseAuth
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
- * Standalone NovaNFT Admin App Activity (separate launcher icon & task from Customer App).
+ * Standalone LunaNFT Admin App Activity (independent Android package com.aistudio.galaxynft.admin.kxqvmr).
  */
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,16 +142,19 @@ private fun AdminDashboardHost(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
+                val vaultStore = NovaVaultFeaturesStore.getInstance(app)
                 val repo = if (isCloudAdmin && firebaseUser != null) {
                     val dbId = app.getString(R.string.firestore_database_id)
-                    NovaRepository(db = FirebaseFirestore.getInstance(dbId))
+                    val db = FirebaseFirestore.getInstance(dbId)
+                    vaultStore.attachCloudSync(db, isAdminWriter = true)
+                    NovaRepository(db = db)
                 } else {
                     null
                 }
                 AdminViewModel(
                     repository = repo,
                     localStore = localStore,
-                    vaultFeaturesStore = NovaVaultFeaturesStore.getInstance(app),
+                    vaultFeaturesStore = vaultStore,
                     isCloudAdmin = isCloudAdmin,
                     adminActorId = adminActorId
                 )
@@ -169,6 +172,8 @@ private fun AdminDashboardHost(
     val allStakes by viewModel.allStakes.collectAsStateWithLifecycle()
     val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
     val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
+    val masterSettings by viewModel.masterSettings.collectAsStateWithLifecycle()
+    val graphOverrides by viewModel.graphOverrides.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -192,13 +197,25 @@ private fun AdminDashboardHost(
             allStakes = allStakes,
             platformUsdtAddress = platformUsdtAddress,
             platformUsdtNetwork = platformUsdtNetwork,
+            masterSettings = masterSettings,
+            graphOverrides = graphOverrides,
             modeBadge = if (isCloudAdmin) "CLOUD ADMIN" else "OTP ADMIN",
             onSignOut = onSignOut,
             onUpdateConfig = viewModel::updatePlatformConfig,
             onUpdateUsdtConfig = viewModel::updatePlatformUsdtConfig,
+            onUpdateMasterSettings = viewModel::updateMasterSettings,
+            onToggleUserFrozen = viewModel::toggleUserFrozen,
+            onSetNftGraphTrend = viewModel::setNftGraphTrend,
+            onSetGlobalGraphTrend = viewModel::setGlobalGraphTrend,
+            onResetAllGraphsToAuto = viewModel::resetAllGraphsToAuto,
+            onBulkAdjustAllNftPrices = viewModel::bulkAdjustAllNftPrices,
+            onCreateNft = viewModel::createNft,
+            onUpdateNftPrice = viewModel::updateNftPrice,
             onModerateNft = viewModel::moderateNft,
             onDeleteNft = viewModel::deleteNft,
             onAdjustUserPoints = viewModel::adjustUserPoints,
+            onAdjustUserUsdt = viewModel::adjustUserUsdt,
+            onAdjustUserEarnings = viewModel::adjustUserEarnings,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,

@@ -117,7 +117,7 @@ internal fun AdminReservesStakesTab(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(res.nftTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "Customer: ${customer?.displayName ?: res.userId.take(10)} • ${res.blockchain}",
+                                            "Customer: ${customer?.displayName ?: res.userId.take(10)} • USDT",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
                                         )
@@ -155,7 +155,7 @@ internal fun AdminReservesStakesTab(
             }
         } else {
             if (stakes.isEmpty()) {
-                AdminEmptyBanner("No customer loyalty stakes recorded yet.")
+                AdminEmptyBanner("No customer NFT vaults recorded yet.")
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -178,14 +178,20 @@ internal fun AdminReservesStakesTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(stake.poolName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val cleanPoolName = stake.poolName
+                                            .replace("LUNA", "NFT", ignoreCase = true)
+                                            .replace("Solana", "VIP", ignoreCase = true)
+                                            .replace("Polygon", "USDT", ignoreCase = true)
+                                        val cleanAsset = stake.assetLabel
+                                            .replace("LUNA", "NFT", ignoreCase = true)
+                                        Text(cleanPoolName, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(
-                                            "Customer: ${customer?.displayName ?: stake.userId.take(10)} • ${stake.assetLabel}",
+                                            "Customer: ${customer?.displayName ?: stake.userId.take(10)} • $cleanAsset",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary
                                         )
                                         Text(
-                                            "${stake.chain} • ${stake.durationDays}D • Claimed: +${stake.claimedNovaTotal} LUNA",
+                                            "USDT Verified • ${stake.durationDays}D NFT Vault",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = AmberGold
                                         )

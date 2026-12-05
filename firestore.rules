@@ -169,6 +169,11 @@ service cloud.firestore {
         data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
+    function isValidAdminControl(data) {
+      return data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 16000 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- Collection Rules ---
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
@@ -399,6 +404,15 @@ service cloud.firestore {
         isValidAppInstall(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['installId', 'deviceModel', 'countryLocale', 'registered', 'updatedAt']);
       allow delete: if isAdmin();
+    }
+
+    match /admin_controls/{controlId} {
+      allow get, list: if isValidId(controlId) && isSignedIn();
+      allow create, update: if isValidId(controlId) && isAdmin() &&
+        incoming().keys().hasAll(['payloadJson', 'updatedAt']) &&
+        incoming().keys().hasOnly(['payloadJson', 'updatedAt']) &&
+        isValidAdminControl(incoming());
+      allow delete: if isValidId(controlId) && isAdmin();
     }
 
     match /{path=**}/transactions/{txId} {

@@ -272,16 +272,7 @@ fun CreateMintScreen(
                     .border(1.dp, ObsidianBorder, RoundedCornerShape(18.dp))
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Blockchain & Listing", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NovaCatalog.mintBlockchains.forEach { chain ->
-                            FilterChip(
-                                selected = blockchain == chain,
-                                onClick = { blockchain = chain },
-                                label = { Text(chain) }
-                            )
-                        }
-                    }
+                    Text("USDT Listing Mode", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("BUY_NOW" to "Fixed Price", "AUCTION" to "Timed Auction").forEach { (key, label) ->
                             FilterChip(
@@ -440,7 +431,7 @@ fun CreateMintScreen(
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mint & Publish NFT (+100 LUNA)", style = MaterialTheme.typography.titleMedium)
+                    Text("Mint & Publish NFT (USDT)", style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))

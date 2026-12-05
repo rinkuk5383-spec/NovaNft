@@ -230,8 +230,8 @@ fun ExploreScreen(
                 LunaTopSlide(
                     id = "referral_promo",
                     badge = "REFER & EARN",
-                    title = "Invite Friends • +${platformConfig.referralBonusPoints} LUNA",
-                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} with friends and climb LV.1–LV.6 tiers.",
+                    title = "Invite Friends • Earn USDT",
+                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} with friends to earn USDT referral rewards.",
                     ctaLabel = "Invite Now",
                     accent = AcidMint,
                     icon = Icons.Rounded.CardGiftcard,
@@ -848,10 +848,6 @@ fun ExploreScreen(
                             Text("$totalBulkUnits Editions", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Loyalty Bonus", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                            Text("+$bonusLuna LUNA", style = MaterialTheme.typography.labelLarge, color = AmberGold)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Available USDT Balance", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Text(
                                 text = "${"%,.2f".format(availableBalance)} USDT",
@@ -944,7 +940,6 @@ fun ExploreScreen(
     }
 
     if (showFilterSheet) {
-        var tempChain by remember { mutableStateOf(filterState.blockchain) }
         var tempRarity by remember { mutableStateOf(filterState.rarity) }
         var tempListing by remember { mutableStateOf(filterState.listingType) }
         var tempMaxPrice by remember { mutableDoubleStateOf(filterState.maxPrice.coerceIn(50.0, 5000.0)) }
@@ -969,18 +964,6 @@ fun ExploreScreen(
                         showFilterSheet = false
                     }) {
                         Text("Reset", color = NeonCyan)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Network Tag", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NovaCatalog.blockchains.forEach { chain ->
-                        FilterChip(
-                            selected = tempChain == chain,
-                            onClick = { tempChain = chain },
-                            label = { Text(chain) }
-                        )
                     }
                 }
 
@@ -1024,7 +1007,7 @@ fun ExploreScreen(
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = {
-                        onApplyFilters(tempChain, tempRarity, tempListing, tempMaxPrice)
+                        onApplyFilters("All", tempRarity, tempListing, tempMaxPrice)
                         showFilterSheet = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),

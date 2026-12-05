@@ -7,6 +7,8 @@ import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
+import com.example.data.model.AppMasterSettings
+import com.example.data.model.NftGraphOverride
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
 import com.example.data.model.PlatformAnnouncement
@@ -82,6 +84,8 @@ class AdminViewModel(
 
     val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
     val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
+    val masterSettings: StateFlow<AppMasterSettings> = vaultFeaturesStore.masterSettings
+    val graphOverrides: StateFlow<Map<String, NftGraphOverride>> = vaultFeaturesStore.graphOverrides
 
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -125,6 +129,79 @@ class AdminViewModel(
         }
     }
 
+    fun createNft(
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        blockchain: String,
+        listingType: String,
+        priceUsdt: Double,
+        royaltyPercent: Int,
+        mediaResKey: String,
+        localMediaUri: String?,
+        verified: Boolean,
+        featured: Boolean,
+        listed: Boolean,
+        visibility: String
+    ) {
+        viewModelScope.launch {
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminCreateNft(
+                    title = title,
+                    description = description,
+                    collectionName = collectionName,
+                    category = category,
+                    rarity = rarity,
+                    blockchain = blockchain,
+                    listingType = listingType,
+                    priceUsdt = priceUsdt,
+                    royaltyPercent = royaltyPercent,
+                    mediaResKey = mediaResKey,
+                    localMediaUri = localMediaUri,
+                    verified = verified,
+                    featured = featured,
+                    listed = listed,
+                    visibility = visibility
+                ).map { Unit }
+            } else {
+                localStore.adminCreateNft(
+                    adminActorId = adminActorId,
+                    title = title,
+                    description = description,
+                    collectionName = collectionName,
+                    category = category,
+                    rarity = rarity,
+                    blockchain = blockchain,
+                    listingType = listingType,
+                    priceUsdt = priceUsdt,
+                    royaltyPercent = royaltyPercent,
+                    mediaResKey = mediaResKey,
+                    localMediaUri = localMediaUri,
+                    verified = verified,
+                    featured = featured,
+                    listed = listed,
+                    visibility = visibility
+                ).map { Unit }
+            }
+            res.onSuccess { _statusMessage.value = "New NFT published to LunaNFT marketplace (${"%,.2f".format(priceUsdt)} USDT)" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to publish NFT" }
+        }
+    }
+
+    fun updateNftPrice(nftId: String, newPriceUsdt: Double, listingType: String) {
+        viewModelScope.launch {
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+            } else {
+                localStore.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+            }
+            res.onSuccess { _statusMessage.value = "NFT price updated to ${"%,.2f".format(newPriceUsdt)} USDT" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Only admin-listed NFTs can have price edited" }
+        }
+    }
+
     fun moderateNft(
         nftId: String,
         verified: Boolean,
@@ -162,8 +239,102 @@ class AdminViewModel(
             } else {
                 localStore.adminAdjustUserPoints(targetUserId, newPoints)
             }
-            res.onSuccess { _statusMessage.value = "Updated user balance to $newPoints LUNA" }
+            res.onSuccess { _statusMessage.value = "Updated user reward points to $newPoints" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
+        }
+    }
+
+    fun adjustUserUsdt(targetUserId: String, newUsdtBalance: Double) {
+        viewModelScope.launch {
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminUpdateUserUsdt(targetUserId, newUsdtBalance)
+            } else {
+                localStore.adminAdjustUserUsdt(targetUserId, newUsdtBalance)
+            }
+            res.onSuccess { _statusMessage.value = "Updated customer USDT balance to ${"%,.2f".format(newUsdtBalance)} USDT" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "USDT balance update failed" }
+        }
+    }
+
+    fun adjustUserEarnings(targetUserId: String, referralEarningsUsdt: Double, nftSalesEarningsUsdt: Double) {
+        viewModelScope.launch {
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminUpdateUserEarnings(targetUserId, referralEarningsUsdt, nftSalesEarningsUsdt)
+            } else {
+                localStore.adminAdjustUserEarnings(targetUserId, referralEarningsUsdt, nftSalesEarningsUsdt)
+            }
+            val total = referralEarningsUsdt.coerceAtLeast(0.0) + nftSalesEarningsUsdt.coerceAtLeast(0.0)
+            res.onSuccess { _statusMessage.value = "Updated withdrawable earnings to ${"%,.2f".format(total)} USDT" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Earnings update failed" }
+        }
+    }
+
+    fun updateMasterSettings(settings: AppMasterSettings) {
+        viewModelScope.launch {
+            vaultFeaturesStore.updateMasterSettings(settings)
+                .onSuccess { _statusMessage.value = "App master controls saved & applied live" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to save controls" }
+        }
+    }
+
+    fun toggleUserFrozen(userId: String, frozen: Boolean) {
+        viewModelScope.launch {
+            vaultFeaturesStore.toggleUserFrozen(userId, frozen)
+                .onSuccess {
+                    _statusMessage.value = if (frozen) "Customer account frozen" else "Customer account unfrozen"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update account status" }
+        }
+    }
+
+    fun setNftGraphTrend(assetKey: String, trendPercent: Float, manualMode: Boolean) {
+        viewModelScope.launch {
+            vaultFeaturesStore.setGraphOverride(assetKey, trendPercent, manualMode)
+                .onSuccess {
+                    val modeLabel = if (!manualMode) "AUTO" else "${if (trendPercent >= 0f) "+" else ""}${"%.0f".format(trendPercent)}%"
+                    _statusMessage.value = "Graph updated ($modeLabel) across Customer & Admin apps"
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update graph" }
+        }
+    }
+
+    fun setGlobalGraphTrend(percent: Float) {
+        viewModelScope.launch {
+            vaultFeaturesStore.setGlobalGraphBias(percent)
+                .onSuccess {
+                    val label = if (kotlin.math.abs(percent) < 0.5f) "AUTO (0%)" else "${if (percent > 0f) "+" else ""}${"%.0f".format(percent)}%"
+                    _statusMessage.value = "Global market graph set to $label"
+                }
+        }
+    }
+
+    fun resetAllGraphsToAuto() {
+        viewModelScope.launch {
+            vaultFeaturesStore.resetAllGraphOverrides()
+                .onSuccess { _statusMessage.value = "All NFT graphs reset to Automatic mode" }
+        }
+    }
+
+    fun bulkAdjustAllNftPrices(percentChange: Float) {
+        viewModelScope.launch {
+            if (isCloudAdmin && repository != null) {
+                val nfts = (nftsState.value as? UiState.Success)?.data.orEmpty()
+                val factor = (1.0 + (percentChange.coerceIn(-95f, 100f) / 100.0)).coerceAtLeast(0.05)
+                var updated = 0
+                nfts.filterNot { it.showcaseOnly }.forEach { nft ->
+                    val nextPrice = kotlin.math.round((nft.priceCrypto * factor).coerceAtLeast(1.0) * 100.0) / 100.0
+                    if (repository.adminUpdateNftPrice(nft.id, nextPrice, nft.listingType).isSuccess) {
+                        updated++
+                    }
+                }
+                _statusMessage.value = "Adjusted $updated NFT prices by ${if (percentChange >= 0f) "+" else ""}${"%.0f".format(percentChange)}%"
+            } else {
+                localStore.adminBulkAdjustAllNftPrices(percentChange)
+                    .onSuccess { count ->
+                        _statusMessage.value = "Adjusted $count NFT prices by ${if (percentChange >= 0f) "+" else ""}${"%.0f".format(percentChange)}%"
+                    }
+                    .onFailure { _statusMessage.value = it.localizedMessage ?: "Bulk price update failed" }
+            }
         }
     }
 

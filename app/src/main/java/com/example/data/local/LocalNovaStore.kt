@@ -531,14 +531,18 @@ class LocalNovaStore private constructor(context: Context) {
         profile: UserProfile,
         nft: NftItem,
         salePriceUsdt: Double,
-        commissionPercent: Double
-    ): Result<Double> = synchronized(lock) {
+        commissionPercent: Double,
+        reserve24hProfitPercent: Double = 0.0
+    ): Result<Pair<Double, Double>> = synchronized(lock) {
         if (nft.ownerId != uid) return Result.failure(IllegalArgumentException("Only your owned NFTs can be sold."))
         if (salePriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("Sale price must be greater than zero."))
         val now = Timestamp.now()
         val feePct = commissionPercent.coerceIn(0.0, 20.0)
         val fee = salePriceUsdt * (feePct / 100.0)
         val netProceeds = (salePriceUsdt - fee).coerceAtLeast(0.0)
+        val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
+        val profitBonusUsdt = if (clampedProfitPct > 0.0) (salePriceUsdt * (clampedProfitPct / 100.0)) else 0.0
+        val totalCredited = netProceeds + profitBonusUsdt
         _nfts.value = _nfts.value.map {
             if (it.id == nft.id) {
                 it.copy(
@@ -553,14 +557,18 @@ class LocalNovaStore private constructor(context: Context) {
         }
         updateUserLocked(uid) { user ->
             user.copy(
-                nftSalesEarningsUsdt = user.nftSalesEarningsUsdt + netProceeds,
+                nftSalesEarningsUsdt = user.nftSalesEarningsUsdt + totalCredited,
                 updatedAt = now
             )
         }
         appendTxLocked(
             uid = uid,
             txType = "SALE",
-            title = "Sold ${nft.title}",
+            title = if (profitBonusUsdt > 0.0) {
+                "Sold ${nft.title} (+${"%.1f".format(clampedProfitPct)}% 24H Reserve Profit)"
+            } else {
+                "Sold ${nft.title}"
+            },
             amount = netProceeds,
             currency = "USDT",
             gasFee = fee,
@@ -568,8 +576,21 @@ class LocalNovaStore private constructor(context: Context) {
             counterparty = "LunaNFT Marketplace",
             nftId = nft.id
         )
+        if (profitBonusUsdt > 0.0) {
+            appendTxLocked(
+                uid = uid,
+                txType = "REWARD",
+                title = "24H Reserve Sell Profit (${nft.title} • +${"%.1f".format(clampedProfitPct)}%)",
+                amount = profitBonusUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = nft.blockchain,
+                counterparty = "LunaNFT 24H Reserve Bonus",
+                nftId = nft.id
+            )
+        }
         persistLocked()
-        Result.success(netProceeds)
+        Result.success(totalCredited to profitBonusUsdt)
     }
 
     fun buyNftsInBulk(
@@ -813,21 +834,24 @@ class LocalNovaStore private constructor(context: Context) {
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         destination: String,
-        chain: String
+        chain: String,
+        minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
+        withdrawalFeeUsdt: Double = 1.0
     ): Result<Unit> = synchronized(lock) {
         val cleanDest = destination.trim()
         if (cleanDest.length < 10) return Result.failure(IllegalArgumentException("Enter a valid USDT withdrawal address."))
         val latest = _users.value.firstOrNull { it.userId == uid } ?: profile
         val availableEarnings = latest.totalWithdrawableEarningsUsdt
-        if (availableEarnings < UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
+        val safeMin = minWithdrawalUsdt.coerceAtLeast(1.0)
+        if (availableEarnings < safeMin) {
             return Result.failure(
                 IllegalArgumentException(
-                    "Minimum ${"%.0f".format(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
+                    "Minimum ${"%.0f".format(safeMin)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
                 )
             )
         }
-        if (amount < UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
-            return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.0f".format(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)} USDT."))
+        if (amount < safeMin) {
+            return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.0f".format(safeMin)} USDT."))
         }
         if (amount > availableEarnings) {
             return Result.failure(
@@ -856,7 +880,7 @@ class LocalNovaStore private constructor(context: Context) {
             title = "Withdrew Earnings ${"%.2f".format(amount)} USDT ($chain)",
             amount = amount,
             currency = "USDT",
-            gasFee = 1.0,
+            gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
             chain = chain,
             counterparty = cleanDest,
             nftId = null
@@ -911,9 +935,9 @@ class LocalNovaStore private constructor(context: Context) {
             txType = "REWARD",
             title = "Day $nextStreak Check-In Bonus",
             amount = bonus.toDouble(),
-            currency = "LUNA",
+            currency = "Pts",
             gasFee = 0.0,
-            chain = "Polygon",
+            chain = "USDT",
             counterparty = "LunaRewardsVault",
             nftId = null
         )
@@ -921,12 +945,19 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(bonus)
     }
 
-    fun applyReferralCode(uid: String, profile: UserProfile, code: String, bonusPoints: Long): Result<Unit> = synchronized(lock) {
+    fun applyReferralCode(
+        uid: String,
+        profile: UserProfile,
+        code: String,
+        bonusPoints: Long,
+        welcomeBonusUsdt: Double = 10.0,
+        referrerBonusUsdt: Double = 15.0
+    ): Result<Unit> = synchronized(lock) {
         val cleanCode = code.trim().uppercase()
         if (cleanCode.length !in 4..24) return Result.failure(IllegalArgumentException("Enter a valid referral code."))
         if (cleanCode == profile.referralCode) return Result.failure(IllegalArgumentException("Cannot apply your own referral code."))
         if (!profile.referredByCode.isNullOrBlank()) return Result.failure(IllegalArgumentException("Referral code already linked."))
-        val referralUsdtReward = 10.0
+        val referralUsdtReward = welcomeBonusUsdt.coerceAtLeast(0.0)
         val now = Timestamp.now()
         updateUserLocked(uid) {
             it.copy(
@@ -950,7 +981,7 @@ class LocalNovaStore private constructor(context: Context) {
         )
         val referrer = _users.value.firstOrNull { it.referralCode.equals(cleanCode, ignoreCase = true) && it.userId != uid }
         if (referrer != null) {
-            val referrerUsdtBonus = 15.0
+            val referrerUsdtBonus = referrerBonusUsdt.coerceAtLeast(0.0)
             updateUserLocked(referrer.userId) {
                 it.copy(
                     invitedCount = it.invitedCount + 1L,
@@ -977,7 +1008,7 @@ class LocalNovaStore private constructor(context: Context) {
 
     fun redeemReward(uid: String, profile: UserProfile, reward: RewardOption): Result<String> = synchronized(lock) {
         if (profile.novaPoints < reward.costPoints) {
-            return Result.failure(IllegalArgumentException("Not enough LUNA points."))
+            return Result.failure(IllegalArgumentException("Not enough reward points."))
         }
         val voucher = "LUNA-${reward.id.take(4).uppercase()}-${(1000..9999).random()}"
         val redemption = RewardRedemption(
@@ -1041,6 +1072,80 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
+    fun adminCreateNft(
+        adminActorId: String,
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        blockchain: String,
+        listingType: String,
+        priceUsdt: Double,
+        royaltyPercent: Int,
+        mediaResKey: String,
+        localMediaUri: String?,
+        verified: Boolean,
+        featured: Boolean,
+        listed: Boolean,
+        visibility: String
+    ): Result<NftItem> = synchronized(lock) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return Result.failure(IllegalArgumentException("NFT title is required."))
+        if (priceUsdt <= 0.0) return Result.failure(IllegalArgumentException("USDT price must be greater than zero."))
+        val now = Timestamp.now()
+        val id = "admin_nft_${UUID.randomUUID().toString().take(12)}"
+        val ipfsCid = NovaCatalog.generateIpfsCid("$cleanTitle:$collectionName:${now.seconds}")
+        val newNft = NftItem(
+            id = id,
+            creatorId = adminActorId.ifBlank { "luna_admin" },
+            creatorName = "LunaNFT Official",
+            originCreator = "LunaNFT Official",
+            ownerId = adminActorId.ifBlank { "luna_admin" },
+            ownerName = "LunaNFT Marketplace",
+            title = cleanTitle.take(80),
+            description = description.trim().ifBlank { "Official LunaNFT USDT-verified digital collectible." }.take(600),
+            collectionName = collectionName.trim().ifBlank { "LunaNFT Genesis" }.take(80),
+            category = if (category in NovaCatalog.categories.drop(1)) category else "Digital Art",
+            rarity = if (rarity in NovaCatalog.rarities.drop(1)) rarity else "Rare",
+            mediaType = "Image",
+            mediaResKey = mediaResKey.ifBlank { "img_nft_cyber_dragon" },
+            localMediaUri = localMediaUri?.take(500),
+            ipfsCid = ipfsCid,
+            blockchain = if (blockchain in NovaCatalog.blockchains.drop(1)) blockchain else "Polygon",
+            listingType = if (listingType == "AUCTION") "AUCTION" else "BUY_NOW",
+            priceCrypto = priceUsdt,
+            currencySymbol = "USDT",
+            highestBid = 0.0,
+            royaltyPercent = royaltyPercent.coerceIn(0, 25).toLong(),
+            listed = listed,
+            verified = verified,
+            featured = featured,
+            visibility = if (visibility == "PRIVATE") "PRIVATE" else "PUBLIC",
+            traits = listOf("Edition: Official", "Rarity: $rarity", "Currency: USDT"),
+            showcaseOnly = false,
+            createdAt = now,
+            updatedAt = now
+        )
+        _nfts.value = listOf(newNft) + _nfts.value
+        persistLocked()
+        Result.success(newNft)
+    }
+
+    fun adminUpdateNftPrice(nftId: String, newPriceUsdt: Double, listingType: String): Result<Unit> = synchronized(lock) {
+        if (newPriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("Price must be greater than zero."))
+        _nfts.value = _nfts.value.map {
+            if (it.id == nftId) it.copy(
+                priceCrypto = newPriceUsdt,
+                currencySymbol = "USDT",
+                listingType = if (listingType == "AUCTION") "AUCTION" else "BUY_NOW",
+                updatedAt = Timestamp.now()
+            ) else it
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
     fun adminModerateNft(nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String): Result<Unit> = synchronized(lock) {
         _nfts.value = _nfts.value.map {
             if (it.id == nftId) it.copy(
@@ -1065,6 +1170,43 @@ class LocalNovaStore private constructor(context: Context) {
         updateUserLocked(userId) { it.copy(novaPoints = newPoints.coerceAtLeast(0L), updatedAt = Timestamp.now()) }
         persistLocked()
         Result.success(Unit)
+    }
+
+    fun adminAdjustUserUsdt(userId: String, newUsdtBalance: Double): Result<Unit> = synchronized(lock) {
+        val safeUsdt = newUsdtBalance.coerceAtLeast(0.0)
+        updateUserLocked(userId) { it.copy(usdcBalance = safeUsdt, updatedAt = Timestamp.now()) }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminAdjustUserEarnings(
+        userId: String,
+        referralEarningsUsdt: Double,
+        nftSalesEarningsUsdt: Double
+    ): Result<Unit> = synchronized(lock) {
+        updateUserLocked(userId) {
+            it.copy(
+                referralEarningsUsdt = referralEarningsUsdt.coerceAtLeast(0.0),
+                nftSalesEarningsUsdt = nftSalesEarningsUsdt.coerceAtLeast(0.0),
+                updatedAt = Timestamp.now()
+            )
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
+    fun adminBulkAdjustAllNftPrices(percentChange: Float): Result<Int> = synchronized(lock) {
+        val factor = (1.0 + (percentChange.coerceIn(-95f, 100f) / 100.0)).coerceAtLeast(0.05)
+        var count = 0
+        _nfts.value = _nfts.value.map { nft ->
+            if (!nft.showcaseOnly) {
+                count++
+                val nextPrice = (nft.priceCrypto * factor).coerceAtLeast(1.0)
+                nft.copy(priceCrypto = kotlin.math.round(nextPrice * 100.0) / 100.0, updatedAt = Timestamp.now())
+            } else nft
+        }
+        persistLocked()
+        Result.success(count)
     }
 
     fun adminPublishAnnouncement(title: String, message: String, createdBy: String): Result<Unit> = synchronized(lock) {

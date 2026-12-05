@@ -451,4 +451,22 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
   // Non-admin cannot list all app_installs; admin can
   await assertFails(aliceDb.collection("app_installs").get());
   await assertSucceeds(realAdminDb.collection("app_installs").get());
+
+  // admin_controls: unauthenticated denied, non-admin cannot write, admin can write, signed-in customer can read
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("admin_controls").doc("master_settings").get());
+  await assertFails(
+    aliceDb.collection("admin_controls").doc("master_settings").set({
+      payloadJson: "{\"maintenanceMode\":true}",
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("admin_controls").doc("master_settings").set({
+      payloadJson: "{\"maintenanceMode\":false,\"reserve24hSellProfitPercent\":8.0}",
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(aliceDb.collection("admin_controls").doc("master_settings").get());
+  await assertSucceeds(realAdminDb.collection("admin_controls").doc("master_settings").delete());
 });

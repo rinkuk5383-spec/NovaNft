@@ -37,12 +37,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.NovaVaultFeaturesStore
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
@@ -82,7 +85,8 @@ fun buildOhlcSeries(
     seedKey: String,
     currentPriceUsdt: Double,
     timeframe: String,
-    candleCount: Int = 42
+    candleCount: Int = 42,
+    adminTrendPercent: Float = 0f
 ): List<OhlcCandle> {
     val anchor = currentPriceUsdt.toFloat().coerceAtLeast(1f)
     val seedHash = seedKey.hashCode() + timeframe.hashCode() * 31
@@ -94,32 +98,63 @@ fun buildOhlcSeries(
         else -> 0.075f
     }
 
-    // Build raw normalized walk ending at 1.0f so final close equals currentPriceUsdt
+    val clampedTrend = adminTrendPercent.coerceIn(-100f, 100f)
+    val hasAdminTrend = abs(clampedTrend) > 0.5f
+
     val rawCloses = FloatArray(candleCount)
-    var level = 0.84f + ((abs(seedHash) % 14) * 0.01f)
-    for (i in 0 until candleCount) {
-        val wave1 = sin((i + (seedHash and 0xFF)) * 0.37).toFloat()
-        val wave2 = sin((i * 1.13 + ((seedHash shr 8) and 0xFF)) * 0.71).toFloat()
-        val drift = 0.0032f
-        val delta = (wave1 * 0.6f + wave2 * 0.4f) * volatility + drift
-        level = (level * (1f + delta)).coerceIn(0.48f, 1.45f)
-        rawCloses[i] = level
+    if (!hasAdminTrend) {
+        // Automatic organic market walk ending at currentPriceUsdt
+        var level = 0.84f + ((abs(seedHash) % 14) * 0.01f)
+        for (i in 0 until candleCount) {
+            val wave1 = sin((i + (seedHash and 0xFF)) * 0.37).toFloat()
+            val wave2 = sin((i * 1.13 + ((seedHash shr 8) and 0xFF)) * 0.71).toFloat()
+            val drift = 0.0032f
+            val delta = (wave1 * 0.6f + wave2 * 0.4f) * volatility + drift
+            level = (level * (1f + delta)).coerceIn(0.48f, 1.45f)
+            rawCloses[i] = level
+        }
+        val scale = anchor / rawCloses.last().coerceAtLeast(0.01f)
+        for (i in 0 until candleCount) {
+            rawCloses[i] = (rawCloses[i] * scale).coerceAtLeast(0.01f)
+        }
+    } else {
+        // Admin 100% Up / 100% Down directional market curve with realistic candle pullbacks
+        val startPrice = anchor
+        val targetMultiplier = if (clampedTrend >= 0f) {
+            1f + (clampedTrend / 100f)
+        } else {
+            (1f + (clampedTrend / 100f)).coerceAtLeast(0.02f)
+        }
+        val endPrice = (startPrice * targetMultiplier).coerceAtLeast(0.01f)
+        val denom = (candleCount - 1).coerceAtLeast(1).toFloat()
+        for (i in 0 until candleCount) {
+            val t = i / denom
+            val eased = t * t * (3f - 2f * t) // smoothstep progression
+            val baseline = startPrice + (endPrice - startPrice) * eased
+            val wave = (sin((i + (seedHash and 0xFF)) * 0.75).toFloat() * 0.55f +
+                sin((i * 1.9 + ((seedHash shr 8) and 0xFF)) * 0.65).toFloat() * 0.45f)
+            val noiseAmp = (1f - abs(t - 0.5f) * 1.4f).coerceIn(0.12f, 1f) * volatility * 0.85f
+            val jittered = if (i == 0) startPrice else if (i == candleCount - 1) endPrice else {
+                (baseline * (1f + wave * noiseAmp)).coerceAtLeast(0.01f)
+            }
+            rawCloses[i] = jittered
+        }
     }
-    val scale = anchor / rawCloses.last().coerceAtLeast(0.01f)
 
     val candles = ArrayList<OhlcCandle>(candleCount)
     for (i in 0 until candleCount) {
-        val close = (rawCloses[i] * scale).coerceAtLeast(0.01f)
+        val close = rawCloses[i].coerceAtLeast(0.01f)
         val open = if (i == 0) {
-            (close * (1f - volatility * 0.45f)).coerceAtLeast(0.01f)
+            if (hasAdminTrend) anchor else (close * (1f - volatility * 0.45f)).coerceAtLeast(0.01f)
         } else {
             candles[i - 1].close
         }
-        val wickJitterUp = (abs(sin((i * 3.1 + seedHash).toDouble())).toFloat() * 0.85f + 0.12f) * volatility * anchor
-        val wickJitterDown = (abs(sin((i * 2.3 - seedHash).toDouble())).toFloat() * 0.85f + 0.12f) * volatility * anchor
+        val localAnchor = max(open, close).coerceAtLeast(0.05f)
+        val wickJitterUp = (abs(sin((i * 3.1 + seedHash).toDouble())).toFloat() * 0.75f + 0.12f) * volatility * localAnchor
+        val wickJitterDown = (abs(sin((i * 2.3 - seedHash).toDouble())).toFloat() * 0.75f + 0.12f) * volatility * localAnchor
         val high = max(open, close) + wickJitterUp
         val low = (min(open, close) - wickJitterDown).coerceAtLeast(0.01f)
-        val bodyRatio = abs(close - open) / (anchor * volatility).coerceAtLeast(0.01f)
+        val bodyRatio = abs(close - open) / (localAnchor * volatility).coerceAtLeast(0.01f)
         val baseVol = (anchor * 8.5f).coerceAtLeast(120f)
         val vol = baseVol * (0.28f + bodyRatio * 1.45f + abs(sin((i * 1.7 + seedHash).toDouble())).toFloat() * 0.55f)
 
@@ -185,8 +220,20 @@ fun LunaProCandlestickChart(
     seedKey: String,
     modifier: Modifier = Modifier,
     defaultTimeframe: String = "1H",
-    showHeaderStats: Boolean = true
+    showHeaderStats: Boolean = true,
+    overrideTrendPercent: Float? = null
 ) {
+    val context = LocalContext.current
+    val vaultStore = remember(context) { NovaVaultFeaturesStore.getInstance(context) }
+    val graphOverrides by vaultStore.graphOverrides.collectAsStateWithLifecycle()
+    val masterSettings by vaultStore.masterSettings.collectAsStateWithLifecycle()
+
+    val effectiveTrendPercent = overrideTrendPercent ?: run {
+        val specific = graphOverrides[seedKey]
+        if (specific != null && specific.manualMode) specific.trendPercent
+        else masterSettings.globalGraphBiasPercent
+    }
+
     val timeframes = listOf("15m", "1H", "4H", "1D", "7D")
     val indicators = listOf("MA", "EMA", "BOLL", "SAR")
 
@@ -194,8 +241,14 @@ fun LunaProCandlestickChart(
     var selectedIndicator by remember { mutableStateOf("MA") }
     var inspectedIndex by remember { mutableStateOf<Int?>(null) }
 
-    val candles = remember(seedKey, currentPriceUsdt, selectedTimeframe) {
-        buildOhlcSeries(seedKey, currentPriceUsdt, selectedTimeframe, candleCount = 42)
+    val candles = remember(seedKey, currentPriceUsdt, selectedTimeframe, effectiveTrendPercent) {
+        buildOhlcSeries(
+            seedKey = seedKey,
+            currentPriceUsdt = currentPriceUsdt,
+            timeframe = selectedTimeframe,
+            candleCount = 42,
+            adminTrendPercent = effectiveTrendPercent
+        )
     }
 
     val closes = remember(candles) { candles.map { it.close } }

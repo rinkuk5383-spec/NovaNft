@@ -19,17 +19,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -51,7 +47,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -92,15 +87,12 @@ fun StakeScreen(
     var selectedPool by remember { mutableStateOf<StakePool?>(null) }
 
     val activeStakes = remember(stakes) { stakes.filter { it.status == "ACTIVE" } }
-    val totalStakedNova = remember(activeStakes) { activeStakes.sumOf { it.stakedNovaAmount } }
-    val totalClaimedNova = remember(stakes) { stakes.sumOf { it.claimedNovaTotal } }
 
     val filteredPools = remember(searchQuery) {
         val q = searchQuery.trim().lowercase()
         NovaVaultFeaturesStore.curatedStakePools.filter { pool ->
             q.isBlank() ||
                 pool.name.lowercase().contains(q) ||
-                pool.chain.lowercase().contains(q) ||
                 pool.collectionTag.lowercase().contains(q) ||
                 "${pool.durationDays}d".contains(q)
         }
@@ -129,8 +121,8 @@ fun StakeScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("Earn & Stake", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("NFT & LUNA Loyalty Vaults", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("NFT Vaults", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("Hold & Protect Your NFTs • USDT Verified", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
                 Surface(
@@ -139,9 +131,9 @@ fun StakeScreen(
                     modifier = Modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "${profile?.novaPoints ?: 0} LUNA",
+                        text = "${"%,.2f".format(profile?.usdcBalance ?: 0.0)} USDT",
                         style = MaterialTheme.typography.labelLarge,
-                        color = AmberGold,
+                        color = AcidMint,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -167,16 +159,20 @@ fun StakeScreen(
                             Text("${activeStakes.size}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("STAKED LUNA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Text("$totalStakedNova", style = MaterialTheme.typography.headlineSmall, color = NeonCyan)
+                            Text("OWNED NFTS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("${ownedNfts.size}", style = MaterialTheme.typography.headlineSmall, color = NeonCyan)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("CLAIMED LUNA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Text("+$totalClaimedNova", style = MaterialTheme.typography.headlineSmall, color = AcidMint)
+                            Text("EARNINGS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                "$${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)}",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = AcidMint
+                            )
                         }
                     }
                     Text(
-                        text = "Loyalty vaults reward in-app LUNA points only. You can unstake anytime with zero lock fees.",
+                        text = "Vault your owned NFTs with zero lock fees. Unvault anytime to trade or sell in USDT.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
@@ -190,7 +186,7 @@ fun StakeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                listOf("Stake Pools" to 0, "My Stakes (${activeStakes.size})" to 1).forEach { (title, idx) ->
+                listOf("NFT Vaults" to 0, "My Vaults (${activeStakes.size})" to 1).forEach { (title, idx) ->
                     val selected = selectedSubTab == idx
                     Surface(
                         color = if (selected) ObsidianElevated else ObsidianCard,
@@ -223,7 +219,7 @@ fun StakeScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Stake Search — pool name, chain, or 7D/30D", color = TextMuted) },
+                    placeholder = { Text("Search NFT vaults — name or 7D/30D", color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = TextSecondary) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -265,7 +261,7 @@ fun StakeScreen(
                                 Text(pool.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(pool.collectionTag, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    ChainBadge(pool.chain)
+                                    ChainBadge("USDT")
                                     Surface(
                                         color = ObsidianElevated,
                                         shape = RoundedCornerShape(6.dp)
@@ -286,13 +282,14 @@ fun StakeScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text("LOYALTY REWARD", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("VAULT PERK", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                 Text(pool.rewardRateLabel, style = MaterialTheme.typography.titleSmall, color = AcidMint)
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("MIN ENTRY", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                Text("${pool.minNovaPoints} LUNA or 1 NFT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Text("ENTRY", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                Text("1 Owned NFT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                             }
                         }
 
@@ -312,7 +309,7 @@ fun StakeScreen(
                                 Icon(Icons.Rounded.WorkspacePremium, contentDescription = null, tint = ObsidianVoid, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    "Stake Now",
+                                    "Vault NFT",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = ObsidianVoid
                                 )
@@ -322,7 +319,8 @@ fun StakeScreen(
                 }
             }
         } else {
-            if (stakes.isEmpty()) {
+            val nftVaults = stakes.filter { it.assetType == "NFT" || !it.assetLabel.contains("LUNA", ignoreCase = true) }
+            if (nftVaults.isEmpty()) {
                 item {
                     Surface(
                         color = ObsidianCard,
@@ -332,9 +330,9 @@ fun StakeScreen(
                             .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("No Active Stakes Yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("No Vaulted NFTs Yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                             Text(
-                                "Stake your LUNA loyalty points or owned NFTs in any vault to earn bonus LUNA collector points.",
+                                "Vault any of your owned NFTs for VIP collector access and priority drops. Unvault anytime to trade in USDT.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
@@ -342,8 +340,14 @@ fun StakeScreen(
                     }
                 }
             } else {
-                items(stakes, key = { it.id }) { stake ->
+                items(nftVaults, key = { it.id }) { stake ->
                     val isActive = stake.status == "ACTIVE"
+                    val cleanPoolName = stake.poolName
+                        .replace("LUNA", "NFT", ignoreCase = true)
+                        .replace("Solana", "VIP", ignoreCase = true)
+                        .replace("Polygon", "USDT", ignoreCase = true)
+                    val cleanAsset = stake.assetLabel
+                        .replace("LUNA", "NFT", ignoreCase = true)
                     Surface(
                         color = ObsidianCard,
                         shape = RoundedCornerShape(16.dp),
@@ -358,9 +362,9 @@ fun StakeScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(stake.poolName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                    Text(cleanPoolName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                     Text(
-                                        "${stake.assetLabel} • ${stake.chain} • ${stake.durationDays}D",
+                                        "$cleanAsset • USDT Verified • ${stake.durationDays}D",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary
                                     )
@@ -370,7 +374,7 @@ fun StakeScreen(
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
                                     Text(
-                                        text = stake.status,
+                                        text = if (isActive) "VAULTED" else "UNVAULTED",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (isActive) AcidMint else TextMuted,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -379,45 +383,23 @@ fun StakeScreen(
                             }
 
                             Text(
-                                text = "Claimed so far: +${stake.claimedNovaTotal} LUNA (Next claim: +${stake.rewardPointsPerClaim} LUNA)",
+                                text = if (isActive) "Active NFT Vault • 0% Lock Fee • Ready to Unvault Anytime" else "Returned to your Assets wallet",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = AmberGold
+                                color = if (isActive) AcidMint else TextMuted
                             )
 
                             if (isActive && profile != null) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .weight(1.25f)
-                                            .height(44.dp)
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .background(NovaPillGradient)
-                                            .clickable { onClaimRewards(profile, stake.id) }
-                                            .testTag("claim_stake_${stake.id}")
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ObsidianVoid, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                "Claim +${stake.rewardPointsPerClaim} LUNA",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = ObsidianVoid
-                                            )
-                                        }
-                                    }
-                                    OutlinedButton(
-                                        onClick = { onUnstake(profile, stake.id) },
-                                        shape = RoundedCornerShape(22.dp),
-                                        modifier = Modifier
-                                            .weight(0.95f)
-                                            .height(44.dp)
-                                            .testTag("unstake_${stake.id}")
-                                    ) {
-                                        Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = CoralCrimson, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Unstake", color = CoralCrimson)
-                                    }
+                                OutlinedButton(
+                                    onClick = { onUnstake(profile, stake.id) },
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .testTag("unstake_${stake.id}")
+                                ) {
+                                    Icon(Icons.Rounded.LockOpen, contentDescription = null, tint = CoralCrimson, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Unvault NFT", color = CoralCrimson)
                                 }
                             }
                         }
@@ -428,8 +410,6 @@ fun StakeScreen(
     }
 
     selectedPool?.let { pool ->
-        var stakeMode by remember(pool) { mutableStateOf("NOVA") }
-        var novaAmountText by remember(pool) { mutableStateOf(pool.minNovaPoints.toString()) }
         var chosenNft by remember(pool, ownedNfts) { mutableStateOf(ownedNfts.firstOrNull()) }
 
         ModalBottomSheet(
@@ -442,92 +422,59 @@ fun StakeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Text("Stake in ${pool.name}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Vault NFT in ${pool.name}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Text(
-                    "Earn ${pool.rewardRateLabel} • Zero lock fees, unstake anytime.",
+                    "${pool.rewardRateLabel} • Zero lock fees, unvault anytime.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AcidMint
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilterChip(
-                        selected = stakeMode == "NOVA",
-                        onClick = { stakeMode = "NOVA" },
-                        label = { Text("Stake LUNA Points") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                            selectedLabelColor = NeonCyan
-                        )
-                    )
-                    if (pool.supportsNftStake) {
-                        FilterChip(
-                            selected = stakeMode == "NFT",
-                            onClick = { stakeMode = "NFT" },
-                            label = { Text("Stake Owned NFT (${ownedNfts.size})") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = NeonCyan
-                            )
-                        )
-                    }
-                }
-
-                if (stakeMode == "NOVA") {
+                if (ownedNfts.isEmpty()) {
                     Text(
-                        "Available: ${profile?.novaPoints ?: 0} LUNA (Minimum ${pool.minNovaPoints} LUNA)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                    OutlinedTextField(
-                        value = novaAmountText,
-                        onValueChange = { novaAmountText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("LUNA Points to Stake") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("stake_nova_amount_input")
+                        "You don't own any NFTs yet. Buy or mint an NFT with USDT first to vault it here.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberGold
                     )
                 } else {
-                    if (ownedNfts.isEmpty()) {
-                        Text(
-                            "You don't own any minted or purchased NFTs yet. Mint or buy an NFT first, or stake LUNA Points.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AmberGold
-                        )
-                    } else {
-                        ownedNfts.take(4).forEach { nft ->
-                            val isSelected = chosenNft?.id == nft.id
-                            Surface(
-                                color = if (isSelected) ObsidianElevated else ObsidianCard,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, if (isSelected) NeonCyan else ObsidianBorder, RoundedCornerShape(12.dp))
-                                    .clickable { chosenNft = nft }
+                    Text(
+                        "Select an Owned NFT (${ownedNfts.size} available)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TextSecondary
+                    )
+                    ownedNfts.take(5).forEach { nft ->
+                        val isSelected = chosenNft?.id == nft.id
+                        Surface(
+                            color = if (isSelected) ObsidianElevated else ObsidianCard,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, if (isSelected) NeonCyan else ObsidianBorder, RoundedCornerShape(12.dp))
+                                .clickable { chosenNft = nft }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    NftArtworkImage(
-                                        mediaResKey = nft.mediaResKey,
-                                        localMediaUri = nft.localMediaUri,
-                                        mediaType = nft.mediaType,
-                                        contentDescription = nft.title,
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                NftArtworkImage(
+                                    mediaResKey = nft.mediaResKey,
+                                    localMediaUri = nft.localMediaUri,
+                                    mediaType = nft.mediaType,
+                                    contentDescription = nft.title,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(nft.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                    Text(
+                                        "${nft.collectionName} • ${"%,.0f".format(nft.priceCrypto)} USDT",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(nft.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                                        Text(nft.collectionName, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                    }
-                                    if (isSelected) {
-                                        Text("Selected", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                                    }
+                                }
+                                if (isSelected) {
+                                    Text("Selected", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                                 }
                             }
                         }
@@ -536,25 +483,14 @@ fun StakeScreen(
 
                 Button(
                     onClick = {
-                        if (profile != null) {
-                            if (stakeMode == "NOVA") {
-                                val amt = novaAmountText.toLongOrNull() ?: 0L
-                                if (amt > 0L) {
-                                    onStakeInPool(profile, pool, "NOVA", "$amt LUNA", amt)
-                                    selectedPool = null
-                                    selectedSubTab = 1
-                                }
-                            } else {
-                                val nft = chosenNft
-                                if (nft != null) {
-                                    onStakeInPool(profile, pool, "NFT", "NFT: ${nft.title}", 0L)
-                                    selectedPool = null
-                                    selectedSubTab = 1
-                                }
-                            }
+                        val nft = chosenNft
+                        if (profile != null && nft != null) {
+                            onStakeInPool(profile, pool, "NFT", "NFT: ${nft.title}", 0L)
+                            selectedPool = null
+                            selectedSubTab = 1
                         }
                     },
-                    enabled = stakeMode == "NOVA" || chosenNft != null,
+                    enabled = chosenNft != null && !isBusy,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(26.dp),
@@ -570,7 +506,7 @@ fun StakeScreen(
                             .background(NovaPillGradient, RoundedCornerShape(26.dp))
                     ) {
                         Text(
-                            "Confirm Stake",
+                            "Confirm NFT Vault",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianVoid
                         )

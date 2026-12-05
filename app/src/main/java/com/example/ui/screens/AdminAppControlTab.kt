@@ -1,0 +1,560 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.model.AppMasterSettings
+import com.example.ui.theme.AcidMint
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.CoralCrimson
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.NeonViolet
+import com.example.ui.theme.ObsidianBorder
+import com.example.ui.theme.ObsidianCard
+import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+@Composable
+fun AdminAppControlTab(
+    settings: AppMasterSettings,
+    onUpdateSettings: (AppMasterSettings) -> Unit,
+    onBulkAdjustAllNftPrices: (Float) -> Unit,
+    onResetAllGraphsToAuto: () -> Unit
+) {
+    var draft by remember(settings) { mutableStateOf(settings) }
+    var minWithdrawInput by remember(settings) { mutableStateOf("%.0f".format(settings.minWithdrawalUsdt)) }
+    var withdrawFeeInput by remember(settings) { mutableStateOf("%.2f".format(settings.withdrawalFeeUsdt)) }
+    var refWelcomeInput by remember(settings) { mutableStateOf("%.0f".format(settings.referralWelcomeBonusUsdt)) }
+    var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
+    var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
+    var reserve24hProfitInput by remember(settings) { mutableStateOf("%.1f".format(settings.reserve24hSellProfitPercent)) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("admin_app_control_tab")
+    ) {
+        // Header
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Tune, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(24.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = "Full App Master Control",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Live switches apply immediately across the Customer App",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AcidMint
+                    )
+                }
+            }
+        }
+
+        // 1. Emergency Maintenance Kill-Switch
+        item {
+            val isMaint = draft.maintenanceMode
+            Surface(
+                color = if (isMaint) CoralCrimson.copy(alpha = 0.14f) else ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.5.dp,
+                        color = if (isMaint) CoralCrimson else ObsidianBorder,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(
+                                Icons.Rounded.PowerSettingsNew,
+                                contentDescription = null,
+                                tint = if (isMaint) CoralCrimson else AcidMint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = if (isMaint) "APP LOCKED (MAINTENANCE ON)" else "App Status: LIVE & OPEN",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isMaint) CoralCrimson else AcidMint
+                                )
+                                Text(
+                                    text = "Turn ON to pause the entire Customer App with a custom notice.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = draft.maintenanceMode,
+                            onCheckedChange = { checked ->
+                                draft = draft.copy(maintenanceMode = checked)
+                                onUpdateSettings(draft)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = ObsidianVoid,
+                                checkedTrackColor = CoralCrimson,
+                                uncheckedTrackColor = ObsidianElevated
+                            ),
+                            modifier = Modifier.testTag("admin_maintenance_switch")
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = draft.maintenanceMessage,
+                        onValueChange = { draft = draft.copy(maintenanceMessage = it) },
+                        label = { Text("Maintenance Screen Notice") },
+                        maxLines = 2,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = ObsidianVoid,
+                            unfocusedContainerColor = ObsidianVoid,
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = ObsidianBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+
+        // 2. Live Feature Switches (Module Kill-Switches)
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, ObsidianBorder, RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Security, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Customer App Modules (ON / OFF)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    }
+                    Text(
+                        text = "Toggle any feature instantly. Disabled features block customer actions with an Admin notice.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted
+                    )
+
+                    MasterSwitchRow(
+                        title = "NFT Trading & Auctions",
+                        subtitle = "Allow customers to Buy Now & place Auction bids",
+                        checked = draft.tradingEnabled,
+                        accent = AcidMint,
+                        testTag = "admin_switch_trading"
+                    ) {
+                        draft = draft.copy(tradingEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "Bulk Buy NFT Mode",
+                        subtitle = "Allow multi-edition & multi-NFT bulk sweep purchases",
+                        checked = draft.bulkBuyEnabled,
+                        accent = AcidMint,
+                        testTag = "admin_switch_bulkbuy"
+                    ) {
+                        draft = draft.copy(bulkBuyEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "Customer NFT Minting",
+                        subtitle = "Allow customers to create & publish their own NFTs",
+                        checked = draft.mintingEnabled,
+                        accent = NeonCyan,
+                        testTag = "admin_switch_minting"
+                    ) {
+                        draft = draft.copy(mintingEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "USDT Deposits",
+                        subtitle = "Allow customers to submit USDT deposits",
+                        checked = draft.depositsEnabled,
+                        accent = AcidMint,
+                        testTag = "admin_switch_deposits"
+                    ) {
+                        draft = draft.copy(depositsEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "USDT Earnings Withdrawals",
+                        subtitle = "Allow customers to withdraw Referral & NFT Sales earnings",
+                        checked = draft.withdrawalsEnabled,
+                        accent = AmberGold,
+                        testTag = "admin_switch_withdrawals"
+                    ) {
+                        draft = draft.copy(withdrawalsEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "NFT Vaults (Earn Tab)",
+                        subtitle = "Allow customers to vault owned NFTs",
+                        checked = draft.vaultsEnabled,
+                        accent = NeonViolet,
+                        testTag = "admin_switch_vaults"
+                    ) {
+                        draft = draft.copy(vaultsEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "NFT Reserve Offers",
+                        subtitle = "Allow customers to place reserve offers on NFTs",
+                        checked = draft.reservesEnabled,
+                        accent = NeonCyan,
+                        testTag = "admin_switch_reserves"
+                    ) {
+                        draft = draft.copy(reservesEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "Referral Program & Bonuses",
+                        subtitle = "Allow linking invite codes & referral USDT rewards",
+                        checked = draft.referralsEnabled,
+                        accent = AcidMint,
+                        testTag = "admin_switch_referrals"
+                    ) {
+                        draft = draft.copy(referralsEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                }
+            }
+        }
+
+        // 3. Withdrawal & Referral Financial Limits
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = AmberGold, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Withdrawal, Referral & 24H Profit Rules", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = minWithdrawInput,
+                            onValueChange = { minWithdrawInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Min Withdraw (USDT)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_min_withdraw_input")
+                        )
+                        OutlinedTextField(
+                            value = withdrawFeeInput,
+                            onValueChange = { withdrawFeeInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Withdraw Fee (USDT)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = refWelcomeInput,
+                            onValueChange = { refWelcomeInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Join Bonus (USDT)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = refInviteInput,
+                            onValueChange = { refInviteInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Invite Bonus (USDT)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = refCommInput,
+                            onValueChange = { refCommInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Ref Trade Comm (%)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = reserve24hProfitInput,
+                            onValueChange = { reserve24hProfitInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("24H Reserve Profit (%)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_reserve_24h_profit_input")
+                        )
+                    }
+                    Text(
+                        text = "Customers who reserve an NFT and sell it within 24 hours receive this extra % USDT profit in Withdrawable Earnings.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AcidMint
+                    )
+                }
+            }
+        }
+
+        // 4. Global Marketplace Price Pump / Dump Control
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Build, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text("All NFTs Market Price Control", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(
+                                text = "Instantly pump or drop ALL live marketplace NFT USDT prices.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { onBulkAdjustAllNftPrices(-50f) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("-50%", color = CoralCrimson, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onBulkAdjustAllNftPrices(-20f) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("-20%", color = CoralCrimson, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onBulkAdjustAllNftPrices(20f) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("+20%", color = AcidMint, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onBulkAdjustAllNftPrices(50f) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("+50%", color = AcidMint, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = { onBulkAdjustAllNftPrices(100f) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("+100%", color = AcidMint, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onResetAllGraphsToAuto,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset All NFT Graphs to Automatic Mode", color = NeonCyan)
+                    }
+                }
+            }
+        }
+
+        // 5. Official Support Contact & Frozen Accounts Summary
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, ObsidianBorder, RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = AcidMint, modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Customer Support & Security", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                    }
+                    OutlinedTextField(
+                        value = draft.supportContact,
+                        onValueChange = { draft = draft.copy(supportContact = it) },
+                        label = { Text("Official Support Contact (Telegram / WhatsApp / Email)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Block, contentDescription = null, tint = CoralCrimson, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "Frozen Customer Accounts: ${draft.frozenUserIds.size} (manage per customer in Customers tab)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Save Master Rules Button
+        item {
+            Button(
+                onClick = {
+                    val updated = draft.copy(
+                        minWithdrawalUsdt = minWithdrawInput.toDoubleOrNull() ?: draft.minWithdrawalUsdt,
+                        withdrawalFeeUsdt = withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeeUsdt,
+                        referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
+                        referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
+                        referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
+                        reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent
+                    )
+                    draft = updated
+                    onUpdateSettings(updated)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("admin_save_master_controls_button")
+            ) {
+                Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Save All Master App Controls", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun MasterSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    accent: Color,
+    testTag: String,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = ObsidianVoid,
+                checkedTrackColor = accent,
+                uncheckedTrackColor = ObsidianElevated
+            ),
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}

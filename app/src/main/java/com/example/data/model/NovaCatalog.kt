@@ -144,7 +144,7 @@ object NovaCatalog {
             verified = true,
             featured = true,
             visibility = "PUBLIC",
-            traits = listOf("Core:Emerald", "Mass:4.2T", "Boost:+15% LUNA", "Origin:Relic"),
+            traits = listOf("Core:Emerald", "Mass:4.2T", "Tier:VIP", "Origin:Relic"),
             showcaseOnly = true
         ),
         NftItem(
@@ -206,10 +206,10 @@ object NovaCatalog {
     )
 
     val topCollections: List<CollectionStat> = listOf(
-        CollectionStat(1, "Genesis Nebula", "USDT • Ethereum", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula"),
-        CollectionStat(2, "Cyber Sentinels", "USDT • Polygon", 340.0, 92400.0, 11.2, 5120, true, "img_nft_cyber_oni"),
-        CollectionStat(3, "Aurora Relics", "USDT • BNB Chain", 890.0, 68900.0, -3.4, 1840, true, "img_nft_aurora_relic"),
-        CollectionStat(4, "Sonic Horizon", "USDT • Solana", 115.0, 54200.0, 24.9, 3290, true, "img_nft_sonic_wave")
+        CollectionStat(1, "Genesis Nebula", "USDT Verified", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula"),
+        CollectionStat(2, "Cyber Sentinels", "USDT Verified", 340.0, 92400.0, 11.2, 5120, true, "img_nft_cyber_oni"),
+        CollectionStat(3, "Aurora Relics", "USDT Verified", 890.0, 68900.0, -3.4, 1840, true, "img_nft_aurora_relic"),
+        CollectionStat(4, "Sonic Horizon", "USDT Verified", 115.0, 54200.0, 24.9, 3290, true, "img_nft_sonic_wave")
     )
 
     val volume24hPoints: List<MarketPoint> = listOf(
@@ -258,32 +258,18 @@ object NovaCatalog {
 
     val smartContracts: List<SmartContractSpec> = listOf(
         SmartContractSpec(
-            standard = "ERC-721A + USDT Escrow",
-            chain = "Polygon PoS",
-            contractAddress = "0x94F2c8B10e4D93a7481C501B82A4E023F91C1180",
+            standard = "TRC-20 USDT Settlement",
+            chain = "USDT (TRC20)",
+            contractAddress = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2",
             ipfsGateway = "https://gateway.pinata.cloud/ipfs/",
-            royaltyEip = "EIP-2981 On-Chain Royalties (5%–10%)"
+            royaltyEip = "Automated Creator Royalties (5%–10%)"
         ),
         SmartContractSpec(
-            standard = "BEP-721 + USDT Settlement",
-            chain = "BNB Smart Chain",
+            standard = "BEP-20 USDT Escrow",
+            chain = "USDT (BEP20)",
             contractAddress = "0x38B91E40C72A55F0918432C1A0B94D22110E9A74",
             ipfsGateway = "https://nftstorage.link/ipfs/",
-            royaltyEip = "Atomic USDT Royalty Split"
-        ),
-        SmartContractSpec(
-            standard = "ERC-1155 + USDT Router",
-            chain = "Ethereum Mainnet",
-            contractAddress = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F1",
-            ipfsGateway = "https://gateway.pinata.cloud/ipfs/",
-            royaltyEip = "EIP-2981 Verified"
-        ),
-        SmartContractSpec(
-            standard = "Metaplex + USDT Vault",
-            chain = "Solana",
-            contractAddress = "LunaM1ntProgram9xK4qP2zV7wR8sN3mB5tY6uL1cH",
-            ipfsGateway = "https://nftstorage.link/ipfs/",
-            royaltyEip = "Metaplex Creator Basis Points"
+            royaltyEip = "Instant USDT Royalty Split"
         )
     )
 

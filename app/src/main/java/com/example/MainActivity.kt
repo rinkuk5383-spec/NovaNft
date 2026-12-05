@@ -5,16 +5,30 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material3.Surface
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.theme.CoralCrimson
+import com.example.ui.theme.TextPrimary
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -206,16 +220,19 @@ private fun NovaAuthenticatedShell(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
+                val vaultStore = NovaVaultFeaturesStore.getInstance(app)
                 val repo = if (firebaseUser != null) {
                     val databaseId = app.getString(R.string.firestore_database_id)
-                    NovaRepository(db = FirebaseFirestore.getInstance(databaseId))
+                    val db = FirebaseFirestore.getInstance(databaseId)
+                    vaultStore.attachCloudSync(db, isAdminWriter = false)
+                    NovaRepository(db = db)
                 } else {
                     null
                 }
                 NovaViewModel(
                     repository = repo,
                     localStore = localStore,
-                    vaultFeaturesStore = NovaVaultFeaturesStore.getInstance(app),
+                    vaultFeaturesStore = vaultStore,
                     currentUserId = currentUserId,
                     firebaseUser = firebaseUser,
                     initialRegistrationDraft = initialRegistrationDraft
@@ -238,9 +255,63 @@ private fun NovaAuthenticatedShell(
     val activeStakes by viewModel.activeStakes.collectAsStateWithLifecycle()
     val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
     val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
+    val masterSettings by viewModel.masterSettings.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
+
+    val isAccountFrozen = currentUserId in masterSettings.frozenUserIds
+
+    if (masterSettings.maintenanceMode) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianVoid)
+                .statusBarsPadding()
+                .padding(24.dp)
+        ) {
+            Surface(
+                color = ObsidianSurface,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Build,
+                        contentDescription = null,
+                        tint = CoralCrimson,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        text = "Scheduled Maintenance",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = masterSettings.maintenanceMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Support: ${masterSettings.supportContact}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NeonCyan
+                    )
+                }
+            }
+        }
+        return
+    }
 
     val profile = (profileState as? UiState.Success)?.data
     val allNfts = (publicNftsState as? UiState.Success)?.data ?: emptyList()
@@ -406,13 +477,34 @@ private fun NovaAuthenticatedShell(
                         }
                     }
 
-                    Box(
+                    Column(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxSize()
                             .statusBarsPadding()
                             .widthIn(max = 900.dp)
                     ) {
+                        if (isAccountFrozen) {
+                            Surface(
+                                color = CoralCrimson.copy(alpha = 0.18f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Block, contentDescription = null, tint = CoralCrimson, modifier = Modifier.size(16.dp))
+                                    Text(
+                                        text = " Account frozen by Admin • Contact ${masterSettings.supportContact}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = CoralCrimson,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         NavHost(
                             navController = navController,
                             startDestination = ROUTE_EXPLORE
@@ -490,10 +582,14 @@ private fun NovaAuthenticatedShell(
                                 ReserveScreen(
                                     profile = profile,
                                     nfts = allNfts,
+                                    ownedNfts = ownedNfts,
                                     reservations = reservations,
+                                    reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     isBusy = isBusy,
                                     onReserveNft = viewModel::reserveNft,
+                                    onReserveOwnedNft = viewModel::reserveOwnedNft,
                                     onCompleteReservation = viewModel::completeReservation,
+                                    onSellReservedOwnedNft = viewModel::sellReservedOwnedNft,
                                     onCancelReservation = viewModel::cancelReservation,
                                     onOpenNftDetail = { nft ->
                                         fallbackSelectedNft = nft
@@ -545,6 +641,8 @@ private fun NovaAuthenticatedShell(
                                     profile = profile,
                                     ownedNftsState = ownedNftsState,
                                     transactionsState = transactionsState,
+                                    reservations = reservations,
+                                    reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     platformUsdtAddress = platformUsdtAddress,
                                     platformUsdtNetwork = platformUsdtNetwork,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
@@ -556,6 +654,11 @@ private fun NovaAuthenticatedShell(
                                     onSellNft = { nft, salePrice ->
                                         if (profile != null) {
                                             viewModel.sellOwnedNft(profile, nft, salePrice)
+                                        }
+                                    },
+                                    onReserveOwnedNft = { nft ->
+                                        if (profile != null) {
+                                            viewModel.reserveOwnedNft(profile, nft)
                                         }
                                     },
                                     onSendCrypto = { recipient, symbol, amount, chain ->
@@ -615,6 +718,7 @@ private fun NovaAuthenticatedShell(
                                     }
                                 )
                             }
+                        }
                         }
                     }
                 }

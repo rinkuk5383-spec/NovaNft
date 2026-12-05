@@ -166,6 +166,16 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "message", "published", "createdBy", "createdAt"]
+    },
+    "AdminControl": {
+      "title": "AdminControl",
+      "description": "Live Master App Controls, Graph Overrides, and USDT deposit config synced from standalone Admin App to Customer App.",
+      "type": "object",
+      "properties": {
+        "payloadJson": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payloadJson", "updatedAt"]
     }
   },
   "firestore": {
@@ -196,6 +206,10 @@
     "/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/PlatformAnnouncement" },
       "description": "Admin broadcast announcements."
+    },
+    "/admin_controls/{controlId}": {
+      "schema": { "$ref": "#/entities/AdminControl" },
+      "description": "Live Master App Settings, Graph Overrides, and USDT config written by Admin App and read by Customer App."
     }
   }
 }

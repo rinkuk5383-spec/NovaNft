@@ -23,23 +23,31 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddCard
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
@@ -74,11 +82,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
+import com.example.data.model.AppMasterSettings
+import com.example.data.model.NftGraphOverride
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
 import com.example.data.model.NovaCatalog
@@ -87,6 +98,8 @@ import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.WalletTransaction
+import com.example.ui.components.LunaProCandlestickChart
+import com.example.ui.components.NftArtworkImage
 import com.example.ui.components.WalletQrCanvas
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.AmberGold
@@ -134,13 +147,41 @@ fun AdminDashboardScreen(
     allStakes: List<ActiveStake> = emptyList(),
     platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
     platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
+    masterSettings: AppMasterSettings = AppMasterSettings(),
+    graphOverrides: Map<String, NftGraphOverride> = emptyMap(),
     modeBadge: String = "ADMIN",
     onSignOut: () -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onUpdateUsdtConfig: (address: String, network: String) -> Unit = { _, _ -> },
+    onUpdateMasterSettings: (AppMasterSettings) -> Unit = {},
+    onToggleUserFrozen: (userId: String, frozen: Boolean) -> Unit = { _, _ -> },
+    onSetNftGraphTrend: (assetKey: String, trendPercent: Float, manualMode: Boolean) -> Unit = { _, _, _ -> },
+    onSetGlobalGraphTrend: (Float) -> Unit = {},
+    onResetAllGraphsToAuto: () -> Unit = {},
+    onBulkAdjustAllNftPrices: (Float) -> Unit = {},
+    onCreateNft: (
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        blockchain: String,
+        listingType: String,
+        priceUsdt: Double,
+        royaltyPercent: Int,
+        mediaResKey: String,
+        localMediaUri: String?,
+        verified: Boolean,
+        featured: Boolean,
+        listed: Boolean,
+        visibility: String
+    ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onUpdateNftPrice: (nftId: String, newPriceUsdt: Double, listingType: String) -> Unit = { _, _, _ -> },
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit,
     onDeleteNft: (nftId: String) -> Unit,
     onAdjustUserPoints: (userId: String, newPoints: Long) -> Unit,
+    onAdjustUserUsdt: (userId: String, newUsdtBalance: Double) -> Unit = { _, _ -> },
+    onAdjustUserEarnings: (userId: String, referralUsdt: Double, nftSalesUsdt: Double) -> Unit = { _, _, _ -> },
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit,
@@ -148,7 +189,7 @@ fun AdminDashboardScreen(
     onReleaseCustomerStake: (userId: String, stakeId: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Analytics & Rules", "Customer Ledger", "Reserves & Stakes", "NFTs", "Transactions")
+    val tabs = listOf("Control Center", "App Control", "Live Graph", "NFT Control", "Customers", "Reserves & Vaults", "Transactions")
 
     val users = (usersState as? UiState.Success)?.data ?: emptyList()
     val remoteNfts = (nftsState as? UiState.Success)?.data ?: emptyList()
@@ -200,8 +241,13 @@ fun AdminDashboardScreen(
     }
 
     var editingUser by remember { mutableStateOf<UserProfile?>(null) }
+    var editingUsdtUser by remember { mutableStateOf<UserProfile?>(null) }
+    var editingEarningsUser by remember { mutableStateOf<UserProfile?>(null) }
     var ledgerUser by remember { mutableStateOf<UserProfile?>(null) }
     var deletingNft by remember { mutableStateOf<NftItem?>(null) }
+    var editingPriceNft by remember { mutableStateOf<NftItem?>(null) }
+    var graphInspectNft by remember { mutableStateOf<NftItem?>(null) }
+    var showCreateNftSheet by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -222,21 +268,20 @@ fun AdminDashboardScreen(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text("LunaNFT Admin", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text("USDT Marketplace & Customer Analytics", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                    Text("USDT Marketplace • $modeBadge", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Surface(
-                    color = NeonViolet.copy(alpha = 0.22f),
+                Button(
+                    onClick = { showCreateNftSheet = true },
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.border(1.dp, NeonViolet.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("admin_topbar_add_nft_button")
                 ) {
-                    Text(
-                        text = modeBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                    )
+                    Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add NFT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
                 IconButton(onClick = onSignOut, modifier = Modifier.testTag("admin_sign_out_button")) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out admin", tint = CoralCrimson)
@@ -252,10 +297,10 @@ fun AdminDashboardScreen(
         ) {
             tabs.forEachIndexed { index, title ->
                 val badgeCount = when (index) {
-                    1 -> " (${users.size})"
-                    2 -> " (${allReservations.size + allStakes.size})"
                     3 -> " (${remoteNfts.size})"
-                    4 -> " (${transactions.size})"
+                    4 -> " (${users.size})"
+                    5 -> " (${allReservations.size + allStakes.size})"
+                    6 -> " (${transactions.size})"
                     else -> ""
                 }
                 Tab(
@@ -288,35 +333,66 @@ fun AdminDashboardScreen(
                         platformUsdtAddress = platformUsdtAddress,
                         platformUsdtNetwork = platformUsdtNetwork,
                         summary = summary,
+                        liveNfts = remoteNfts,
                         announcements = announcements,
+                        onOpenCreateNft = { showCreateNftSheet = true },
+                        onJumpToTab = { selectedTab = it },
                         onUpdateConfig = onUpdateConfig,
                         onUpdateUsdtConfig = onUpdateUsdtConfig,
                         onPublishAnnouncement = onPublishAnnouncement,
                         onToggleAnnouncement = onToggleAnnouncement,
                         onDeleteAnnouncement = onDeleteAnnouncement
                     )
-                    1 -> AdminUsersTab(
+                    1 -> AdminAppControlTab(
+                        settings = masterSettings,
+                        onUpdateSettings = onUpdateMasterSettings,
+                        onBulkAdjustAllNftPrices = onBulkAdjustAllNftPrices,
+                        onResetAllGraphsToAuto = onResetAllGraphsToAuto
+                    )
+                    2 -> AdminMarketGraphTab(
+                        liveNfts = remoteNfts,
+                        graphOverrides = graphOverrides,
+                        globalGraphBiasPercent = masterSettings.globalGraphBiasPercent,
+                        onSetNftGraphTrend = onSetNftGraphTrend,
+                        onSetGlobalGraphTrend = onSetGlobalGraphTrend,
+                        onResetAllGraphsToAuto = onResetAllGraphsToAuto,
+                        onOpenCreateNft = { showCreateNftSheet = true },
+                        onEditNftPrice = { editingPriceNft = it },
+                        onApplyDirectPriceChange = { nft, nextPrice ->
+                            onUpdateNftPrice(nft.id, nextPrice, nft.listingType)
+                        }
+                    )
+                    3 -> AdminNftsTab(
+                        nftsState = nftsState,
+                        users = users,
+                        onOpenCreateNft = { showCreateNftSheet = true },
+                        onInspectNftGraph = { graphInspectNft = it },
+                        onEditNftPrice = { editingPriceNft = it },
+                        onModerateNft = onModerateNft,
+                        onRequestDeleteNft = { deletingNft = it }
+                    )
+                    4 -> AdminUsersTab(
                         usersState = usersState,
                         transactions = transactions,
+                        allNfts = remoteNfts,
+                        frozenUserIds = masterSettings.frozenUserIds,
                         onQuickGrantPoints = { user, delta ->
                             onAdjustUserPoints(user.userId, (user.novaPoints + delta).coerceAtLeast(0L))
                         },
                         onEditUserPoints = { editingUser = it },
+                        onEditUserUsdt = { editingUsdtUser = it },
+                        onEditUserEarnings = { editingEarningsUser = it },
+                        onToggleUserFrozen = onToggleUserFrozen,
                         onOpenFullLedger = { ledgerUser = it }
                     )
-                    2 -> AdminReservesStakesTab(
+                    5 -> AdminReservesStakesTab(
                         reservations = allReservations,
                         stakes = allStakes,
                         users = users,
                         onCancelCustomerReservation = onCancelCustomerReservation,
                         onReleaseCustomerStake = onReleaseCustomerStake
                     )
-                    3 -> AdminNftsTab(
-                        nftsState = nftsState,
-                        onModerateNft = onModerateNft,
-                        onRequestDeleteNft = { deletingNft = it }
-                    )
-                    4 -> AdminTransactionsTab(
+                    6 -> AdminTransactionsTab(
                         transactionsState = transactionsState,
                         users = users
                     )
@@ -325,11 +401,193 @@ fun AdminDashboardScreen(
         }
     }
 
+    if (showCreateNftSheet) {
+        AdminCreateNftSheet(
+            onDismiss = { showCreateNftSheet = false },
+            onCreateNft = onCreateNft
+        )
+    }
+
+    graphInspectNft?.let { nft ->
+        AdminNftGraphSheet(
+            nft = nft,
+            currentOverride = graphOverrides[nft.id],
+            onSetNftGraphTrend = onSetNftGraphTrend,
+            onDismiss = { graphInspectNft = null }
+        )
+    }
+
     ledgerUser?.let { customer ->
         AdminCustomerLedgerSheet(
             customer = customer,
             allTransactions = transactions,
+            allNfts = remoteNfts,
+            onModerateNft = onModerateNft,
+            onInspectNftGraph = { graphInspectNft = it },
+            onDeleteNft = { deletingNft = it },
             onDismiss = { ledgerUser = null }
+        )
+    }
+
+    editingUsdtUser?.let { targetUser ->
+        var usdtInput by remember(targetUser) { mutableStateOf("%.2f".format(targetUser.usdcBalance)) }
+        AlertDialog(
+            onDismissRequest = { editingUsdtUser = null },
+            containerColor = ObsidianSurface,
+            title = { Text("Adjust Customer USDT Balance", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${targetUser.displayName} (${targetUser.email ?: targetUser.userId.take(10)})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                    OutlinedTextField(
+                        value = usdtInput,
+                        onValueChange = { usdtInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("New Trading Balance (USDT)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(-100.0 to "-100", 100.0 to "+100", 500.0 to "+500").forEach { (delta, lbl) ->
+                            OutlinedButton(
+                                onClick = {
+                                    val cur = usdtInput.toDoubleOrNull() ?: targetUser.usdcBalance
+                                    usdtInput = "%.2f".format((cur + delta).coerceAtLeast(0.0))
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(lbl, color = if (delta < 0) CoralCrimson else AcidMint, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = usdtInput.toDoubleOrNull() ?: targetUser.usdcBalance
+                        onAdjustUserUsdt(targetUser.userId, parsed)
+                        editingUsdtUser = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid)
+                ) {
+                    Text("Save USDT")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingUsdtUser = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    editingEarningsUser?.let { targetUser ->
+        var refEarnInput by remember(targetUser) { mutableStateOf("%.2f".format(targetUser.referralEarningsUsdt)) }
+        var salesEarnInput by remember(targetUser) { mutableStateOf("%.2f".format(targetUser.nftSalesEarningsUsdt)) }
+        AlertDialog(
+            onDismissRequest = { editingEarningsUser = null },
+            containerColor = ObsidianSurface,
+            title = { Text("Edit Withdrawable Earnings", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "${targetUser.displayName} • Total Withdrawable: ${"%,.2f".format((refEarnInput.toDoubleOrNull() ?: 0.0) + (salesEarnInput.toDoubleOrNull() ?: 0.0))} USDT",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AcidMint
+                    )
+                    OutlinedTextField(
+                        value = refEarnInput,
+                        onValueChange = { refEarnInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Referral Earnings (USDT)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = salesEarnInput,
+                        onValueChange = { salesEarnInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("NFT Sales Earnings (USDT)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val r = refEarnInput.toDoubleOrNull() ?: targetUser.referralEarningsUsdt
+                        val s = salesEarnInput.toDoubleOrNull() ?: targetUser.nftSalesEarningsUsdt
+                        onAdjustUserEarnings(targetUser.userId, r, s)
+                        editingEarningsUser = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianVoid)
+                ) {
+                    Text("Save Earnings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingEarningsUser = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
+
+    editingPriceNft?.let { targetNft ->
+        var priceInput by remember(targetNft) { mutableStateOf("%.2f".format(targetNft.priceCrypto)) }
+        var listingMode by remember(targetNft) { mutableStateOf(targetNft.listingType) }
+        AlertDialog(
+            onDismissRequest = { editingPriceNft = null },
+            containerColor = ObsidianSurface,
+            title = { Text("Update NFT Price (USDT)", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(targetNft.title, style = MaterialTheme.typography.titleSmall, color = NeonCyan)
+                    OutlinedTextField(
+                        value = priceInput,
+                        onValueChange = { priceInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Price (USDT)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("BUY_NOW" to "Buy Now", "AUCTION" to "Auction").forEach { (key, label) ->
+                            FilterChip(
+                                selected = listingMode == key,
+                                onClick = { listingMode = key },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = priceInput.toDoubleOrNull()
+                        if (parsed != null && parsed > 0.0) {
+                            onUpdateNftPrice(targetNft.id, parsed, listingMode)
+                            editingPriceNft = null
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid)
+                ) {
+                    Text("Update Price")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingPriceNft = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
         )
     }
 
@@ -338,7 +596,7 @@ fun AdminDashboardScreen(
         AlertDialog(
             onDismissRequest = { editingUser = null },
             containerColor = ObsidianSurface,
-            title = { Text("Adjust LUNA Points", color = TextPrimary) },
+            title = { Text("Adjust Reward Points", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -349,7 +607,7 @@ fun AdminDashboardScreen(
                     OutlinedTextField(
                         value = pointsInput,
                         onValueChange = { pointsInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("New LUNA Points Balance") },
+                        label = { Text("New Reward Points Balance") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -413,7 +671,10 @@ private fun AdminOverviewAndRulesTab(
     platformUsdtAddress: String,
     platformUsdtNetwork: String,
     summary: AdminAnalyticsSummary,
+    liveNfts: List<NftItem>,
     announcements: List<PlatformAnnouncement>,
+    onOpenCreateNft: () -> Unit,
+    onJumpToTab: (Int) -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onUpdateUsdtConfig: (address: String, network: String) -> Unit,
     onPublishAnnouncement: (title: String, message: String) -> Unit,
@@ -431,11 +692,97 @@ private fun AdminOverviewAndRulesTab(
     var announceTitle by remember { mutableStateOf("") }
     var announceMessage by remember { mutableStateOf("") }
 
+    val indexAvgUsdt = remember(liveNfts) {
+        val pool = liveNfts + NovaCatalog.showcaseNfts
+        if (pool.isEmpty()) 145.0 else pool.map { it.priceCrypto }.average()
+    }
+
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        // Admin Quick Control Hub
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .testTag("admin_quick_control_hub")
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Quick Admin Controls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        AdminQuickActionButton(
+                            icon = Icons.Rounded.Tune,
+                            label = "App Control",
+                            accent = CoralCrimson,
+                            onClick = { onJumpToTab(1) },
+                            modifier = Modifier.weight(1f).testTag("admin_quick_app_control")
+                        )
+                        AdminQuickActionButton(
+                            icon = Icons.AutoMirrored.Rounded.ShowChart,
+                            label = "100% Graph",
+                            accent = NeonCyan,
+                            onClick = { onJumpToTab(2) },
+                            modifier = Modifier.weight(1f).testTag("admin_quick_graph")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        AdminQuickActionButton(
+                            icon = Icons.Rounded.AddCircleOutline,
+                            label = "Add New NFT",
+                            accent = AcidMint,
+                            onClick = onOpenCreateNft,
+                            modifier = Modifier.weight(1f).testTag("admin_quick_add_nft")
+                        )
+                        AdminQuickActionButton(
+                            icon = Icons.Rounded.Collections,
+                            label = "Monitor NFTs",
+                            accent = AmberGold,
+                            onClick = { onJumpToTab(3) },
+                            modifier = Modifier.weight(1f).testTag("admin_quick_monitor_nfts")
+                        )
+                        AdminQuickActionButton(
+                            icon = Icons.Rounded.Group,
+                            label = "Customers",
+                            accent = NeonViolet,
+                            onClick = { onJumpToTab(4) },
+                            modifier = Modifier.weight(1f).testTag("admin_quick_customers")
+                        )
+                    }
+                }
+            }
+        }
+
+        // Embedded Live Binance-Style Market Graph Preview right on Control Center
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Live Market Candlestick Graph", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    TextButton(onClick = { onJumpToTab(2) }) {
+                        Text("All NFT Charts →", color = NeonCyan)
+                    }
+                }
+                LunaProCandlestickChart(
+                    assetSymbol = "LUNANFT INDEX / USDT",
+                    currentPriceUsdt = indexAvgUsdt,
+                    seedKey = "admin_overview_index",
+                    defaultTimeframe = "1H",
+                    showHeaderStats = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("admin_overview_candlestick_chart")
+                )
+            }
+        }
+
         // Core Customer & Fund Counting Dashboard
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -489,9 +836,9 @@ private fun AdminOverviewAndRulesTab(
                     )
                     AdminKpiCard(
                         icon = Icons.Rounded.WorkspacePremium,
-                        label = "Active Stakes",
+                        label = "Active Vaults",
                         value = summary.activeStakesCount.toString(),
-                        subValue = "${summary.totalStakedNova} LUNA staked",
+                        subValue = "${summary.activeStakesCount} vaulted NFTs",
                         accent = NeonCyan,
                         modifier = Modifier.weight(1f)
                     )
@@ -561,7 +908,7 @@ private fun AdminOverviewAndRulesTab(
                         OutlinedTextField(
                             value = referralBonusText,
                             onValueChange = { referralBonusText = it },
-                            label = { Text("Referral LUNA") },
+                            label = { Text("Referral Pts") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -768,14 +1115,20 @@ private fun AdminOverviewAndRulesTab(
 private fun AdminUsersTab(
     usersState: UiState<List<UserProfile>>,
     transactions: List<WalletTransaction>,
+    allNfts: List<NftItem>,
+    frozenUserIds: Set<String> = emptySet(),
     onQuickGrantPoints: (UserProfile, Long) -> Unit,
     onEditUserPoints: (UserProfile) -> Unit,
+    onEditUserUsdt: (UserProfile) -> Unit,
+    onEditUserEarnings: (UserProfile) -> Unit = {},
+    onToggleUserFrozen: (userId: String, frozen: Boolean) -> Unit = { _, _ -> },
     onOpenFullLedger: (UserProfile) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var fundFilter by remember { mutableStateOf("All") }
 
     val txByUser = remember(transactions) { transactions.groupBy { it.userId } }
+    val nftCountByUser = remember(allNfts) { allNfts.groupingBy { it.ownerId }.eachCount() }
 
     Column(
         modifier = Modifier
@@ -991,7 +1344,7 @@ private fun AdminUsersTab(
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "${user.novaPoints} LUNA",
+                                                text = "${"%,.0f".format(user.usdcBalance)} USDT",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = AmberGold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -1026,14 +1379,15 @@ private fun AdminUsersTab(
                                         }
                                     }
 
+                                    val ownedCount = nftCountByUser[user.userId] ?: 0
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            "Ref: ${user.referralCode} • Wallet ${user.walletAddress.take(10)}...",
+                                            "NFTs Owned: $ownedCount • Ref: ${user.referralCode}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary
+                                            color = AmberGold
                                         )
                                         Text(
                                             "${"%,.2f".format(user.usdcBalance)} USDT",
@@ -1042,6 +1396,7 @@ private fun AdminUsersTab(
                                         )
                                     }
 
+                                    val isFrozen = user.userId in frozenUserIds
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         modifier = Modifier.fillMaxWidth()
@@ -1050,33 +1405,72 @@ private fun AdminUsersTab(
                                             onClick = { onOpenFullLedger(user) },
                                             colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
                                             shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             modifier = Modifier
                                                 .weight(1.3f)
                                                 .testTag("customer_ledger_button_${user.userId}")
                                         ) {
                                             Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(14.dp))
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Full Ledger", style = MaterialTheme.typography.labelMedium)
+                                            Text("Ledger & NFTs", style = MaterialTheme.typography.labelSmall, maxLines = 1)
                                         }
                                         OutlinedButton(
-                                            onClick = { onQuickGrantPoints(user, 100L) },
+                                            onClick = { onEditUserUsdt(user) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(0.95f)
+                                        ) {
+                                            Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = AcidMint, modifier = Modifier.size(13.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text("USDT", color = AcidMint, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onEditUserEarnings(user) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1.05f)
+                                        ) {
+                                            Icon(Icons.Rounded.MonetizationOn, contentDescription = null, tint = AmberGold, modifier = Modifier.size(13.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text("Earn", color = AmberGold, style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = { onToggleUserFrozen(user.userId, !isFrozen) },
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1.2f)
+                                                .testTag("customer_freeze_button_${user.userId}")
                                         ) {
-                                            Text("+100", color = AcidMint, style = MaterialTheme.typography.labelMedium)
+                                            Icon(
+                                                if (isFrozen) Icons.Rounded.CheckCircle else Icons.Rounded.Block,
+                                                contentDescription = null,
+                                                tint = if (isFrozen) AcidMint else CoralCrimson,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (isFrozen) "Unfreeze Account" else "Freeze Account",
+                                                color = if (isFrozen) AcidMint else CoralCrimson,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1
+                                            )
                                         }
                                         Button(
                                             onClick = { onEditUserPoints(user) },
                                             colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = TextPrimary),
                                             shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(0.9f)
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(0.8f)
                                         ) {
-                                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Pts", style = MaterialTheme.typography.labelMedium)
+                                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
+                                            Spacer(modifier = Modifier.width(3.dp))
+                                            Text("Pts", style = MaterialTheme.typography.labelSmall)
                                         }
                                     }
                                 }
@@ -1092,11 +1486,16 @@ private fun AdminUsersTab(
 @Composable
 private fun AdminNftsTab(
     nftsState: UiState<List<NftItem>>,
+    users: List<UserProfile>,
+    onOpenCreateNft: () -> Unit,
+    onInspectNftGraph: (NftItem) -> Unit,
+    onEditNftPrice: (NftItem) -> Unit,
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit,
     onRequestDeleteNft: (NftItem) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
     var filterMode by remember { mutableStateOf("All") }
+    val userById = remember(users) { users.associateBy { it.userId } }
 
     Column(
         modifier = Modifier
@@ -1104,21 +1503,37 @@ private fun AdminNftsTab(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        // Prominent Add New NFT Action Banner
+        Button(
+            onClick = onOpenCreateNft,
+            colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("admin_nfts_tab_add_button")
+        ) {
+            Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Add New Marketplace NFT (USDT)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        }
+
         AdminSearchBar(
             value = search,
             onValueChange = { search = it },
-            placeholder = "Search minted NFTs by title, collection, or chain"
+            placeholder = "Search NFTs by title, customer owner, collection"
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("All", "Verified", "Unverified", "Featured", "Private")) { mode ->
+            items(listOf("All", "Customer Owned", "Listed", "Verified", "Featured", "Private", "Catalog")) { mode ->
+                val accent = if (mode == "Customer Owned") AmberGold else NeonCyan
                 FilterChip(
                     selected = filterMode == mode,
                     onClick = { filterMode = mode },
                     label = { Text(mode) },
                     colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                        selectedLabelColor = NeonCyan,
+                        selectedContainerColor = accent.copy(alpha = 0.22f),
+                        selectedLabelColor = accent,
                         containerColor = ObsidianCard,
                         labelColor = TextSecondary
                     )
@@ -1130,19 +1545,31 @@ private fun AdminNftsTab(
             is UiState.Loading -> AdminLoadingBox()
             is UiState.Error -> AdminErrorBanner(nftsState.message)
             is UiState.Success -> {
+                val combinedNfts = remember(nftsState.data) {
+                    val liveIds = nftsState.data.map { it.id }.toSet()
+                    nftsState.data + NovaCatalog.showcaseNfts.filterNot { it.id in liveIds }
+                }
                 val q = search.trim().lowercase()
-                val filtered = remember(nftsState.data, q, filterMode) {
-                    nftsState.data.filter { nft ->
+                val filtered = remember(combinedNfts, q, filterMode, userById) {
+                    combinedNfts.filter { nft ->
+                        val isCustomerOwned = !nft.showcaseOnly &&
+                            nft.ownerName != "LunaNFT Marketplace" &&
+                            nft.ownerId != "luna_liquidity_pool"
+                        val ownerEmail = userById[nft.ownerId]?.email.orEmpty()
                         val matchesQ = q.isBlank() ||
                             nft.title.lowercase().contains(q) ||
                             nft.collectionName.lowercase().contains(q) ||
+                            nft.ownerName.lowercase().contains(q) ||
+                            ownerEmail.lowercase().contains(q) ||
                             nft.creatorName.lowercase().contains(q) ||
                             nft.blockchain.lowercase().contains(q)
                         val matchesMode = when (filterMode) {
+                            "Customer Owned" -> isCustomerOwned
+                            "Listed" -> nft.listed
                             "Verified" -> nft.verified
-                            "Unverified" -> !nft.verified
                             "Featured" -> nft.featured
                             "Private" -> nft.visibility == "PRIVATE"
+                            "Catalog" -> nft.showcaseOnly
                             else -> true
                         }
                         matchesQ && matchesMode
@@ -1150,68 +1577,160 @@ private fun AdminNftsTab(
                 }
 
                 if (filtered.isEmpty()) {
-                    AdminEmptyCard("No minted NFTs found yet. Customer-minted NFTs appear here for moderation.")
+                    AdminEmptyCard("No NFTs match this filter. Tap 'Add New Marketplace NFT' above to publish a new NFT in USDT.")
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         items(filtered, key = { it.id }) { nft ->
+                            val isCustomerOwned = !nft.showcaseOnly &&
+                                nft.ownerName != "LunaNFT Marketplace" &&
+                                nft.ownerId != "luna_liquidity_pool"
+                            val ownerProfile = userById[nft.ownerId]
+                            val badgeText = when {
+                                nft.showcaseOnly -> "CATALOG"
+                                isCustomerOwned -> "CUSTOMER OWNED"
+                                else -> "ADMIN LISTED"
+                            }
+                            val badgeColor = when {
+                                nft.showcaseOnly -> NeonCyan
+                                isCustomerOwned -> AmberGold
+                                else -> AcidMint
+                            }
+
                             Surface(
                                 color = ObsidianCard,
                                 shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                                    .border(
+                                        1.dp,
+                                        if (isCustomerOwned) AmberGold.copy(alpha = 0.55f) else ObsidianBorder,
+                                        RoundedCornerShape(16.dp)
+                                    )
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(nft.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(56.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                                        ) {
+                                            NftArtworkImage(
+                                                mediaResKey = nft.mediaResKey,
+                                                localMediaUri = nft.localMediaUri,
+                                                mediaType = nft.mediaType,
+                                                contentDescription = nft.title,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = nft.title,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
                                                 if (nft.verified) {
-                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Icon(Icons.Rounded.Verified, contentDescription = "Verified", tint = NeonCyan, modifier = Modifier.size(16.dp))
                                                 }
                                             }
+                                            Surface(
+                                                color = badgeColor.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "$badgeText • ${"%,.2f".format(nft.priceCrypto)} USDT",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = badgeColor,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
                                             Text(
-                                                "${nft.collectionName} • ${nft.blockchain} • ${"%.2f".format(nft.priceCrypto)} ${nft.currencySymbol}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = TextSecondary
+                                                text = "Owner: ${nft.ownerName}${ownerProfile?.email?.let { " ($it)" } ?: ""}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isCustomerOwned) AmberGold else TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
-                                            Text("Creator: ${nft.creatorName} • Visibility: ${nft.visibility}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                            Text(
+                                                text = "${nft.collectionName} • USDT • ${nft.visibility}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TextMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
-                                        IconButton(onClick = { onRequestDeleteNft(nft) }) {
-                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete NFT", tint = CoralCrimson)
+                                        if (!nft.showcaseOnly) {
+                                            IconButton(onClick = { onRequestDeleteNft(nft) }) {
+                                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete NFT", tint = CoralCrimson)
+                                            }
                                         }
                                     }
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        CompactAdminSwitch("Verified", nft.verified) {
-                                            onModerateNft(nft.id, it, nft.featured, nft.listed, nft.visibility)
+                                    // Graph & Price Action Row
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        OutlinedButton(
+                                            onClick = { onInspectNftGraph(nft) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Rounded.ShowChart, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Live Graph", color = NeonCyan, style = MaterialTheme.typography.labelMedium)
                                         }
-                                        CompactAdminSwitch("Featured", nft.featured) {
-                                            onModerateNft(nft.id, nft.verified, it, nft.listed, nft.visibility)
+                                        if (!nft.showcaseOnly) {
+                                            OutlinedButton(
+                                                onClick = { onEditNftPrice(nft) },
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = AcidMint, modifier = Modifier.size(15.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text("Edit USDT", color = AcidMint, style = MaterialTheme.typography.labelMedium)
+                                            }
                                         }
                                     }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        CompactAdminSwitch("Listed", nft.listed) {
-                                            onModerateNft(nft.id, nft.verified, nft.featured, it, nft.visibility)
+
+                                    if (!nft.showcaseOnly) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CompactAdminSwitch("Verified", nft.verified) {
+                                                onModerateNft(nft.id, it, nft.featured, nft.listed, nft.visibility)
+                                            }
+                                            CompactAdminSwitch("Featured", nft.featured) {
+                                                onModerateNft(nft.id, nft.verified, it, nft.listed, nft.visibility)
+                                            }
                                         }
-                                        CompactAdminSwitch("Public", nft.visibility == "PUBLIC") { isPub ->
-                                            onModerateNft(nft.id, nft.verified, nft.featured, nft.listed, if (isPub) "PUBLIC" else "PRIVATE")
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            CompactAdminSwitch("Listed", nft.listed) {
+                                                onModerateNft(nft.id, nft.verified, nft.featured, it, nft.visibility)
+                                            }
+                                            CompactAdminSwitch("Public", nft.visibility == "PUBLIC") { isPub ->
+                                                onModerateNft(nft.id, nft.verified, nft.featured, nft.listed, if (isPub) "PUBLIC" else "PRIVATE")
+                                            }
                                         }
                                     }
                                 }
@@ -1345,6 +1864,40 @@ private fun AdminTransactionsTab(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AdminQuickActionButton(
+    icon: ImageVector,
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = accent.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

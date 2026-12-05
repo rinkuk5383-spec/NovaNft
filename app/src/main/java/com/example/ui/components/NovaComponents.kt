@@ -168,17 +168,11 @@ fun RarityBadge(rarity: String) {
 }
 
 @Composable
-fun ChainBadge(chain: String) {
-    val color = when (chain) {
-        "Polygon" -> Color(0xFF9F7AEA)
-        "BNB Chain" -> AmberGold
-        "Solana" -> AcidMint
-        else -> NeonCyan
-    }
+fun ChainBadge(@Suppress("UNUSED_PARAMETER") chain: String) {
     Surface(
         color = ObsidianElevated,
         shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(8.dp))
+        modifier = Modifier.border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -188,13 +182,13 @@ fun ChainBadge(chain: String) {
                 modifier = Modifier
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(color)
+                    .background(AcidMint)
             )
             Spacer(modifier = Modifier.width(5.dp))
             Text(
-                text = chain,
+                text = "USDT",
                 style = MaterialTheme.typography.labelSmall,
-                color = TextSecondary,
+                color = AcidMint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

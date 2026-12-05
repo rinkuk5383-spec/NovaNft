@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.ActiveStake
+import com.example.data.model.AppMasterSettings
 import com.example.data.model.NftFilterState
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
@@ -178,6 +179,24 @@ class NovaViewModel(
 
     val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
     val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
+    val masterSettings: StateFlow<AppMasterSettings> = vaultFeaturesStore.masterSettings
+
+    private fun checkAllowed(featureEnabled: Boolean, featureName: String): Boolean {
+        val settings = masterSettings.value
+        if (currentUserId in settings.frozenUserIds) {
+            _statusMessage.value = "Account frozen by Admin. Contact ${settings.supportContact}"
+            return false
+        }
+        if (settings.maintenanceMode) {
+            _statusMessage.value = settings.maintenanceMessage
+            return false
+        }
+        if (!featureEnabled) {
+            _statusMessage.value = "$featureName is temporarily paused by Admin."
+            return false
+        }
+        return true
+    }
 
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -239,6 +258,7 @@ class NovaViewModel(
         traits: List<String>,
         onSuccess: (String) -> Unit = {}
     ) {
+        if (!checkAllowed(masterSettings.value.mintingEnabled, "NFT Minting")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
@@ -256,7 +276,7 @@ class NovaViewModel(
             }
             _isBusy.value = false
             result.onSuccess { cid ->
-                _statusMessage.value = "Minted! Pinned to $cid (+100 LUNA)"
+                _statusMessage.value = "Minted! Pinned to $cid"
                 onSuccess(cid)
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Minting failed"
@@ -265,12 +285,13 @@ class NovaViewModel(
     }
 
     fun buyNft(profile: UserProfile, nft: NftItem, onSuccess: () -> Unit = {}) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Trading")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) repository!!.buyNft(profile, nft) else localStore.buyNft(currentUserId, profile, nft)
             _isBusy.value = false
             result.onSuccess {
-                _statusMessage.value = "Acquired ${nft.title}! Added to My Collection (+75 LUNA)"
+                _statusMessage.value = "Acquired ${nft.title}! Added to your Assets"
                 onSuccess()
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Purchase failed"
@@ -283,6 +304,7 @@ class NovaViewModel(
         selections: List<Pair<NftItem, Int>>,
         onSuccess: () -> Unit = {}
     ) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled && masterSettings.value.bulkBuyEnabled, "Bulk Buy NFT")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
@@ -292,7 +314,7 @@ class NovaViewModel(
             }
             _isBusy.value = false
             result.onSuccess { totalUnits ->
-                _statusMessage.value = "Bulk order complete! $totalUnits NFT${if (totalUnits > 1) "s" else ""} added to your Assets (+${totalUnits * 75} LUNA)"
+                _statusMessage.value = "Bulk order complete! $totalUnits NFT${if (totalUnits > 1) "s" else ""} added to your Assets"
                 onSuccess()
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Bulk purchase failed"
@@ -301,12 +323,13 @@ class NovaViewModel(
     }
 
     fun placeBid(profile: UserProfile, nft: NftItem, bidAmount: Double, onSuccess: () -> Unit = {}) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Auctions")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) repository!!.placeBid(profile, nft, bidAmount) else localStore.placeBid(currentUserId, profile, nft, bidAmount)
             _isBusy.value = false
             result.onSuccess {
-                _statusMessage.value = "Bid of ${"%.2f".format(bidAmount)} USDT placed! (+25 LUNA)"
+                _statusMessage.value = "Bid of ${"%.2f".format(bidAmount)} USDT placed!"
                 onSuccess()
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Bid failed"
@@ -315,6 +338,7 @@ class NovaViewModel(
     }
 
     fun toggleListing(nft: NftItem, newPrice: Double, listed: Boolean) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Listing")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) repository!!.toggleNftListing(nft, newPrice, listed) else localStore.toggleNftListing(currentUserId, nft, newPrice, listed)
@@ -326,16 +350,38 @@ class NovaViewModel(
     }
 
     fun sellOwnedNft(profile: UserProfile, nft: NftItem, salePriceUsdt: Double) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Sales")) return
         viewModelScope.launch {
             _isBusy.value = true
             val feePct = platformConfig.value.commissionPercent
-            val result = if (isCloudBacked) {
-                repository!!.sellOwnedNft(profile, nft, salePriceUsdt, feePct)
+            val eligibleReserve = vaultFeaturesStore.findEligible24hReservation(
+                userId = currentUserId,
+                nftId = nft.id,
+                nftTitle = nft.title
+            )
+            val profitPct = if (eligibleReserve != null) {
+                masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
             } else {
-                localStore.sellOwnedNft(currentUserId, profile, nft, salePriceUsdt, feePct)
+                0.0
             }
-            result.onSuccess { netUsdt ->
-                _statusMessage.value = "Sold ${nft.title}! +${"%.2f".format(netUsdt)} USDT added to Withdrawable Earnings."
+            val result = if (isCloudBacked) {
+                repository!!.sellOwnedNft(profile, nft, salePriceUsdt, feePct, profitPct)
+            } else {
+                localStore.sellOwnedNft(currentUserId, profile, nft, salePriceUsdt, feePct, profitPct)
+            }
+            result.onSuccess { (totalCredited, profitBonusUsdt) ->
+                if (eligibleReserve != null && profitBonusUsdt > 0.0) {
+                    vaultFeaturesStore.markReservationSoldWithProfit(
+                        userId = currentUserId,
+                        reservationId = eligibleReserve.id,
+                        profitPercent = profitPct,
+                        profitUsdt = profitBonusUsdt
+                    )
+                    _statusMessage.value =
+                        "Sold ${nft.title}! +${"%.2f".format(totalCredited)} USDT (includes +${"%.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% 24H Reserve Profit) added to Withdrawable Earnings!"
+                } else {
+                    _statusMessage.value = "Sold ${nft.title}! +${"%.2f".format(totalCredited)} USDT added to Withdrawable Earnings."
+                }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Sale failed"
             }
@@ -351,6 +397,7 @@ class NovaViewModel(
         chain: String,
         onSuccess: () -> Unit = {}
     ) {
+        if (!checkAllowed(masterSettings.value.withdrawalsEnabled, "USDT Transfers")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
@@ -374,6 +421,7 @@ class NovaViewModel(
         chain: String,
         onSuccess: () -> Unit = {}
     ) {
+        if (!checkAllowed(masterSettings.value.depositsEnabled, "USDT Deposits")) return
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
@@ -397,12 +445,23 @@ class NovaViewModel(
         chain: String,
         onSuccess: () -> Unit = {}
     ) {
+        if (!checkAllowed(masterSettings.value.withdrawalsEnabled, "USDT Withdrawals")) return
         viewModelScope.launch {
             _isBusy.value = true
+            val cfg = masterSettings.value
             val result = if (isCloudBacked) {
                 repository!!.withdrawFunds(profile, "USDT", amount, destination, chain)
             } else {
-                localStore.withdrawFunds(currentUserId, profile, "USDT", amount, destination, chain)
+                localStore.withdrawFunds(
+                    uid = currentUserId,
+                    profile = profile,
+                    symbol = "USDT",
+                    amount = amount,
+                    destination = destination,
+                    chain = chain,
+                    minWithdrawalUsdt = cfg.minWithdrawalUsdt,
+                    withdrawalFeeUsdt = cfg.withdrawalFeeUsdt
+                )
             }
             result.onSuccess {
                 _statusMessage.value = "USDT withdrawal processed: ${"%.2f".format(amount)} USDT to ${destination.take(14)}"
@@ -447,20 +506,29 @@ class NovaViewModel(
             } else {
                 localStore.claimDailyCheckIn(currentUserId, profile, base)
             }
-            result.onSuccess { bonus -> _statusMessage.value = "Daily check-in claimed: +$bonus LUNA!" }
+            result.onSuccess { _statusMessage.value = "Daily check-in claimed!" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Already claimed today" }
         }
     }
 
     fun applyReferralCode(profile: UserProfile, code: String) {
+        if (!checkAllowed(masterSettings.value.referralsEnabled, "Referral Program")) return
         viewModelScope.launch {
             val bonus = platformConfig.value.referralBonusPoints
+            val cfg = masterSettings.value
             val result = if (isCloudBacked) {
                 repository!!.applyReferralCode(profile, code, bonus)
             } else {
-                localStore.applyReferralCode(currentUserId, profile, code, bonus)
+                localStore.applyReferralCode(
+                    uid = currentUserId,
+                    profile = profile,
+                    code = code,
+                    bonusPoints = bonus,
+                    welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
+                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                )
             }
-            result.onSuccess { _statusMessage.value = "Referral linked! Earned +$bonus LUNA" }
+            result.onSuccess { _statusMessage.value = "Referral linked! Welcome USDT bonus credited" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
         }
     }
@@ -513,6 +581,7 @@ class NovaViewModel(
     }
 
     fun reserveNft(profile: UserProfile, nft: NftItem, offerPriceCrypto: Double) {
+        if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
         viewModelScope.launch {
             _isBusy.value = true
             vaultFeaturesStore.createReservation(currentUserId, nft, offerPriceCrypto)
@@ -530,6 +599,7 @@ class NovaViewModel(
     }
 
     fun completeReservation(profile: UserProfile, reservation: NftReservation, matchingNft: NftItem?) {
+        if (!checkAllowed(masterSettings.value.tradingEnabled && masterSettings.value.reservesEnabled, "NFT Settlement")) return
         viewModelScope.launch {
             _isBusy.value = true
             val targetNft = matchingNft ?: NftItem(
@@ -557,6 +627,29 @@ class NovaViewModel(
         }
     }
 
+    fun reserveOwnedNft(profile: UserProfile, nft: NftItem) {
+        if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            val profitPct = masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
+            vaultFeaturesStore.createOwnedNftReservation(currentUserId, nft)
+                .onSuccess {
+                    _statusMessage.value =
+                        "Reserved ${nft.title} for 24H Profit! Sell within 24 hours to earn +${"%.1f".format(profitPct)}% extra USDT profit."
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to reserve NFT" }
+            _isBusy.value = false
+        }
+    }
+
+    fun sellReservedOwnedNft(profile: UserProfile, reservation: NftReservation, ownedNft: NftItem?) {
+        if (ownedNft == null) {
+            _statusMessage.value = "Owned NFT not found in your wallet."
+            return
+        }
+        sellOwnedNft(profile, ownedNft, reservation.reservedPrice.coerceAtLeast(ownedNft.priceCrypto))
+    }
+
     fun cancelReservation(reservationId: String) {
         viewModelScope.launch {
             vaultFeaturesStore.updateReservationStatus(currentUserId, reservationId, "CANCELLED")
@@ -572,10 +665,11 @@ class NovaViewModel(
         assetLabel: String,
         novaAmount: Long
     ) {
+        if (!checkAllowed(masterSettings.value.vaultsEnabled, "NFT Vaults")) return
         viewModelScope.launch {
             _isBusy.value = true
             if (assetType == "NOVA" && novaAmount > profile.novaPoints) {
-                _statusMessage.value = "Insufficient LUNA points (${profile.novaPoints} available)"
+                _statusMessage.value = "Select an owned NFT to vault"
                 _isBusy.value = false
                 return@launch
             }
@@ -584,9 +678,9 @@ class NovaViewModel(
                     if (assetType == "NOVA" && !isCloudBacked) {
                         localStore.adminAdjustUserPoints(currentUserId, (profile.novaPoints - novaAmount).coerceAtLeast(0L))
                     }
-                    _statusMessage.value = "Staked $assetLabel in ${pool.name}"
+                    _statusMessage.value = "Vaulted $assetLabel in ${pool.name}"
                 }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Staking failed" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Vaulting failed" }
             _isBusy.value = false
         }
     }
@@ -598,7 +692,7 @@ class NovaViewModel(
                     if (!isCloudBacked) {
                         localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + bonus)
                     }
-                    _statusMessage.value = "Claimed +$bonus LUNA loyalty points!"
+                    _statusMessage.value = "Vault reward updated!"
                 }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to claim rewards" }
         }

@@ -102,7 +102,7 @@ fun MarketStatsScreen(
 
         item {
             LunaProCandlestickChart(
-                assetSymbol = "LUNA NFT INDEX",
+                assetSymbol = "LUNANFT INDEX",
                 currentPriceUsdt = 491.0,
                 seedKey = "luna_market_index",
                 defaultTimeframe = if (timeframe == "24H") "1H" else "1D",

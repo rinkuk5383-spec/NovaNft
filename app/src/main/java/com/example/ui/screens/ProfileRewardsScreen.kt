@@ -202,7 +202,7 @@ fun ProfileRewardsScreen(
                         MineMetricPill("NFTs", "$ownedCount", NeonCyan, Modifier.weight(1f))
                         MineMetricPill("Stakes", "$activeStakesCount", AcidMint, Modifier.weight(1f))
                         MineMetricPill("Reserves", "$activeReservesCount", AmberGold, Modifier.weight(1f))
-                        MineMetricPill("LUNA", "${profile?.novaPoints ?: 0}", NeonViolet, Modifier.weight(1f))
+                        MineMetricPill("Earnings", "$${"%.0f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)}", NeonViolet, Modifier.weight(1f))
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -259,7 +259,7 @@ fun ProfileRewardsScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("daily_checkin_button")
                         ) {
-                            Text(if (checkedInToday) "Claimed" else "+${platformConfig.dailyCheckInPoints} LUNA")
+                            Text(if (checkedInToday) "Claimed" else "Check In")
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -334,7 +334,7 @@ fun ProfileRewardsScreen(
                                 val code = profile?.referralCode ?: return@IconButton
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "Join me on LunaNFT USDT Marketplace! Use code $code to earn bonus LUNA points: https://lunanft.app/invite/$code")
+                                    putExtra(Intent.EXTRA_TEXT, "Join me on LunaNFT USDT Marketplace! Use code $code to earn USDT referral rewards: https://lunanft.app/invite/$code")
                                 }
                                 context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Invite"))
                             }) {

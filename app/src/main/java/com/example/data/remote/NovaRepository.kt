@@ -604,8 +604,9 @@ class NovaRepository(
         profile: UserProfile,
         nft: NftItem,
         salePriceUsdt: Double,
-        commissionPercent: Double
-    ): Result<Double> {
+        commissionPercent: Double,
+        reserve24hProfitPercent: Double = 0.0
+    ): Result<Pair<Double, Double>> {
         return try {
             val uid = requireUserId()
             require(nft.ownerId == uid && !nft.showcaseOnly) { "Only your owned NFTs can be sold." }
@@ -613,6 +614,9 @@ class NovaRepository(
             val feePct = commissionPercent.coerceIn(0.0, 20.0)
             val fee = salePriceUsdt * (feePct / 100.0)
             val netProceeds = (salePriceUsdt - fee).coerceAtLeast(0.0)
+            val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
+            val profitBonusUsdt = if (clampedProfitPct > 0.0) (salePriceUsdt * (clampedProfitPct / 100.0)) else 0.0
+            val totalCredited = netProceeds + profitBonusUsdt
 
             db.collection("nfts").document(nft.id).update(
                 mapOf(
@@ -626,7 +630,7 @@ class NovaRepository(
 
             db.collection("users").document(uid).update(
                 mapOf(
-                    "nftSalesEarningsUsdt" to (profile.nftSalesEarningsUsdt + netProceeds),
+                    "nftSalesEarningsUsdt" to (profile.nftSalesEarningsUsdt + totalCredited),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -634,7 +638,11 @@ class NovaRepository(
             recordTransactionInternal(
                 uid = uid,
                 txType = "SALE",
-                title = "Sold ${nft.title}",
+                title = if (profitBonusUsdt > 0.0) {
+                    "Sold ${nft.title} (+${"%.1f".format(clampedProfitPct)}% 24H Reserve Profit)"
+                } else {
+                    "Sold ${nft.title}"
+                },
                 amount = netProceeds,
                 currency = "USDT",
                 gasFee = fee,
@@ -642,7 +650,20 @@ class NovaRepository(
                 counterpartyAddress = "LunaNFT Marketplace",
                 nftId = nft.id
             )
-            Result.success(netProceeds)
+            if (profitBonusUsdt > 0.0) {
+                recordTransactionInternal(
+                    uid = uid,
+                    txType = "REWARD",
+                    title = "24H Reserve Sell Profit (${nft.title} • +${"%.1f".format(clampedProfitPct)}%)",
+                    amount = profitBonusUsdt,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = nft.blockchain,
+                    counterpartyAddress = "LunaNFT 24H Reserve Bonus",
+                    nftId = nft.id
+                )
+            }
+            Result.success(totalCredited to profitBonusUsdt)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1087,6 +1108,102 @@ class NovaRepository(
         )
     }
 
+    suspend fun adminCreateNft(
+        title: String,
+        description: String,
+        collectionName: String,
+        category: String,
+        rarity: String,
+        blockchain: String,
+        listingType: String,
+        priceUsdt: Double,
+        royaltyPercent: Int,
+        mediaResKey: String,
+        localMediaUri: String?,
+        verified: Boolean,
+        featured: Boolean,
+        listed: Boolean,
+        visibility: String
+    ): Result<String> {
+        val docRef = db.collection("nfts").document()
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim()
+            require(cleanTitle.isNotEmpty()) { "NFT title is required." }
+            require(priceUsdt > 0.0) { "USDT price must be greater than zero." }
+            val cleanCategory = if (category in listOf("Digital Art", "Music", "Collectibles", "New Drops", "Trending")) category else "Digital Art"
+            val cleanRarity = if (rarity in listOf("Common", "Rare", "Epic", "Legendary")) rarity else "Rare"
+            val cleanChain = if (blockchain in listOf("Polygon", "BNB Chain", "Ethereum", "Solana")) blockchain else "Polygon"
+            val cleanListingType = if (listingType == "AUCTION") "AUCTION" else "BUY_NOW"
+            val cleanVisibility = if (visibility == "PRIVATE") "PRIVATE" else "PUBLIC"
+            val ipfsCid = NovaCatalog.generateIpfsCid("$cleanTitle:$collectionName:${System.currentTimeMillis()}")
+            val payload = mutableMapOf<String, Any>(
+                "creatorId" to uid,
+                "creatorName" to "LunaNFT Official",
+                "originCreator" to "LunaNFT Official",
+                "ownerId" to uid,
+                "ownerName" to "LunaNFT Marketplace",
+                "title" to cleanTitle.take(80),
+                "description" to description.trim().ifBlank { "Official LunaNFT USDT-verified digital collectible." }.take(600),
+                "collectionName" to collectionName.trim().ifBlank { "LunaNFT Genesis" }.take(80),
+                "category" to cleanCategory,
+                "rarity" to cleanRarity,
+                "mediaType" to "Image",
+                "mediaResKey" to mediaResKey.ifBlank { "img_nft_cyber_dragon" }.take(64),
+                "ipfsCid" to ipfsCid,
+                "blockchain" to cleanChain,
+                "listingType" to cleanListingType,
+                "priceCrypto" to priceUsdt,
+                "currencySymbol" to "USDT",
+                "highestBid" to 0.0,
+                "royaltyPercent" to royaltyPercent.coerceIn(0, 25),
+                "listed" to listed,
+                "verified" to verified,
+                "featured" to featured,
+                "visibility" to cleanVisibility,
+                "traits" to listOf("Edition: Official", "Rarity: $cleanRarity", "Currency: USDT"),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!localMediaUri.isNullOrBlank()) {
+                payload["localMediaUri"] = localMediaUri.take(500)
+            }
+            docRef.set(payload).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateNftPrice(
+        nftId: String,
+        newPriceUsdt: Double,
+        listingType: String
+    ): Result<Unit> {
+        val path = "nfts/$nftId"
+        return try {
+            requireUserId()
+            require(newPriceUsdt > 0.0) { "USDT price must be greater than zero." }
+            val cleanListingType = if (listingType == "AUCTION") "AUCTION" else "BUY_NOW"
+            db.collection("nfts").document(nftId).update(
+                mapOf(
+                    "priceCrypto" to newPriceUsdt,
+                    "listingType" to cleanListingType,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminModerateNft(
         nftId: String,
         verified: Boolean,
@@ -1138,6 +1255,52 @@ class NovaRepository(
             db.collection("users").document(targetUserId).update(
                 mapOf(
                     "novaPoints" to safePoints,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateUserUsdt(targetUserId: String, newUsdtBalance: Double): Result<Unit> {
+        val path = "users/$targetUserId"
+        return try {
+            requireUserId()
+            val safeUsdt = newUsdtBalance.coerceAtLeast(0.0)
+            db.collection("users").document(targetUserId).update(
+                mapOf(
+                    "usdcBalance" to safeUsdt,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdateUserEarnings(
+        targetUserId: String,
+        referralEarningsUsdt: Double,
+        nftSalesEarningsUsdt: Double
+    ): Result<Unit> {
+        val path = "users/$targetUserId"
+        return try {
+            requireUserId()
+            val safeRef = referralEarningsUsdt.coerceAtLeast(0.0)
+            val safeSales = nftSalesEarningsUsdt.coerceAtLeast(0.0)
+            db.collection("users").document(targetUserId).update(
+                mapOf(
+                    "referralEarningsUsdt" to safeRef,
+                    "nftSalesEarningsUsdt" to safeSales,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

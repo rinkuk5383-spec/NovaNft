@@ -236,9 +236,22 @@ data class NftReservation(
     val currency: String,
     val reservedPrice: Double,
     val priceUsd: Double,
-    val status: String = "RESERVED", // RESERVED | COMPLETED | CANCELLED
-    val createdAtMillis: Long = System.currentTimeMillis()
-)
+    val status: String = "RESERVED", // RESERVED | COMPLETED | SOLD_24H | CANCELLED
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val isOwnedReserve: Boolean = false,
+    val profitPercentApplied: Double = 0.0,
+    val profitEarnedUsdt: Double = 0.0
+) {
+    fun remaining24hMillis(nowMillis: Long = System.currentTimeMillis()): Long =
+        ((createdAtMillis + WINDOW_24H_MILLIS) - nowMillis).coerceAtLeast(0L)
+
+    fun isWithin24Hours(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        nowMillis <= (createdAtMillis + WINDOW_24H_MILLIS)
+
+    companion object {
+        const val WINDOW_24H_MILLIS: Long = 24L * 60L * 60L * 1000L
+    }
+}
 
 data class StakePool(
     val id: String,
@@ -277,4 +290,34 @@ data class CollectorTier(
     val progress: Float,
     val perkSummary: String
 )
+
+data class AppMasterSettings(
+    val maintenanceMode: Boolean = false,
+    val maintenanceMessage: String = "LunaNFT is undergoing scheduled maintenance. Please check back shortly.",
+    val tradingEnabled: Boolean = true,
+    val bulkBuyEnabled: Boolean = true,
+    val mintingEnabled: Boolean = true,
+    val depositsEnabled: Boolean = true,
+    val withdrawalsEnabled: Boolean = true,
+    val vaultsEnabled: Boolean = true,
+    val reservesEnabled: Boolean = true,
+    val referralsEnabled: Boolean = true,
+    val minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
+    val withdrawalFeeUsdt: Double = 1.0,
+    val referralWelcomeBonusUsdt: Double = 10.0,
+    val referrerInviteBonusUsdt: Double = 15.0,
+    val referralTradeCommissionPercent: Double = 5.0,
+    val reserve24hSellProfitPercent: Double = 8.0,
+    val globalGraphBiasPercent: Float = 0f,
+    val supportContact: String = "support@lunanft.app",
+    val frozenUserIds: Set<String> = emptySet()
+)
+
+data class NftGraphOverride(
+    val assetKey: String,
+    val trendPercent: Float = 0f,
+    val manualMode: Boolean = false,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
 
