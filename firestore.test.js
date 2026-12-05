@@ -469,4 +469,51 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
   );
   await assertSucceeds(aliceDb.collection("admin_controls").doc("master_settings").get());
   await assertSucceeds(realAdminDb.collection("admin_controls").doc("master_settings").delete());
+
+  // Security: customer cannot tamper with owned NFT priceCrypto, while admin can
+  await assertSucceeds(
+    aliceDb.collection("nfts").doc("nft_price_lock_1").set(
+      buildNftPayload(ALICE_UID, past, { currencySymbol: "USDT", priceCrypto: 700.0 })
+    )
+  );
+  await assertFails(
+    aliceDb.collection("nfts").doc("nft_price_lock_1").update({
+      priceCrypto: 99999.0,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("nfts").doc("nft_price_lock_1").update({
+      priceCrypto: 750.0,
+      listingType: "BUY_NOW",
+      updatedAt: new Date(Date.now() - 150),
+    })
+  );
+
+  // Security: customer creates PENDING deposit; customer cannot self-approve; admin can approve/reject
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_pending_1").set({
+      userId: ALICE_UID,
+      txType: "DEPOSIT",
+      title: "Deposit Request: 250.00 USDT (TRC20)",
+      amount: 250.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "TRC20 (Tron)",
+      counterpartyAddress: "TX9a8b7c6d5e4f3a2b1c",
+      txHash: "0xdeppend1234",
+      status: "PENDING",
+      createdAt: past,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
 });

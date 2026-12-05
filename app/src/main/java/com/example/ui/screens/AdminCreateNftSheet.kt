@@ -100,7 +100,7 @@ fun AdminCreateNftSheet(
     var royaltyText by remember { mutableStateOf("5") }
     var category by remember { mutableStateOf("New Drops") }
     var rarity by remember { mutableStateOf("Legendary") }
-    var blockchain by remember { mutableStateOf("Polygon") }
+    var blockchain by remember { mutableStateOf("USDT") }
     var listingType by remember { mutableStateOf("BUY_NOW") }
     var selectedArtworkKey by remember { mutableStateOf(NovaCatalog.showcaseNfts.first().mediaResKey) }
     var pickedPhotoUri by remember { mutableStateOf<String?>(null) }

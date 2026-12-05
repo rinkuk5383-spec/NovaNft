@@ -97,7 +97,7 @@ fun CreateMintScreen(
     var mediaType by remember { mutableStateOf("Image") }
     var presetArtworkKey by remember { mutableStateOf("img_nft_cyber_oni") }
     var pickedMediaUri by remember { mutableStateOf<String?>(null) }
-    var blockchain by remember { mutableStateOf("Polygon") }
+    var blockchain by remember { mutableStateOf("USDT") }
     var listingType by remember { mutableStateOf("BUY_NOW") }
     var priceText by remember { mutableStateOf("150") }
     var royaltySlider by remember { mutableFloatStateOf(7f) }

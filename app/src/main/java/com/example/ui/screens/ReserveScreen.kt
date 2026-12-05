@@ -366,9 +366,9 @@ fun ReserveScreen(
                                         ) {
                                             ChainBadge(nft.blockchain)
                                             Text(
-                                                text = "${"%.2f".format(nft.priceCrypto)} ${nft.currencySymbol} • $${"%,.0f".format(usdValue)}",
+                                                text = "${"%,.2f".format(nft.priceCrypto)} USDT",
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = TextPrimary
+                                                color = AcidMint
                                             )
                                         }
                                     }
@@ -426,7 +426,7 @@ fun ReserveScreen(
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("No Owned NFTs Yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
-                                    "Buy or mint an NFT first. Once you own an NFT, reserve it here and sell within 24 hours to earn +${"%.1f".format(reserve24hProfitPercent)}% extra USDT profit.",
+                                    "Buy an NFT with USDT first. Once you own an NFT, reserve it here and sell within 24 hours to earn +${"%.1f".format(reserve24hProfitPercent)}% extra USDT profit.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
@@ -736,7 +736,8 @@ fun ReserveScreen(
     }
 
     reservingNft?.let { nft ->
-        var offerText by remember(nft) { mutableStateOf("%.2f".format(nft.priceCrypto)) }
+        val lockedPriceUsdt = nft.priceCrypto
+        val estBonusUsdt = lockedPriceUsdt * (reserve24hProfitPercent / 100.0)
         ModalBottomSheet(
             onDismissRequest = { reservingNft = null },
             containerColor = ObsidianSurface
@@ -749,21 +750,41 @@ fun ReserveScreen(
             ) {
                 Text("Reserve Collectible", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Text(
-                    "${nft.title} • ${nft.collectionName} (USDT)",
+                    "${nft.title} • ${nft.collectionName}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
-                OutlinedTextField(
-                    value = offerText,
-                    onValueChange = { offerText = it },
-                    label = { Text("Offer Amount (${nft.currencySymbol})") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
+                Surface(
+                    color = ObsidianCard,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("reserve_offer_amount_input")
-                )
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                        .testTag("reserve_locked_price_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Official Market Price (Locked)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text(
+                                text = "${"%,.2f".format(lockedPriceUsdt)} USDT",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                        }
+                        if (reserve24hProfitPercent > 0.0) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Est. 24H Sell Profit (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text(
+                                    text = "+${"%,.2f".format(estBonusUsdt)} USDT",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
                     "Settle & sell this reserved NFT within 24 hours to receive +${"%.1f".format(reserve24hProfitPercent)}% extra USDT profit in your Withdrawable Earnings.",
                     style = MaterialTheme.typography.labelSmall,
@@ -771,9 +792,8 @@ fun ReserveScreen(
                 )
                 Button(
                     onClick = {
-                        val parsed = offerText.toDoubleOrNull() ?: nft.priceCrypto
-                        if (profile != null && parsed > 0.0) {
-                            onReserveNft(profile, nft, parsed)
+                        if (profile != null && lockedPriceUsdt > 0.0) {
+                            onReserveNft(profile, nft, lockedPriceUsdt)
                             reservingNft = null
                             selectedSubTab = 2
                         }
@@ -793,7 +813,7 @@ fun ReserveScreen(
                             .background(NovaPillGradient, RoundedCornerShape(26.dp))
                     ) {
                         Text(
-                            "Confirm Reserve Offer",
+                            "Confirm Reserve (${"%,.2f".format(lockedPriceUsdt)} USDT)",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianVoid
                         )

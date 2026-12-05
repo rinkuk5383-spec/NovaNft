@@ -530,26 +530,28 @@ class LocalNovaStore private constructor(context: Context) {
         uid: String,
         profile: UserProfile,
         nft: NftItem,
-        salePriceUsdt: Double,
+        @Suppress("UNUSED_PARAMETER") salePriceUsdt: Double,
         commissionPercent: Double,
         reserve24hProfitPercent: Double = 0.0
     ): Result<Pair<Double, Double>> = synchronized(lock) {
-        if (nft.ownerId != uid) return Result.failure(IllegalArgumentException("Only your owned NFTs can be sold."))
-        if (salePriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("Sale price must be greater than zero."))
+        val authoritativeNft = _nfts.value.firstOrNull { it.id == nft.id }
+            ?: return Result.failure(IllegalArgumentException("NFT record not found in your wallet."))
+        if (authoritativeNft.ownerId != uid) return Result.failure(IllegalArgumentException("Only your owned NFTs can be sold."))
+        val lockedPriceUsdt = authoritativeNft.priceCrypto
+        if (lockedPriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("NFT market price is invalid."))
         val now = Timestamp.now()
         val feePct = commissionPercent.coerceIn(0.0, 20.0)
-        val fee = salePriceUsdt * (feePct / 100.0)
-        val netProceeds = (salePriceUsdt - fee).coerceAtLeast(0.0)
+        val fee = lockedPriceUsdt * (feePct / 100.0)
+        val netProceeds = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
         val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
-        val profitBonusUsdt = if (clampedProfitPct > 0.0) (salePriceUsdt * (clampedProfitPct / 100.0)) else 0.0
+        val profitBonusUsdt = if (clampedProfitPct > 0.0) (lockedPriceUsdt * (clampedProfitPct / 100.0)) else 0.0
         val totalCredited = netProceeds + profitBonusUsdt
         _nfts.value = _nfts.value.map {
-            if (it.id == nft.id) {
+            if (it.id == authoritativeNft.id) {
                 it.copy(
                     ownerId = "luna_liquidity_pool",
                     ownerName = "LunaNFT Marketplace",
                     listed = true,
-                    priceCrypto = salePriceUsdt,
                     currencySymbol = "USDT",
                     updatedAt = now
                 )
@@ -565,28 +567,28 @@ class LocalNovaStore private constructor(context: Context) {
             uid = uid,
             txType = "SALE",
             title = if (profitBonusUsdt > 0.0) {
-                "Sold ${nft.title} (+${"%.1f".format(clampedProfitPct)}% 24H Reserve Profit)"
+                "Sold ${authoritativeNft.title} (+${"%.1f".format(clampedProfitPct)}% 24H Reserve Profit)"
             } else {
-                "Sold ${nft.title}"
+                "Sold ${authoritativeNft.title}"
             },
             amount = netProceeds,
             currency = "USDT",
             gasFee = fee,
-            chain = nft.blockchain,
+            chain = authoritativeNft.blockchain,
             counterparty = "LunaNFT Marketplace",
-            nftId = nft.id
+            nftId = authoritativeNft.id
         )
         if (profitBonusUsdt > 0.0) {
             appendTxLocked(
                 uid = uid,
                 txType = "REWARD",
-                title = "24H Reserve Sell Profit (${nft.title} • +${"%.1f".format(clampedProfitPct)}%)",
+                title = "24H Reserve Sell Profit (${authoritativeNft.title} • +${"%.1f".format(clampedProfitPct)}%)",
                 amount = profitBonusUsdt,
                 currency = "USDT",
                 gasFee = 0.0,
-                chain = nft.blockchain,
+                chain = authoritativeNft.blockchain,
                 counterparty = "LunaNFT 24H Reserve Bonus",
-                nftId = nft.id
+                nftId = authoritativeNft.id
             )
         }
         persistLocked()
@@ -752,10 +754,15 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
-    fun toggleNftListing(uid: String, nft: NftItem, newPrice: Double, listed: Boolean): Result<Unit> = synchronized(lock) {
+    fun toggleNftListing(
+        uid: String,
+        nft: NftItem,
+        @Suppress("UNUSED_PARAMETER") newPrice: Double,
+        listed: Boolean
+    ): Result<Unit> = synchronized(lock) {
         if (nft.ownerId != uid) return Result.failure(IllegalArgumentException("Only your owned NFTs can be updated."))
         _nfts.value = _nfts.value.map {
-            if (it.id == nft.id) it.copy(listed = listed, priceCrypto = newPrice.coerceAtLeast(0.0), updatedAt = Timestamp.now())
+            if (it.id == nft.id) it.copy(listed = listed, updatedAt = Timestamp.now())
             else it
         }
         persistLocked()
@@ -795,7 +802,7 @@ class LocalNovaStore private constructor(context: Context) {
 
     fun depositFunds(
         uid: String,
-        profile: UserProfile,
+        @Suppress("UNUSED_PARAMETER") profile: UserProfile,
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         sourceMethod: String,
@@ -804,28 +811,45 @@ class LocalNovaStore private constructor(context: Context) {
         if (amount <= 0.0) return Result.failure(IllegalArgumentException("Deposit amount must be greater than zero."))
         val cleanSource = sourceMethod.trim()
         if (cleanSource.length < 8) return Result.failure(IllegalArgumentException("Enter your USDT sender address or TxID."))
-        val currentBal = balanceForSymbol(profile, "USDT")
-        val now = Timestamp.now()
-        updateUserLocked(uid) { user ->
-            withUpdatedBalance(user, "USDT", currentBal + amount).copy(
-                totalDepositedUsd = user.totalDepositedUsd + amount,
-                depositCount = user.depositCount + 1L,
-                updatedAt = now
-            )
-        }
         appendTxLocked(
             uid = uid,
             txType = "DEPOSIT",
-            title = "Deposited ${"%.2f".format(amount)} USDT ($chain)",
+            title = "Deposit Request: ${"%.2f".format(amount)} USDT ($chain)",
             amount = amount,
             currency = "USDT",
             gasFee = 0.0,
             chain = chain,
             counterparty = cleanSource,
-            nftId = null
+            nftId = null,
+            status = "PENDING"
         )
         persistLocked()
         Result.success(Unit)
+    }
+
+    fun adminReviewDeposit(txId: String, approve: Boolean): Result<Double> = synchronized(lock) {
+        val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "DEPOSIT" }
+            ?: return Result.failure(IllegalArgumentException("Deposit request not found."))
+        if (tx.status != "PENDING") {
+            return Result.failure(IllegalArgumentException("Deposit request is already ${tx.status}."))
+        }
+        val now = Timestamp.now()
+        val nextStatus = if (approve) "CONFIRMED" else "REJECTED"
+        _transactions.value = _transactions.value.map {
+            if (it.id == txId) it.copy(status = nextStatus) else it
+        }
+        if (approve) {
+            updateUserLocked(tx.userId) { user ->
+                user.copy(
+                    usdcBalance = user.usdcBalance + tx.amount,
+                    totalDepositedUsd = user.totalDepositedUsd + tx.amount,
+                    depositCount = user.depositCount + 1L,
+                    updatedAt = now
+                )
+            }
+        }
+        persistLocked()
+        Result.success(tx.amount)
     }
 
     fun withdrawFunds(
@@ -1248,7 +1272,8 @@ class LocalNovaStore private constructor(context: Context) {
         gasFee: Double,
         chain: String,
         counterparty: String,
-        nftId: String?
+        nftId: String?,
+        status: String = "CONFIRMED"
     ) {
         val tx = WalletTransaction(
             id = "tx_${UUID.randomUUID().toString().take(12)}",
@@ -1262,7 +1287,7 @@ class LocalNovaStore private constructor(context: Context) {
             counterpartyAddress = counterparty.take(100),
             txHash = NovaCatalog.generateTxHash("$uid:$title:${System.currentTimeMillis()}"),
             nftId = nftId,
-            status = "CONFIRMED",
+            status = status,
             createdAt = Timestamp.now()
         )
         _transactions.value = listOf(tx) + _transactions.value

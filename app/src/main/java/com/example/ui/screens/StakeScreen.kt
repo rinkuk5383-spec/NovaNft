@@ -431,7 +431,7 @@ fun StakeScreen(
 
                 if (ownedNfts.isEmpty()) {
                     Text(
-                        "You don't own any NFTs yet. Buy or mint an NFT with USDT first to vault it here.",
+                        "You don't own any NFTs yet. Buy an NFT with USDT from Home first to vault it here.",
                         style = MaterialTheme.typography.bodySmall,
                         color = AmberGold
                     )

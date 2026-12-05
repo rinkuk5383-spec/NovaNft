@@ -216,6 +216,7 @@ private fun AdminDashboardHost(
             onAdjustUserPoints = viewModel::adjustUserPoints,
             onAdjustUserUsdt = viewModel::adjustUserUsdt,
             onAdjustUserEarnings = viewModel::adjustUserEarnings,
+            onReviewDeposit = viewModel::reviewDeposit,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,

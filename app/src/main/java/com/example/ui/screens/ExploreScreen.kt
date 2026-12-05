@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -350,17 +351,17 @@ fun ExploreScreen(
                 )
                 ExploreQuickTile(
                     icon = Icons.Rounded.WorkspacePremium,
-                    label = "Stake",
+                    label = "Vaults",
                     accent = AcidMint,
                     onClick = onOpenEarn,
                     modifier = Modifier.weight(1f).testTag("home_quick_stake")
                 )
                 ExploreQuickTile(
-                    icon = Icons.Rounded.AddCircleOutline,
-                    label = "Mint",
+                    icon = Icons.Rounded.Person,
+                    label = "Profile",
                     accent = AmberGold,
-                    onClick = onOpenMint,
-                    modifier = Modifier.weight(1f).testTag("home_quick_mint")
+                    onClick = onOpenRewards,
+                    modifier = Modifier.weight(1f).testTag("home_quick_profile")
                 )
                 ExploreQuickTile(
                     icon = Icons.AutoMirrored.Rounded.ShowChart,

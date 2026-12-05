@@ -6,9 +6,9 @@
     <string name="nav_earn">Earn</string>
     <string name="nav_reserve">Reserve</string>
     <string name="nav_market">Market</string>
-    <string name="nav_create">Mint</string>
+    <string name="nav_create">Profile</string>
     <string name="nav_wallet">Assets</string>
-    <string name="nav_rewards">Mine</string>
-    <string name="auth_headline">Collect, Mint &amp; Trade Digital Artifacts</string>
+    <string name="nav_rewards">Profile</string>
+    <string name="auth_headline">Collect, Reserve &amp; Trade Digital Artifacts</string>
     <string name="auth_subheadline">USDT-powered NFT marketplace with QR deposit vault, instant USDT withdrawals, reserve bidding, and collector rewards.</string>
 </resources>

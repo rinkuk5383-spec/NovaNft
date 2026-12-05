@@ -19,19 +19,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.CardGiftcard
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -55,13 +53,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.NovaVaultFeaturesStore
-import com.example.data.model.NovaCatalog
+import com.example.data.model.AppMasterSettings
 import com.example.data.model.PlatformConfig
-import com.example.data.model.RewardOption
-import com.example.data.model.RewardRedemption
-import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.ui.components.TransactionPinDialog
 import com.example.ui.theme.AcidMint
@@ -80,7 +76,7 @@ import com.example.ui.theme.TextSecondary
 fun ProfileRewardsScreen(
     profile: UserProfile?,
     platformConfig: PlatformConfig,
-    redemptionsState: UiState<List<RewardRedemption>>,
+    masterSettings: AppMasterSettings = AppMasterSettings(),
     ownedCount: Int,
     txCount: Int,
     activeReservesCount: Int = 0,
@@ -88,9 +84,7 @@ fun ProfileRewardsScreen(
     onOpenWalletConnect: () -> Unit,
     onOpenMarketStats: () -> Unit = {},
     onOpenMintNft: () -> Unit = {},
-    onClaimDailyCheckIn: (UserProfile) -> Unit,
     onApplyReferralCode: (UserProfile, String) -> Unit,
-    onRedeemReward: (UserProfile, RewardOption) -> Unit,
     onUpdateSecurity: (biometricEnabled: Boolean, newPin: String?) -> Unit,
     onSignOut: () -> Unit,
     onNotify: (String) -> Unit
@@ -99,9 +93,6 @@ fun ProfileRewardsScreen(
     var referralInput by remember { mutableStateOf("") }
     var showPinSetupDialog by remember { mutableStateOf(false) }
 
-    val todayEpoch = System.currentTimeMillis() / 86_400_000L
-    val checkedInToday = (profile?.lastCheckInDay ?: 0L) >= todayEpoch
-    val redemptions = (redemptionsState as? UiState.Success)?.data ?: emptyList()
     val tier = remember(ownedCount, txCount, profile?.novaPoints) {
         NovaVaultFeaturesStore.computeCollectorTier(ownedCount, txCount, profile?.novaPoints ?: 0L)
     }
@@ -113,6 +104,7 @@ fun ProfileRewardsScreen(
             .fillMaxSize()
             .background(ObsidianVoid)
     ) {
+        // Profile Header Card
         item {
             Surface(
                 color = ObsidianCard,
@@ -132,7 +124,7 @@ fun ProfileRewardsScreen(
                                 .border(1.5.dp, NeonCyan, CircleShape)
                         ) {
                             Text(
-                                text = (profile?.displayName?.firstOrNull() ?: 'N').uppercase(),
+                                text = (profile?.displayName?.firstOrNull() ?: 'L').uppercase(),
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = NeonCyan
                             )
@@ -197,10 +189,10 @@ fun ProfileRewardsScreen(
                         Text(tier.perkSummary, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     }
 
-                    // Quick Mine Metrics Strip
+                    // Quick Profile Metrics Strip
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         MineMetricPill("NFTs", "$ownedCount", NeonCyan, Modifier.weight(1f))
-                        MineMetricPill("Stakes", "$activeStakesCount", AcidMint, Modifier.weight(1f))
+                        MineMetricPill("Vaults", "$activeStakesCount", AcidMint, Modifier.weight(1f))
                         MineMetricPill("Reserves", "$activeReservesCount", AmberGold, Modifier.weight(1f))
                         MineMetricPill("Earnings", "$${"%.0f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)}", NeonViolet, Modifier.weight(1f))
                     }
@@ -220,75 +212,16 @@ fun ProfileRewardsScreen(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("mine_open_mint_button")
+                                .testTag("profile_open_assets_button")
                         ) {
-                            Text("Mint NFT", color = AcidMint)
+                            Text("My Assets", color = AcidMint)
                         }
                     }
                 }
             }
         }
 
-        // Daily Check-in Streak
-        item {
-            Surface(
-                color = ObsidianCard,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, AmberGold.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null, tint = AmberGold)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column {
-                                Text("Daily Check-In Streak", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Text("${profile?.checkInStreak ?: 0} Day Streak", style = MaterialTheme.typography.labelSmall, color = AmberGold)
-                            }
-                        }
-                        Button(
-                            onClick = { profile?.let(onClaimDailyCheckIn) },
-                            enabled = profile != null && !checkedInToday,
-                            colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianVoid),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.testTag("daily_checkin_button")
-                        ) {
-                            Text(if (checkedInToday) "Claimed" else "Check In")
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val streakMod = ((profile?.checkInStreak ?: 0L) % 7L).toInt()
-                        val activeDays = if ((profile?.checkInStreak ?: 0L) > 0 && streakMod == 0) 7 else streakMod
-                        (1..7).forEach { day ->
-                            val done = day <= activeDays
-                            Surface(
-                                color = if (done) AmberGold.copy(alpha = 0.22f) else ObsidianElevated,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .border(1.dp, if (done) AmberGold else ObsidianBorder, RoundedCornerShape(10.dp))
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("D$day", style = MaterialTheme.typography.labelSmall, color = if (done) AmberGold else TextSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Referral Dashboard
+        // Referral & Affiliate USDT Program
         item {
             Surface(
                 color = ObsidianCard,
@@ -298,9 +231,9 @@ fun ProfileRewardsScreen(
                     .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Referral & Affiliate Rewards", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(
-                        "Earn USDT referral commissions (+10 USDT welcome / +15 USDT per invite + 5% trade commission) and NFT sales earnings. Withdraw once total earnings reach 100 USDT.",
+                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw once earnings reach ${"%.0f".format(masterSettings.minWithdrawalUsdt)} USDT.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -376,7 +309,7 @@ fun ProfileRewardsScreen(
             }
         }
 
-        // Security & Web3 Wallet
+        // Security & USDT Wallet
         item {
             Surface(
                 color = ObsidianCard,
@@ -433,84 +366,53 @@ fun ProfileRewardsScreen(
             }
         }
 
-        // Trading Milestones
+        // Official Marketplace Terms & Support
         item {
             Surface(
                 color = ObsidianCard,
                 shape = RoundedCornerShape(20.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
+                    .border(1.dp, AcidMint.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Trading Milestones", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                    MilestoneRow("Collector Vault (Own 3+ NFTs)", ownedCount, 3)
-                    MilestoneRow("Active Trader (5+ Transactions)", txCount, 5)
-                }
-            }
-        }
-
-        // Reward Redemption Center
-        item {
-            Text("Reward Redemption Center", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-        }
-
-        items(NovaCatalog.rewardOptions) { reward ->
-            val canAfford = (profile?.novaPoints ?: 0L) >= reward.costPoints
-            Surface(
-                color = ObsidianCard,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(14.dp)
-                ) {
-                    Icon(Icons.Rounded.CardGiftcard, contentDescription = null, tint = NeonViolet, modifier = Modifier.size(30.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(reward.badge, style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-                        Text(reward.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Text(reward.subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.VerifiedUser, contentDescription = null, tint = AcidMint)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Marketplace Rules & Support", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { profile?.let { onRedeemReward(it, reward) } },
-                        enabled = profile != null && canAfford,
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
-                        shape = RoundedCornerShape(12.dp)
+                    ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
+                    ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
+                    ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
+                    ProfileInfoRow("Min Earnings Withdrawal", "${"%.0f".format(masterSettings.minWithdrawalUsdt)} USDT")
+                    Surface(
+                        color = ObsidianElevated,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("${reward.costPoints} pts")
-                    }
-                }
-            }
-        }
-
-        if (redemptions.isNotEmpty()) {
-            item {
-                Text("Redeemed Vouchers", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-            }
-            items(redemptions, key = { it.id }) { item ->
-                Surface(
-                    color = AcidMint.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, AcidMint.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = AcidMint)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.rewardTitle, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Code: ${item.voucherCode}", style = MaterialTheme.typography.labelSmall, color = AcidMint)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Official Support", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Text(
+                                    text = masterSettings.supportContact,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = NeonCyan
+                                )
+                            }
+                            IconButton(onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Support Contact", masterSettings.supportContact))
+                                onNotify("Support contact copied")
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy support contact", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            }
                         }
-                        Text(item.status, style = MaterialTheme.typography.labelSmall, color = AcidMint)
                     }
                 }
             }
@@ -533,6 +435,18 @@ fun ProfileRewardsScreen(
 }
 
 @Composable
+private fun ProfileInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        Text(value, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = TextPrimary)
+    }
+}
+
+@Composable
 private fun ReferralStatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
         color = ObsidianElevated,
@@ -543,26 +457,6 @@ private fun ReferralStatTile(label: String, value: String, modifier: Modifier = 
             Text(label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             Text(value, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         }
-    }
-}
-
-@Composable
-private fun MilestoneRow(title: String, current: Int, goal: Int) {
-    val progress = (current.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
-            Text("${current.coerceAtMost(goal)}/$goal", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
-        }
-        LinearProgressIndicator(
-            progress = { progress },
-            color = if (progress >= 1f) AcidMint else NeonCyan,
-            trackColor = ObsidianElevated,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp))
-        )
     }
 }
 
@@ -587,4 +481,3 @@ private fun MineMetricPill(
         }
     }
 }
-

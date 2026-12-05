@@ -337,19 +337,23 @@ class NovaViewModel(
         }
     }
 
-    fun toggleListing(nft: NftItem, newPrice: Double, listed: Boolean) {
+    fun toggleListing(nft: NftItem, @Suppress("UNUSED_PARAMETER") newPrice: Double, listed: Boolean) {
         if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Listing")) return
         viewModelScope.launch {
             _isBusy.value = true
-            val result = if (isCloudBacked) repository!!.toggleNftListing(nft, newPrice, listed) else localStore.toggleNftListing(currentUserId, nft, newPrice, listed)
+            val result = if (isCloudBacked) {
+                repository!!.toggleNftListing(nft, nft.priceCrypto, listed)
+            } else {
+                localStore.toggleNftListing(currentUserId, nft, nft.priceCrypto, listed)
+            }
             result.onSuccess {
-                _statusMessage.value = if (listed) "Listed ${nft.title} for ${"%.2f".format(newPrice)} USDT" else "Removed ${nft.title} from sale"
+                _statusMessage.value = if (listed) "Listed ${nft.title} at ${"%,.2f".format(nft.priceCrypto)} USDT" else "Removed ${nft.title} from sale"
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
             _isBusy.value = false
         }
     }
 
-    fun sellOwnedNft(profile: UserProfile, nft: NftItem, salePriceUsdt: Double) {
+    fun sellOwnedNft(profile: UserProfile, nft: NftItem) {
         if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Sales")) return
         viewModelScope.launch {
             _isBusy.value = true
@@ -365,9 +369,9 @@ class NovaViewModel(
                 0.0
             }
             val result = if (isCloudBacked) {
-                repository!!.sellOwnedNft(profile, nft, salePriceUsdt, feePct, profitPct)
+                repository!!.sellOwnedNft(profile, nft, nft.priceCrypto, feePct, profitPct)
             } else {
-                localStore.sellOwnedNft(currentUserId, profile, nft, salePriceUsdt, feePct, profitPct)
+                localStore.sellOwnedNft(currentUserId, profile, nft, nft.priceCrypto, feePct, profitPct)
             }
             result.onSuccess { (totalCredited, profitBonusUsdt) ->
                 if (eligibleReserve != null && profitBonusUsdt > 0.0) {
@@ -378,9 +382,9 @@ class NovaViewModel(
                         profitUsdt = profitBonusUsdt
                     )
                     _statusMessage.value =
-                        "Sold ${nft.title}! +${"%.2f".format(totalCredited)} USDT (includes +${"%.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% 24H Reserve Profit) added to Withdrawable Earnings!"
+                        "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT (includes +${"%,.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% 24H Reserve Profit) added to Withdrawable Earnings!"
                 } else {
-                    _statusMessage.value = "Sold ${nft.title}! +${"%.2f".format(totalCredited)} USDT added to Withdrawable Earnings."
+                    _statusMessage.value = "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT added to Withdrawable Earnings."
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Sale failed"
@@ -430,9 +434,9 @@ class NovaViewModel(
                 localStore.depositFunds(currentUserId, profile, "USDT", amount, sourceMethod, chain)
             }
             result.onSuccess {
-                _statusMessage.value = "USDT deposited: +${"%.2f".format(amount)} USDT ($chain)"
+                _statusMessage.value = "Deposit request submitted (${"%,.2f".format(amount)} USDT • $chain). Admin will verify & credit your wallet."
                 onSuccess()
-            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Deposit failed" }
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Deposit request failed" }
             _isBusy.value = false
         }
     }
@@ -450,7 +454,15 @@ class NovaViewModel(
             _isBusy.value = true
             val cfg = masterSettings.value
             val result = if (isCloudBacked) {
-                repository!!.withdrawFunds(profile, "USDT", amount, destination, chain)
+                repository!!.withdrawFunds(
+                    profile = profile,
+                    symbol = "USDT",
+                    amount = amount,
+                    destination = destination,
+                    chain = chain,
+                    minWithdrawalUsdt = cfg.minWithdrawalUsdt,
+                    withdrawalFeeUsdt = cfg.withdrawalFeeUsdt
+                )
             } else {
                 localStore.withdrawFunds(
                     uid = currentUserId,
@@ -464,7 +476,7 @@ class NovaViewModel(
                 )
             }
             result.onSuccess {
-                _statusMessage.value = "USDT withdrawal processed: ${"%.2f".format(amount)} USDT to ${destination.take(14)}"
+                _statusMessage.value = "USDT withdrawal processed: ${"%,.2f".format(amount)} USDT to ${destination.take(14)}"
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false
@@ -517,7 +529,7 @@ class NovaViewModel(
             val bonus = platformConfig.value.referralBonusPoints
             val cfg = masterSettings.value
             val result = if (isCloudBacked) {
-                repository!!.applyReferralCode(profile, code, bonus)
+                repository!!.applyReferralCode(profile, code, bonus, cfg.referralWelcomeBonusUsdt)
             } else {
                 localStore.applyReferralCode(
                     uid = currentUserId,
@@ -580,18 +592,14 @@ class NovaViewModel(
         }
     }
 
-    fun reserveNft(profile: UserProfile, nft: NftItem, offerPriceCrypto: Double) {
+    fun reserveNft(profile: UserProfile, nft: NftItem, @Suppress("UNUSED_PARAMETER") offerPriceCrypto: Double) {
         if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
+        val lockedPrice = nft.priceCrypto
         viewModelScope.launch {
             _isBusy.value = true
-            vaultFeaturesStore.createReservation(currentUserId, nft, offerPriceCrypto)
+            vaultFeaturesStore.createReservation(currentUserId, nft, lockedPrice)
                 .onSuccess {
-                    if (isCloudBacked) {
-                        repository!!.placeBid(profile, nft, offerPriceCrypto)
-                    } else {
-                        localStore.placeBid(currentUserId, profile, nft, offerPriceCrypto)
-                    }
-                    _statusMessage.value = "Reserved ${nft.title} at ${"%.2f".format(offerPriceCrypto)} ${nft.currencySymbol}"
+                    _statusMessage.value = "Reserved ${nft.title} at ${"%,.2f".format(lockedPrice)} USDT"
                 }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Reservation failed" }
             _isBusy.value = false
@@ -608,14 +616,15 @@ class NovaViewModel(
                 collectionName = reservation.collectionName,
                 mediaResKey = reservation.mediaResKey,
                 blockchain = reservation.blockchain,
-                currencySymbol = reservation.currency,
+                currencySymbol = "USDT",
                 priceCrypto = reservation.reservedPrice,
                 listed = true
             )
+            val authoritativePrice = matchingNft?.priceCrypto ?: reservation.reservedPrice
             val result = if (isCloudBacked) {
-                repository!!.buyNft(profile, targetNft.copy(priceCrypto = reservation.reservedPrice))
+                repository!!.buyNft(profile, targetNft.copy(priceCrypto = authoritativePrice))
             } else {
-                localStore.buyNft(currentUserId, profile, targetNft.copy(priceCrypto = reservation.reservedPrice))
+                localStore.buyNft(currentUserId, profile, targetNft.copy(priceCrypto = authoritativePrice))
             }
             result.onSuccess {
                 vaultFeaturesStore.updateReservationStatus(currentUserId, reservation.id, "COMPLETED")
@@ -642,12 +651,12 @@ class NovaViewModel(
         }
     }
 
-    fun sellReservedOwnedNft(profile: UserProfile, reservation: NftReservation, ownedNft: NftItem?) {
+    fun sellReservedOwnedNft(profile: UserProfile, @Suppress("UNUSED_PARAMETER") reservation: NftReservation, ownedNft: NftItem?) {
         if (ownedNft == null) {
             _statusMessage.value = "Owned NFT not found in your wallet."
             return
         }
-        sellOwnedNft(profile, ownedNft, reservation.reservedPrice.coerceAtLeast(ownedNft.priceCrypto))
+        sellOwnedNft(profile, ownedNft)
     }
 
     fun cancelReservation(reservationId: String) {

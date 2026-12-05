@@ -579,15 +579,17 @@ class NovaRepository(
         }
     }
 
-    suspend fun toggleNftListing(nft: NftItem, newPrice: Double, listed: Boolean): Result<Unit> {
+    suspend fun toggleNftListing(
+        nft: NftItem,
+        @Suppress("UNUSED_PARAMETER") newPrice: Double,
+        listed: Boolean
+    ): Result<Unit> {
         return try {
             val uid = requireUserId()
-            require(nft.ownerId == uid && !nft.showcaseOnly) { "Only your owned NFTs can be relisted." }
-            require(newPrice >= 0.0) { "Price must be positive." }
+            require(nft.ownerId == uid && !nft.showcaseOnly) { "Only your owned NFTs can be updated." }
             db.collection("nfts").document(nft.id).update(
                 mapOf(
                     "listed" to listed,
-                    "priceCrypto" to newPrice,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -603,27 +605,33 @@ class NovaRepository(
     suspend fun sellOwnedNft(
         profile: UserProfile,
         nft: NftItem,
-        salePriceUsdt: Double,
+        @Suppress("UNUSED_PARAMETER") salePriceUsdt: Double,
         commissionPercent: Double,
         reserve24hProfitPercent: Double = 0.0
     ): Result<Pair<Double, Double>> {
         return try {
             val uid = requireUserId()
-            require(nft.ownerId == uid && !nft.showcaseOnly) { "Only your owned NFTs can be sold." }
-            require(salePriceUsdt > 0.0) { "Sale price must be greater than zero." }
+            require(!nft.showcaseOnly) { "Only your owned NFTs can be sold." }
+            val nftDocRef = db.collection("nfts").document(nft.id)
+            val snap = nftDocRef.get().await()
+            require(snap.exists()) { "NFT record not found." }
+            val serverOwnerId = snap.getString("ownerId")
+            require(serverOwnerId == uid) { "Only your owned NFTs can be sold." }
+            val lockedPriceUsdt = snap.getDouble("priceCrypto") ?: nft.priceCrypto
+            require(lockedPriceUsdt > 0.0) { "NFT market price is invalid." }
+
             val feePct = commissionPercent.coerceIn(0.0, 20.0)
-            val fee = salePriceUsdt * (feePct / 100.0)
-            val netProceeds = (salePriceUsdt - fee).coerceAtLeast(0.0)
+            val fee = lockedPriceUsdt * (feePct / 100.0)
+            val netProceeds = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
             val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
-            val profitBonusUsdt = if (clampedProfitPct > 0.0) (salePriceUsdt * (clampedProfitPct / 100.0)) else 0.0
+            val profitBonusUsdt = if (clampedProfitPct > 0.0) (lockedPriceUsdt * (clampedProfitPct / 100.0)) else 0.0
             val totalCredited = netProceeds + profitBonusUsdt
 
-            db.collection("nfts").document(nft.id).update(
+            nftDocRef.update(
                 mapOf(
                     "ownerId" to "luna_liquidity_pool",
                     "ownerName" to "LunaNFT Marketplace",
                     "listed" to true,
-                    "priceCrypto" to salePriceUsdt,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -723,40 +731,30 @@ class NovaRepository(
         sourceMethod: String,
         chain: String
     ): Result<Unit> {
-        val path = "users/${profile.userId}"
+        val path = "users/${profile.userId}/transactions"
         return try {
             val uid = requireUserId()
             require(amount > 0.0) { "Deposit amount must be greater than zero." }
             val cleanSource = sourceMethod.trim().take(100)
             require(cleanSource.length >= 8) { "Enter your USDT sender address or TxID." }
-            val currentBal = balanceForSymbol(profile, "USDT")
-            val field = balanceFieldForSymbol("USDT")
-
-            db.collection("users").document(uid).update(
-                mapOf(
-                    field to (currentBal + amount),
-                    "totalDepositedUsd" to (profile.totalDepositedUsd + amount),
-                    "depositCount" to (profile.depositCount + 1L),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
 
             recordTransactionInternal(
                 uid = uid,
                 txType = "DEPOSIT",
-                title = "Deposited ${"%.2f".format(amount)} USDT ($chain)",
+                title = "Deposit Request: ${"%.2f".format(amount)} USDT ($chain)",
                 amount = amount,
                 currency = "USDT",
                 gasFee = 0.0,
                 chain = chain,
                 counterpartyAddress = cleanSource,
-                nftId = null
+                nftId = null,
+                status = "PENDING"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
+            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }
@@ -766,7 +764,9 @@ class NovaRepository(
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         destination: String,
-        chain: String
+        chain: String,
+        minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
+        withdrawalFeeUsdt: Double = 1.0
     ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
@@ -774,11 +774,12 @@ class NovaRepository(
             val cleanDest = destination.trim().take(100)
             require(cleanDest.length >= 10) { "Enter a valid USDT withdrawal address." }
             val availableEarnings = profile.totalWithdrawableEarningsUsdt
-            require(availableEarnings >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
-                "Minimum ${"%.0f".format(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
+            val safeMin = minWithdrawalUsdt.coerceAtLeast(1.0)
+            require(availableEarnings >= safeMin) {
+                "Minimum ${"%.0f".format(safeMin)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
             }
-            require(amount >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
-                "Minimum withdrawal amount is ${"%.0f".format(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)} USDT."
+            require(amount >= safeMin) {
+                "Minimum withdrawal amount is ${"%.0f".format(safeMin)} USDT."
             }
             require(amount <= availableEarnings) {
                 "Only Referral & NFT Sales earnings (${"%.2f".format(availableEarnings)} USDT) can be withdrawn."
@@ -805,7 +806,7 @@ class NovaRepository(
                 title = "Withdrew Earnings ${"%.2f".format(amount)} USDT ($chain)",
                 amount = amount,
                 currency = "USDT",
-                gasFee = 1.0,
+                gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
                 chain = chain,
                 counterpartyAddress = cleanDest,
                 nftId = null
@@ -903,7 +904,12 @@ class NovaRepository(
         }
     }
 
-    suspend fun applyReferralCode(profile: UserProfile, code: String, bonusPoints: Long): Result<Unit> {
+    suspend fun applyReferralCode(
+        profile: UserProfile,
+        code: String,
+        bonusPoints: Long,
+        welcomeBonusUsdt: Double = 10.0
+    ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
             val uid = requireUserId()
@@ -912,7 +918,7 @@ class NovaRepository(
             require(cleanCode != profile.referralCode) { "You cannot apply your own referral code." }
             require(profile.referredByCode.isNullOrBlank()) { "Referral code already linked to your account." }
 
-            val referralUsdtReward = 10.0
+            val referralUsdtReward = welcomeBonusUsdt.coerceAtLeast(0.0)
             db.collection("users").document(uid).update(
                 mapOf(
                     "referredByCode" to cleanCode,
@@ -1393,6 +1399,40 @@ class NovaRepository(
         }
     }
 
+    suspend fun adminReviewDeposit(tx: WalletTransaction, approve: Boolean): Result<Double> {
+        val txPath = "users/${tx.userId}/transactions/${tx.id}"
+        return try {
+            requireUserId()
+            require(tx.txType == "DEPOSIT") { "Only deposit transactions can be reviewed." }
+            require(tx.status == "PENDING") { "Deposit request is already ${tx.status}." }
+            val txRef = db.collection("users").document(tx.userId).collection("transactions").document(tx.id)
+            val nextStatus = if (approve) "CONFIRMED" else "REJECTED"
+            txRef.update(mapOf("status" to nextStatus)).await()
+
+            if (approve) {
+                val userRef = db.collection("users").document(tx.userId)
+                val userSnap = userRef.get().await()
+                val curBal = userSnap.getDouble("usdcBalance") ?: 0.0
+                val curDep = userSnap.getDouble("totalDepositedUsd") ?: 0.0
+                val curCount = userSnap.getLong("depositCount") ?: 0L
+                userRef.update(
+                    mapOf(
+                        "usdcBalance" to (curBal + tx.amount),
+                        "totalDepositedUsd" to (curDep + tx.amount),
+                        "depositCount" to (curCount + 1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(tx.amount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, txPath)
+            Result.failure(e)
+        }
+    }
+
     private suspend fun recordTransactionInternal(
         uid: String,
         txType: String,
@@ -1402,7 +1442,8 @@ class NovaRepository(
         gasFee: Double,
         chain: String,
         counterpartyAddress: String,
-        nftId: String?
+        nftId: String?,
+        status: String = "CONFIRMED"
     ) {
         val txRef = db.collection("users").document(uid).collection("transactions").document()
         val payload = mapOf(
@@ -1416,7 +1457,7 @@ class NovaRepository(
             "counterpartyAddress" to counterpartyAddress.take(100),
             "txHash" to NovaCatalog.generateTxHash("$uid:$title"),
             "nftId" to nftId,
-            "status" to "CONFIRMED",
+            "status" to status,
             "createdAt" to FieldValue.serverTimestamp()
         ).filterValues { it != null }
         txRef.set(payload).await()

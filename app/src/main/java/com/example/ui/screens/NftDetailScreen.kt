@@ -216,7 +216,7 @@ fun NftDetailScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Provenance & IPFS Metadata", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Text("CID: ${nft.ipfsCid}", style = MaterialTheme.typography.labelSmall, color = AcidMint)
-                        Text("Mint Event • USDT Verified • Royalty ${nft.royaltyPercent}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text("Verified Collection • USDT Verified • Royalty ${nft.royaltyPercent}%", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         Text("Listing • ${nft.listingType} • Verified=${nft.verified}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                 }

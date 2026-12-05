@@ -269,6 +269,25 @@ class AdminViewModel(
         }
     }
 
+    fun reviewDeposit(tx: WalletTransaction, approve: Boolean) {
+        viewModelScope.launch {
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminReviewDeposit(tx, approve)
+            } else {
+                localStore.adminReviewDeposit(tx.id, approve)
+            }
+            res.onSuccess { creditedUsdt ->
+                _statusMessage.value = if (approve) {
+                    "Deposit approved! +${"%,.2f".format(creditedUsdt)} USDT credited to customer"
+                } else {
+                    "Deposit request rejected"
+                }
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Deposit review failed"
+            }
+        }
+    }
+
     fun updateMasterSettings(settings: AppMasterSettings) {
         viewModelScope.launch {
             vaultFeaturesStore.updateMasterSettings(settings)

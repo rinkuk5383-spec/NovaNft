@@ -247,7 +247,6 @@ private fun NovaAuthenticatedShell(
     val ownedNftsState by viewModel.ownedNftsState.collectAsStateWithLifecycle()
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
     val alertsState by viewModel.priceAlertsState.collectAsStateWithLifecycle()
-    val redemptionsState by viewModel.redemptionsState.collectAsStateWithLifecycle()
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val platformConfig by viewModel.platformConfig.collectAsStateWithLifecycle()
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
@@ -540,7 +539,11 @@ private fun NovaAuthenticatedShell(
                                         }
                                     },
                                     onOpenMint = {
-                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                        navController.navigate(ROUTE_REWARDS) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     },
                                     onOpenMarket = {
                                         navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
@@ -643,6 +646,8 @@ private fun NovaAuthenticatedShell(
                                     transactionsState = transactionsState,
                                     reservations = reservations,
                                     reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
+                                    commissionPercent = platformConfig.commissionPercent,
+                                    minWithdrawalUsdt = masterSettings.minWithdrawalUsdt,
                                     platformUsdtAddress = platformUsdtAddress,
                                     platformUsdtNetwork = platformUsdtNetwork,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
@@ -650,10 +655,9 @@ private fun NovaAuthenticatedShell(
                                         fallbackSelectedNft = nft
                                         selectedNftId = nft.id
                                     },
-                                    onToggleListing = viewModel::toggleListing,
-                                    onSellNft = { nft, salePrice ->
+                                    onSellNft = { nft ->
                                         if (profile != null) {
-                                            viewModel.sellOwnedNft(profile, nft, salePrice)
+                                            viewModel.sellOwnedNft(profile, nft)
                                         }
                                     },
                                     onReserveOwnedNft = { nft ->
@@ -677,7 +681,11 @@ private fun NovaAuthenticatedShell(
                                         }
                                     },
                                     onOpenMint = {
-                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                        navController.navigate(ROUTE_REWARDS) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     },
                                     onNotify = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -688,7 +696,7 @@ private fun NovaAuthenticatedShell(
                                 ProfileRewardsScreen(
                                     profile = profile,
                                     platformConfig = platformConfig,
-                                    redemptionsState = redemptionsState,
+                                    masterSettings = masterSettings,
                                     ownedCount = ownedCount,
                                     txCount = txCount,
                                     activeReservesCount = reservations.count { it.status == "RESERVED" },
@@ -698,11 +706,13 @@ private fun NovaAuthenticatedShell(
                                         navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
                                     },
                                     onOpenMintNft = {
-                                        navController.navigate(ROUTE_CREATE) { launchSingleTop = true }
+                                        navController.navigate(ROUTE_WALLET) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     },
-                                    onClaimDailyCheckIn = viewModel::claimDailyCheckIn,
                                     onApplyReferralCode = viewModel::applyReferralCode,
-                                    onRedeemReward = viewModel::redeemReward,
                                     onUpdateSecurity = { bio, pin ->
                                         viewModel.unlockApp()
                                         viewModel.updateSecuritySettings(bio, pin)

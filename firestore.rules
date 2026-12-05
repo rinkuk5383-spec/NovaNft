@@ -128,7 +128,7 @@ service cloud.firestore {
         data.counterpartyAddress is string && data.counterpartyAddress.size() >= 1 && data.counterpartyAddress.size() <= 100 &&
         data.txHash is string && data.txHash.size() >= 4 && data.txHash.size() <= 100 &&
         (!('nftId' in data) || (data.nftId is string && data.nftId.size() <= 128)) &&
-        data.status in ['CONFIRMED', 'PENDING'] &&
+        data.status in ['CONFIRMED', 'PENDING', 'REJECTED'] &&
         data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
@@ -241,7 +241,11 @@ service cloud.firestore {
             'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'nftId', 'status', 'createdAt'
           ]) &&
           isValidWalletTransaction(incoming());
-        allow update, delete: if false;
+        allow update: if isValidId(txId) &&
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          incoming().status in ['CONFIRMED', 'REJECTED'];
+        allow delete: if false;
       }
 
       match /price_alerts/{alertId} {
@@ -328,14 +332,14 @@ service cloud.firestore {
         incoming().blockchain == existing().blockchain &&
         incoming().royaltyPercent == existing().royaltyPercent &&
         (
-          // Admin moderation: verify or feature listing
+          // Admin moderation: verify, feature, or set official USDT price
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'verified', 'featured', 'listed', 'visibility', 'updatedAt'
+            'verified', 'featured', 'listed', 'visibility', 'priceCrypto', 'listingType', 'updatedAt'
           ])) ||
-          // Owner listing update or transfer
+          // Owner listing toggle or transfer (priceCrypto is strictly locked against customer tampering)
           (existing().ownerId == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'ownerId', 'ownerName', 'listed', 'listingType', 'priceCrypto', 'visibility', 'updatedAt'
+              'ownerId', 'ownerName', 'listed', 'listingType', 'visibility', 'updatedAt'
             ])) ||
           // Buyer instant purchase (Buy Now)
           (existing().listed == true &&

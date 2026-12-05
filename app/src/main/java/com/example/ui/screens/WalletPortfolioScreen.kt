@@ -100,12 +100,13 @@ fun WalletPortfolioScreen(
     transactionsState: UiState<List<WalletTransaction>>,
     reservations: List<NftReservation> = emptyList(),
     reserve24hProfitPercent: Double = 8.0,
+    commissionPercent: Double = 2.5,
+    minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
     platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
     onOpenWalletConnect: () -> Unit,
     onOpenNftDetail: (NftItem) -> Unit,
-    onToggleListing: (NftItem, Double, Boolean) -> Unit,
-    onSellNft: (NftItem, Double) -> Unit = { _, _ -> },
+    onSellNft: (NftItem) -> Unit = {},
     onReserveOwnedNft: (NftItem) -> Unit = {},
     onSendCrypto: (recipient: String, symbol: String, amount: Double, chain: String) -> Unit,
     onDepositFunds: (symbol: String, amount: Double, sourceMethod: String, chain: String) -> Unit,
@@ -119,7 +120,7 @@ fun WalletPortfolioScreen(
     var showDepositSheet by remember { mutableStateOf(false) }
     var showWithdrawSheet by remember { mutableStateOf(false) }
     var txFilter by remember { mutableStateOf("ALL") }
-    var relistTarget by remember { mutableStateOf<NftItem?>(null) }
+    var sellTarget by remember { mutableStateOf<NftItem?>(null) }
 
     val ownedNfts = (ownedNftsState as? UiState.Success)?.data ?: emptyList()
     val transactions = (transactionsState as? UiState.Success)?.data ?: emptyList()
@@ -128,7 +129,8 @@ fun WalletPortfolioScreen(
     val referralEarningsUsdt = profile?.referralEarningsUsdt ?: 0.0
     val nftSalesEarningsUsdt = profile?.nftSalesEarningsUsdt ?: 0.0
     val withdrawableEarningsUsdt = profile?.totalWithdrawableEarningsUsdt ?: 0.0
-    val canWithdrawEarnings = withdrawableEarningsUsdt >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT
+    val effectiveMinWithdraw = minWithdrawalUsdt.coerceAtLeast(1.0)
+    val canWithdrawEarnings = withdrawableEarningsUsdt >= effectiveMinWithdraw
     val nftsUsdt = remember(ownedNfts) {
         ownedNfts.sumOf { it.priceCrypto }
     }
@@ -167,10 +169,10 @@ fun WalletPortfolioScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
                                     .clickable(onClick = onOpenMint)
-                                    .testTag("assets_mint_nft_button")
+                                    .testTag("assets_profile_button")
                             ) {
                                 Text(
-                                    text = "+ Mint NFT",
+                                    text = "Profile",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = NeonCyan,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -291,7 +293,7 @@ fun WalletPortfolioScreen(
         }
 
         item {
-            val minWithdraw = UserProfile.MIN_EARNINGS_WITHDRAW_USDT
+            val minWithdraw = effectiveMinWithdraw
             val progress = (withdrawableEarningsUsdt / minWithdraw).toFloat().coerceIn(0f, 1f)
             val remainingToUnlock = (minWithdraw - withdrawableEarningsUsdt).coerceAtLeast(0.0)
             Surface(
@@ -326,7 +328,7 @@ fun WalletPortfolioScreen(
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = if (canWithdrawEarnings) "UNLOCKED" else "MIN 100 USDT",
+                                text = if (canWithdrawEarnings) "UNLOCKED" else "MIN ${"%.0f".format(minWithdraw)} USDT",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (canWithdrawEarnings) AcidMint else AmberGold,
@@ -404,7 +406,7 @@ fun WalletPortfolioScreen(
                                 .clip(RoundedCornerShape(6.dp))
                         )
                         Text(
-                            text = "Only Referral & NFT Sales earnings can be withdrawn (minimum 100.00 USDT). Deposit balance is for trading NFTs.",
+                            text = "Only Referral & NFT Sales earnings can be withdrawn (minimum ${"%,.2f".format(minWithdraw)} USDT). Deposit balance is for trading NFTs.",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
@@ -426,7 +428,7 @@ fun WalletPortfolioScreen(
                             text = if (canWithdrawEarnings) {
                                 "Withdraw Earnings (${"%,.2f".format(withdrawableEarningsUsdt)} USDT)"
                             } else {
-                                "Withdraw Locked • Reach 100.00 USDT Earnings"
+                                "Withdraw Locked • Reach ${"%,.2f".format(minWithdraw)} USDT Earnings"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
@@ -522,7 +524,7 @@ fun WalletPortfolioScreen(
                         Text("Your LunaVault Is Ready", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Mint an NFT or purchase a collectible with USDT from Home.",
+                            "Purchase or reserve a collectible with USDT from Home.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -604,7 +606,7 @@ fun WalletPortfolioScreen(
                                 }
                             }
                             Button(
-                                onClick = { relistTarget = nft },
+                                onClick = { sellTarget = nft },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = if (active24hReserve != null) AcidMint else ObsidianElevated,
                                     contentColor = if (active24hReserve != null) ObsidianVoid else TextPrimary
@@ -622,10 +624,10 @@ fun WalletPortfolioScreen(
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
-                                    text = when {
-                                        active24hReserve != null && reserve24hProfitPercent > 0.0 -> "Sell (+${"%.0f".format(reserve24hProfitPercent)}%)"
-                                        nft.listed -> "Manage / Sell"
-                                        else -> "Sell"
+                                    text = if (active24hReserve != null && reserve24hProfitPercent > 0.0) {
+                                        "Sell (+${"%.0f".format(reserve24hProfitPercent)}%)"
+                                    } else {
+                                        "Sell NFT"
                                     },
                                     fontWeight = FontWeight.Bold
                                 )
@@ -640,7 +642,7 @@ fun WalletPortfolioScreen(
             Text("USDT Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf("ALL", "DEPOSIT", "WITHDRAW", "PURCHASE", "MINT", "BID", "SEND", "REWARD")) { type ->
+                items(listOf("ALL", "DEPOSIT", "WITHDRAW", "PURCHASE", "SALE", "BID", "SEND", "REWARD")) { type ->
                     FilterChip(
                         selected = txFilter == type,
                         onClick = { txFilter = type },
@@ -670,13 +672,18 @@ fun WalletPortfolioScreen(
                     ) {
                         val icon = when (tx.txType) {
                             "SEND", "WITHDRAW" -> Icons.Rounded.ArrowUpward
-                            "REWARD", "DEPOSIT" -> Icons.Rounded.ArrowDownward
+                            "REWARD", "DEPOSIT", "SALE" -> Icons.Rounded.ArrowDownward
                             else -> Icons.Rounded.SwapHoriz
                         }
                         val tint = when (tx.txType) {
-                            "REWARD", "DEPOSIT" -> AcidMint
+                            "REWARD", "DEPOSIT", "SALE" -> AcidMint
                             "SEND", "WITHDRAW" -> CoralCrimson
                             else -> NeonCyan
+                        }
+                        val statusColor = when (tx.status.uppercase()) {
+                            "PENDING" -> AmberGold
+                            "REJECTED" -> CoralCrimson
+                            else -> AcidMint
                         }
                         Box(
                             contentAlignment = Alignment.Center,
@@ -695,7 +702,7 @@ fun WalletPortfolioScreen(
                         Column(horizontalAlignment = Alignment.End) {
                             val displayCurrency = if (tx.currency.equals("LUNA", ignoreCase = true)) "Pts" else "USDT"
                             Text("${"%,.2f".format(tx.amount)} $displayCurrency", style = MaterialTheme.typography.labelLarge, color = tint)
-                            Text(tx.status, style = MaterialTheme.typography.labelSmall, color = AcidMint)
+                            Text(tx.status, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
                         }
                     }
                 }
@@ -939,11 +946,26 @@ fun WalletPortfolioScreen(
                     }
                 }
 
+                Surface(
+                    color = AmberGold.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                ) {
+                    Text(
+                        text = "Send USDT to the QR/address above, then submit your TxID & amount. Admin verifies your payment before crediting USDT to your wallet.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AmberGold,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+
                 OutlinedTextField(
                     value = senderUsdtAddress,
                     onValueChange = { senderUsdtAddress = it },
                     label = { Text("Your USDT Address / TxID *") },
-                    placeholder = { Text("Enter the USDT address you paid from") },
+                    placeholder = { Text("Enter the USDT address or TxID you paid from") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -972,28 +994,28 @@ fun WalletPortfolioScreen(
                         .height(50.dp)
                         .testTag("confirm_deposit_button")
                 ) {
-                    Text("Confirm USDT Deposit", style = MaterialTheme.typography.titleMedium)
+                    Text("Submit USDT Deposit Request", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 
-    // Withdraw Earnings USDT Sheet (Strictly Referral + NFT Sales Earnings, Min 100 USDT)
+    // Withdraw Earnings USDT Sheet (Strictly Referral + NFT Sales Earnings)
     if (showWithdrawSheet && profile != null) {
+        val minReq = effectiveMinWithdraw
         var withdrawAmount by remember {
             mutableStateOf(
-                if (profile.totalWithdrawableEarningsUsdt >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
+                if (profile.totalWithdrawableEarningsUsdt >= minReq) {
                     "%.2f".format(profile.totalWithdrawableEarningsUsdt)
                 } else {
-                    "100"
+                    "%.0f".format(minReq)
                 }
             )
         }
         var withdrawNetwork by remember { mutableStateOf(NovaCatalog.usdtNetworks.first()) }
         var withdrawUsdtAddress by remember { mutableStateOf("") }
         val availEarnings = profile.totalWithdrawableEarningsUsdt
-        val minReq = UserProfile.MIN_EARNINGS_WITHDRAW_USDT
         val parsedAmount = withdrawAmount.toDoubleOrNull() ?: 0.0
         val meetsMinAndBalance = availEarnings >= minReq && parsedAmount >= minReq && parsedAmount <= availEarnings
 
@@ -1016,7 +1038,7 @@ fun WalletPortfolioScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Withdraw Earnings (USDT)", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                         Text(
-                            "Withdrawable: ${"%,.2f".format(availEarnings)} USDT • Min 100.00 USDT",
+                            "Withdrawable: ${"%,.2f".format(availEarnings)} USDT • Min ${"%,.2f".format(minReq)} USDT",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (availEarnings >= minReq) AcidMint else AmberGold
                         )
@@ -1053,7 +1075,7 @@ fun WalletPortfolioScreen(
                         }
                         if (availEarnings < minReq) {
                             Text(
-                                text = "Minimum 100.00 USDT earnings required. Earn ${"%,.2f".format(minReq - availEarnings)} more USDT from Referrals or NFT Sales to withdraw.",
+                                text = "Minimum ${"%,.2f".format(minReq)} USDT earnings required. Earn ${"%,.2f".format(minReq - availEarnings)} more USDT from Referrals or NFT Sales to withdraw.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AmberGold
                             )
@@ -1089,7 +1111,7 @@ fun WalletPortfolioScreen(
                 OutlinedTextField(
                     value = withdrawAmount,
                     onValueChange = { withdrawAmount = it },
-                    label = { Text("Withdraw Amount (Min 100 USDT) *") },
+                    label = { Text("Withdraw Amount (Min ${"%.0f".format(minReq)} USDT) *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
@@ -1116,8 +1138,8 @@ fun WalletPortfolioScreen(
                 ) {
                     Text(
                         text = when {
-                            availEarnings < minReq -> "Need 100.00 USDT Earnings to Withdraw"
-                            parsedAmount < minReq -> "Minimum Withdrawal is 100.00 USDT"
+                            availEarnings < minReq -> "Need ${"%,.2f".format(minReq)} USDT Earnings to Withdraw"
+                            parsedAmount < minReq -> "Minimum Withdrawal is ${"%,.2f".format(minReq)} USDT"
                             parsedAmount > availEarnings -> "Exceeds Withdrawable Earnings"
                             withdrawUsdtAddress.trim().length < 10 -> "Enter Valid USDT Address"
                             else -> "Confirm USDT Earnings Withdrawal"
@@ -1130,34 +1152,68 @@ fun WalletPortfolioScreen(
         }
     }
 
-    relistTarget?.let { nft ->
-        var priceText by remember { mutableStateOf(nft.priceCrypto.toString()) }
-        var listed by remember { mutableStateOf(nft.listed) }
+    // Locked Market Price Instant Sell Dialog (Price is strictly Admin/Marketplace controlled — never customer editable)
+    sellTarget?.let { nft ->
+        val officialPrice = nft.priceCrypto
+        val feeUsdt = officialPrice * (commissionPercent / 100.0)
         val active24hReserve = reservations.firstOrNull {
             (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
                 (it.status == "RESERVED" || it.status == "COMPLETED") &&
                 it.isWithin24Hours()
         }
-        val parsedSalePrice = priceText.toDoubleOrNull() ?: nft.priceCrypto
         val bonus24hUsdt = if (active24hReserve != null && reserve24hProfitPercent > 0.0) {
-            parsedSalePrice * (reserve24hProfitPercent / 100.0)
+            officialPrice * (reserve24hProfitPercent / 100.0)
         } else {
             0.0
         }
+        val netPayoutUsdt = (officialPrice - feeUsdt).coerceAtLeast(0.0) + bonus24hUsdt
+
         AlertDialog(
-            onDismissRequest = { relistTarget = null },
+            onDismissRequest = { sellTarget = null },
             containerColor = ObsidianSurface,
-            title = { Text("Sell or List: ${nft.title}", color = TextPrimary) },
+            title = { Text("Instant Sell: ${nft.title}", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = priceText,
-                        onValueChange = { priceText = it },
-                        label = { Text("Price (USDT)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Official Market Price (Locked)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text(
+                                    "${"%,.2f".format(officialPrice)} USDT",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary
+                                )
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Marketplace Fee (${"%.1f".format(commissionPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("-${"%,.2f".format(feeUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = CoralCrimson)
+                            }
+                            if (active24hReserve != null && bonus24hUsdt > 0.0) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("24H Reserve Profit (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = AcidMint)
+                                    Text("+${"%,.2f".format(bonus24hUsdt)} USDT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AcidMint)
+                                }
+                            }
+                            Surface(color = ObsidianBorder, modifier = Modifier.fillMaxWidth().height(1.dp)) {}
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Net Withdrawable Payout", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = TextPrimary)
+                                Text(
+                                    "${"%,.2f".format(netPayoutUsdt)} USDT",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                            }
+                        }
+                    }
+
                     if (active24hReserve != null && bonus24hUsdt > 0.0) {
                         Surface(
                             color = AcidMint.copy(alpha = 0.15f),
@@ -1166,27 +1222,21 @@ fun WalletPortfolioScreen(
                                 .fillMaxWidth()
                                 .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(
-                                    text = "24H Reserve Profit Unlocked (+${"%.1f".format(reserve24hProfitPercent)}%)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AcidMint
-                                )
-                                Text(
-                                    text = "Extra Profit Bonus: +${"%,.2f".format(bonus24hUsdt)} USDT • Window: ${formatRemaining24h(active24hReserve.remaining24hMillis())}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary
-                                )
-                            }
+                            Text(
+                                text = "24H Reserve Profit Active • Window: ${formatRemaining24h(active24hReserve.remaining24hMillis())}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint,
+                                modifier = Modifier.padding(10.dp)
+                            )
                         }
                     } else if (reserve24hProfitPercent > 0.0) {
                         OutlinedButton(
-                            onClick = {
-                                onReserveOwnedNft(nft)
-                            },
+                            onClick = { onReserveOwnedNft(nft) },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("dialog_reserve_24h_button")
                         ) {
                             Text(
                                 "Reserve First for +${"%.1f".format(reserve24hProfitPercent)}% 24H Profit",
@@ -1195,51 +1245,29 @@ fun WalletPortfolioScreen(
                             )
                         }
                     }
+
                     Text(
-                        text = "Instant Sell credits net USDT + any 24H Reserve Profit directly into your Withdrawable Earnings.",
+                        text = "NFT market price is locked by LunaNFT Marketplace. Net USDT payout is credited directly to your Withdrawable Earnings.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AcidMint
+                        color = TextSecondary
                     )
-                    Button(
-                        onClick = {
-                            val price = priceText.toDoubleOrNull() ?: nft.priceCrypto
-                            onSellNft(nft, price)
-                            relistTarget = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("instant_sell_nft_button")
-                    ) {
-                        Text(
-                            text = if (bonus24hUsdt > 0.0) {
-                                "Sell Now (+${"%,.2f".format(bonus24hUsdt)} USDT Profit)"
-                            } else {
-                                "Sell Now • Credit NFT Sales Earnings"
-                            },
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = listed, onClick = { listed = true }, label = { Text("Listed") })
-                        FilterChip(selected = !listed, onClick = { listed = false }, label = { Text("Unlisted") })
-                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        onToggleListing(nft, priceText.toDoubleOrNull() ?: nft.priceCrypto, listed)
-                        relistTarget = null
+                        onSellNft(nft)
+                        sellTarget = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid)
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("instant_sell_nft_button")
                 ) {
-                    Text("Save Listing")
+                    Text("Confirm Instant Sell", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { relistTarget = null }) {
+                TextButton(onClick = { sellTarget = null }) {
                     Text("Cancel", color = TextSecondary)
                 }
             }
