@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -34,13 +37,16 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -59,6 +65,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NftItem
@@ -89,9 +97,12 @@ fun WalletPortfolioScreen(
     profile: UserProfile?,
     ownedNftsState: UiState<List<NftItem>>,
     transactionsState: UiState<List<WalletTransaction>>,
+    platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
+    platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
     onOpenWalletConnect: () -> Unit,
     onOpenNftDetail: (NftItem) -> Unit,
     onToggleListing: (NftItem, Double, Boolean) -> Unit,
+    onSellNft: (NftItem, Double) -> Unit = { _, _ -> },
     onSendCrypto: (recipient: String, symbol: String, amount: Double, chain: String) -> Unit,
     onDepositFunds: (symbol: String, amount: Double, sourceMethod: String, chain: String) -> Unit,
     onWithdrawFunds: (symbol: String, amount: Double, destination: String, chain: String) -> Unit,
@@ -109,18 +120,15 @@ fun WalletPortfolioScreen(
     val ownedNfts = (ownedNftsState as? UiState.Success)?.data ?: emptyList()
     val transactions = (transactionsState as? UiState.Success)?.data ?: emptyList()
 
-    val tokensUsd = remember(profile) {
-        if (profile == null) 0.0
-        else (profile.ethBalance * NovaCatalog.usdPricePerToken("ETH")) +
-            (profile.maticBalance * NovaCatalog.usdPricePerToken("MATIC")) +
-            (profile.bnbBalance * NovaCatalog.usdPricePerToken("BNB")) +
-            (profile.solBalance * NovaCatalog.usdPricePerToken("SOL")) +
-            profile.usdcBalance
+    val usdtBalance = profile?.usdcBalance ?: 0.0
+    val referralEarningsUsdt = profile?.referralEarningsUsdt ?: 0.0
+    val nftSalesEarningsUsdt = profile?.nftSalesEarningsUsdt ?: 0.0
+    val withdrawableEarningsUsdt = profile?.totalWithdrawableEarningsUsdt ?: 0.0
+    val canWithdrawEarnings = withdrawableEarningsUsdt >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT
+    val nftsUsdt = remember(ownedNfts) {
+        ownedNfts.sumOf { it.priceCrypto }
     }
-    val nftsUsd = remember(ownedNfts) {
-        ownedNfts.sumOf { it.priceCrypto * NovaCatalog.usdPricePerToken(it.currencySymbol) }
-    }
-    val totalPortfolioUsd = tokensUsd + nftsUsd
+    val totalPortfolioUsdt = usdtBalance + withdrawableEarningsUsdt + nftsUsdt
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -139,7 +147,7 @@ fun WalletPortfolioScreen(
                             colors = listOf(ObsidianElevated, ObsidianCard, NeonViolet.copy(alpha = 0.22f))
                         )
                     )
-                    .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                    .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
                     .padding(18.dp)
             ) {
                 Column {
@@ -148,7 +156,7 @@ fun WalletPortfolioScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("MY ASSETS • PORTFOLIO", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("LUNAVAULT • USDT ONLY", style = MaterialTheme.typography.labelSmall, color = AcidMint)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 color = NeonCyan.copy(alpha = 0.16f),
@@ -170,7 +178,7 @@ fun WalletPortfolioScreen(
                                 modifier = Modifier.clickable(onClick = onOpenWalletConnect)
                             ) {
                                 Text(
-                                    text = profile?.connectedProvider ?: "NovaVault",
+                                    text = profile?.connectedProvider ?: "LunaVault",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AcidMint,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -180,12 +188,13 @@ fun WalletPortfolioScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "$${"%,.2f".format(totalPortfolioUsd)}",
+                        text = "${"%,.2f".format(totalPortfolioUsdt)} USDT",
                         style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Tokens $${"%,.0f".format(tokensUsd)} • ${ownedNfts.size} NFTs ($${"%,.0f".format(nftsUsd)})",
+                        text = "Available ${"%,.2f".format(usdtBalance)} USDT • ${ownedNfts.size} NFTs (${"%,.2f".format(nftsUsdt)} USDT)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -195,17 +204,17 @@ fun WalletPortfolioScreen(
                         modifier = Modifier.clickable {
                             val addr = profile?.walletAddress ?: return@clickable
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Wallet Address", addr))
-                            onNotify("Wallet address copied")
+                            clipboard.setPrimaryClip(ClipData.newPlainText("USDT Address", addr))
+                            onNotify("USDT wallet address copied")
                         }
                     ) {
                         Text(
-                            text = profile?.walletAddress?.let { "${it.take(10)}...${it.takeLast(6)}" } ?: "0x...",
+                            text = profile?.walletAddress?.let { "USDT Wallet: ${it.take(12)}...${it.takeLast(6)}" } ?: "USDT Wallet",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy wallet address", tint = NeonCyan, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy USDT wallet address", tint = NeonCyan, modifier = Modifier.size(14.dp))
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +228,7 @@ fun WalletPortfolioScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Funds")
+                            Text("Deposit USDT")
                         }
                         Button(
                             onClick = { showWithdrawSheet = true },
@@ -231,7 +240,7 @@ fun WalletPortfolioScreen(
                         ) {
                             Icon(Icons.Rounded.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Withdraw")
+                            Text("Withdraw USDT")
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -256,7 +265,7 @@ fun WalletPortfolioScreen(
                         ) {
                             Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Receive", color = TextPrimary)
+                            Text("USDT QR", color = TextPrimary)
                         }
                         OutlinedButton(
                             onClick = onOpenWalletConnect,
@@ -272,35 +281,218 @@ fun WalletPortfolioScreen(
             }
         }
 
+        // Separate Withdrawable Earnings Card (Referral + NFT Sales — Min 100 USDT)
         item {
-            Text("Crypto Balances", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            Text("Withdrawable Earnings (Referral + NFT Sales)", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
         }
 
         item {
-            val balances = listOf(
-                Triple("ETH", profile?.ethBalance ?: 0.0, "Ethereum"),
-                Triple("MATIC", profile?.maticBalance ?: 0.0, "Polygon"),
-                Triple("BNB", profile?.bnbBalance ?: 0.0, "BNB Chain"),
-                Triple("SOL", profile?.solBalance ?: 0.0, "Solana"),
-                Triple("USDC", profile?.usdcBalance ?: 0.0, "Multi-Chain")
-            )
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(balances) { (symbol, amount, chain) ->
-                    val usd = amount * NovaCatalog.usdPricePerToken(symbol)
-                    Surface(
-                        color = ObsidianCard,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .width(148.dp)
-                            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+            val minWithdraw = UserProfile.MIN_EARNINGS_WITHDRAW_USDT
+            val progress = (withdrawableEarningsUsdt / minWithdraw).toFloat().coerceIn(0f, 1f)
+            val remainingToUnlock = (minWithdraw - withdrawableEarningsUsdt).coerceAtLeast(0.0)
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        if (canWithdrawEarnings) AcidMint.copy(alpha = 0.7f) else AmberGold.copy(alpha = 0.55f),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .testTag("withdrawable_earnings_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(symbol, style = MaterialTheme.typography.titleMedium, color = NeonCyan)
-                            Text(chain, style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("${"%.3f".format(amount)}", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("$${"%,.2f".format(usd)}", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Column {
+                            Text("TOTAL WITHDRAWABLE EARNINGS", style = MaterialTheme.typography.labelSmall, color = AmberGold)
+                            Text(
+                                text = "${"%,.2f".format(withdrawableEarningsUsdt)} USDT",
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (canWithdrawEarnings) AcidMint else TextPrimary
+                            )
                         }
+                        Surface(
+                            color = if (canWithdrawEarnings) AcidMint.copy(alpha = 0.18f) else AmberGold.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = if (canWithdrawEarnings) "UNLOCKED" else "MIN 100 USDT",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (canWithdrawEarnings) AcidMint else AmberGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = ObsidianElevated,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("Referral Earnings", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${"%,.2f".format(referralEarningsUsdt)} USDT",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NeonCyan
+                                )
+                            }
+                        }
+                        Surface(
+                            color = ObsidianElevated,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text("NFT Sales Earnings", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "${"%,.2f".format(nftSalesEarningsUsdt)} USDT",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (canWithdrawEarnings) {
+                                    "Ready to withdraw to your USDT wallet"
+                                } else {
+                                    "Need ${"%,.2f".format(remainingToUnlock)} more USDT to unlock withdrawal"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canWithdrawEarnings) AcidMint else TextSecondary
+                            )
+                            Text(
+                                text = "${"%.0f".format(progress * 100)}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (canWithdrawEarnings) AcidMint else AmberGold
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = if (canWithdrawEarnings) AcidMint else AmberGold,
+                            trackColor = ObsidianElevated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                        )
+                        Text(
+                            text = "Only Referral & NFT Sales earnings can be withdrawn (minimum 100.00 USDT). Deposit balance is for trading NFTs.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
+                    }
+
+                    Button(
+                        onClick = { showWithdrawSheet = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (canWithdrawEarnings) AcidMint else ObsidianElevated,
+                            contentColor = if (canWithdrawEarnings) ObsidianVoid else TextSecondary
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .testTag("earnings_withdraw_cta_button")
+                    ) {
+                        Text(
+                            text = if (canWithdrawEarnings) {
+                                "Withdraw Earnings (${"%,.2f".format(withdrawableEarningsUsdt)} USDT)"
+                            } else {
+                                "Withdraw Locked • Reach 100.00 USDT Earnings"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        // Separate Trading / Deposit Balance Card (USDT Only — For Buying & Bidding NFTs)
+        item {
+            Text("Trading & Deposit Balance (USDT Only)", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+        }
+
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                    .testTag("usdt_only_balance_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(NeonCyan.copy(alpha = 0.16f))
+                                .border(1.dp, NeonCyan.copy(alpha = 0.6f), CircleShape)
+                        ) {
+                            Text(
+                                text = "₮",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = NeonCyan
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("USDT Trading Wallet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(Icons.Rounded.Verified, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
+                            }
+                            Text(
+                                "Used to buy, bid & reserve NFTs (TRC20 • BEP20 • ERC20)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "${"%,.2f".format(usdtBalance)} USDT",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NeonCyan
+                        )
+                        Text(
+                            text = "Non-withdrawable",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
                     }
                 }
             }
@@ -323,10 +515,10 @@ fun WalletPortfolioScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(20.dp)
                     ) {
-                        Text("Your Vault Is Ready", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Your LunaVault Is Ready", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            "Mint an NFT in the Mint tab or acquire a Genesis collectible from Explore.",
+                            "Mint an NFT or purchase a collectible with USDT from Home.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -364,19 +556,20 @@ fun WalletPortfolioScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 ChainBadge(nft.blockchain)
                                 Text(
-                                    text = "${"%.2f".format(nft.priceCrypto)} ${nft.currencySymbol}",
+                                    text = "${"%,.2f".format(nft.priceCrypto)} USDT",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = NeonCyan
+                                    color = AcidMint
                                 )
                             }
                         }
                         OutlinedButton(
                             onClick = { relistTarget = nft },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("sell_or_list_nft_${nft.id}")
                         ) {
-                            Icon(Icons.Rounded.Sell, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
+                            Icon(Icons.Rounded.Sell, contentDescription = null, tint = AcidMint, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (nft.listed) "Listed" else "List", color = TextPrimary)
+                            Text(if (nft.listed) "Manage" else "Sell", color = TextPrimary)
                         }
                     }
                 }
@@ -384,7 +577,7 @@ fun WalletPortfolioScreen(
         }
 
         item {
-            Text("Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            Text("USDT Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf("ALL", "DEPOSIT", "WITHDRAW", "PURCHASE", "MINT", "BID", "SEND", "REWARD")) { type ->
@@ -400,7 +593,7 @@ fun WalletPortfolioScreen(
         val filteredTx = if (txFilter == "ALL") transactions else transactions.filter { it.txType == txFilter }
         if (filteredTx.isEmpty()) {
             item {
-                Text("No transactions in this category yet.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Text("No USDT transactions in this category yet.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
         } else {
             items(filteredTx, key = { it.id }) { tx ->
@@ -437,10 +630,11 @@ fun WalletPortfolioScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tx.title, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${tx.txType} • ${tx.chain} • ${tx.txHash.take(12)}...", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("${tx.txType} • ${tx.chain} • ${tx.counterpartyAddress.take(18)}", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("${"%.3f".format(tx.amount)} ${tx.currency}", style = MaterialTheme.typography.labelLarge, color = tint)
+                            val displayCurrency = if (tx.txType == "REWARD") tx.currency else "USDT"
+                            Text("${"%,.2f".format(tx.amount)} $displayCurrency", style = MaterialTheme.typography.labelLarge, color = tint)
                             Text(tx.status, style = MaterialTheme.typography.labelSmall, color = AcidMint)
                         }
                     }
@@ -449,6 +643,7 @@ fun WalletPortfolioScreen(
         }
     }
 
+    // Receive USDT QR Sheet
     if (showReceiveSheet && profile != null) {
         ModalBottomSheet(
             onDismissRequest = { showReceiveSheet = false },
@@ -460,9 +655,9 @@ fun WalletPortfolioScreen(
                     .fillMaxWidth()
                     .padding(24.dp)
             ) {
-                Text("Receive Crypto & NFTs", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Receive USDT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Scan QR or copy your multi-chain NovaVault address", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Text("Scan USDT QR or copy your LunaVault USDT address", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Spacer(modifier = Modifier.height(18.dp))
                 WalletQrCanvas(
                     address = profile.walletAddress,
@@ -483,15 +678,15 @@ fun WalletPortfolioScreen(
                         Text(
                             text = profile.walletAddress,
                             style = MaterialTheme.typography.labelSmall,
-                            color = NeonCyan,
+                            color = AcidMint,
                             modifier = Modifier.weight(1f)
                         )
                         IconButton(onClick = {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Wallet Address", profile.walletAddress))
-                            onNotify("Address copied to clipboard")
+                            clipboard.setPrimaryClip(ClipData.newPlainText("USDT Address", profile.walletAddress))
+                            onNotify("USDT address copied to clipboard")
                         }) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy address", tint = NeonCyan)
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy USDT address", tint = NeonCyan)
                         }
                     }
                 }
@@ -500,11 +695,11 @@ fun WalletPortfolioScreen(
         }
     }
 
+    // Send USDT Sheet (USDT-Only)
     if (showSendSheet && profile != null) {
-        var recipient by remember { mutableStateOf("0x94F2c8B10e4D93a7481C501B82A4E023F91C1180") }
-        var amountText by remember { mutableStateOf("0.25") }
-        var selectedSymbol by remember { mutableStateOf("ETH") }
-        var selectedChain by remember { mutableStateOf("Ethereum") }
+        var recipient by remember { mutableStateOf("") }
+        var amountText by remember { mutableStateOf("50") }
+        var selectedNetwork by remember { mutableStateOf(NovaCatalog.usdtNetworks.first()) }
 
         ModalBottomSheet(
             onDismissRequest = { showSendSheet = false },
@@ -514,39 +709,48 @@ fun WalletPortfolioScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("Send Crypto Transfer", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Send USDT Transfer", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text(
+                    "Available: ${"%,.2f".format(profile.usdcBalance)} USDT • USDT Only",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AcidMint
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("ETH" to "Ethereum", "MATIC" to "Polygon", "BNB" to "BNB Chain", "SOL" to "Solana", "USDC" to "Polygon")) { (sym, chain) ->
+                    items(NovaCatalog.usdtNetworks) { net ->
                         FilterChip(
-                            selected = selectedSymbol == sym,
-                            onClick = {
-                                selectedSymbol = sym
-                                selectedChain = chain
-                            },
-                            label = { Text(sym) }
+                            selected = selectedNetwork == net,
+                            onClick = { selectedNetwork = net },
+                            label = { Text(net) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
+                                selectedLabelColor = NeonCyan
+                            )
                         )
                     }
                 }
                 OutlinedTextField(
                     value = recipient,
                     onValueChange = { recipient = it },
-                    label = { Text("Recipient 0x / Sol Address") },
+                    label = { Text("Recipient USDT Address *") },
+                    placeholder = { Text("Enter TRC20 / BEP20 / ERC20 USDT address") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount ($selectedSymbol)") },
+                    label = { Text("Amount (USDT) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = {
                         val amt = amountText.toDoubleOrNull() ?: 0.0
-                        onSendCrypto(recipient, selectedSymbol, amt, selectedChain)
+                        onSendCrypto(recipient, "USDT", amt, selectedNetwork)
                         showSendSheet = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
@@ -555,56 +759,141 @@ fun WalletPortfolioScreen(
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    Text("Authorize & Send", style = MaterialTheme.typography.titleMedium)
+                    Text("Authorize & Send USDT", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 
+    // Deposit USDT Sheet (USDT Payment Mode: QR Code + Platform USDT Address + Customer USDT Address Input)
     if (showDepositSheet && profile != null) {
         var depositAmount by remember { mutableStateOf("250") }
-        var depositSymbol by remember { mutableStateOf("USDC") }
-        var depositChain by remember { mutableStateOf("Polygon") }
-        var depositMethod by remember { mutableStateOf("UPI / Bank Transfer") }
+        var selectedNetwork by remember(platformUsdtNetwork) { mutableStateOf(platformUsdtNetwork) }
+        var senderUsdtAddress by remember { mutableStateOf("") }
 
         ModalBottomSheet(
             onDismissRequest = { showDepositSheet = false },
             containerColor = ObsidianSurface
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("Add Funds (Deposit)", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                Text("Select currency and deposit method to fund your NovaVault.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("USDC" to "Polygon", "ETH" to "Ethereum", "MATIC" to "Polygon", "BNB" to "BNB Chain", "SOL" to "Solana")) { (sym, chain) ->
-                        FilterChip(
-                            selected = depositSymbol == sym,
-                            onClick = {
-                                depositSymbol = sym
-                                depositChain = chain
-                            },
-                            label = { Text(sym) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Deposit USDT (Payment Mode)", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("Strictly USDT only — no other currency accepted.", style = MaterialTheme.typography.bodySmall, color = AcidMint)
+                    }
+                    Surface(
+                        color = AcidMint.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            "USDT ONLY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AcidMint,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
+
+                Text("Select USDT Network", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("UPI / Bank Transfer", "Debit / Credit Card", "External Crypto Wallet")) { method ->
+                    items(NovaCatalog.usdtNetworks) { net ->
                         FilterChip(
-                            selected = depositMethod == method,
-                            onClick = { depositMethod = method },
-                            label = { Text(method) }
+                            selected = selectedNetwork == net,
+                            onClick = { selectedNetwork = net },
+                            label = { Text(net) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = AcidMint.copy(alpha = 0.2f),
+                                selectedLabelColor = AcidMint
+                            )
                         )
                     }
                 }
+
+                // USDT QR Code + Copyable Platform USDT Address
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .testTag("deposit_usdt_qr_card")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(16.dp)
+                    ) {
+                        Text(
+                            "Scan USDT QR Code ($selectedNetwork)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonCyan
+                        )
+                        WalletQrCanvas(
+                            address = "$selectedNetwork:$platformUsdtAddress",
+                            modifier = Modifier.size(168.dp)
+                        )
+                        Surface(
+                            color = ObsidianVoid,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("PLATFORM USDT ADDRESS", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    Text(
+                                        text = platformUsdtAddress,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AcidMint,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Platform USDT Address", platformUsdtAddress))
+                                        onNotify("USDT deposit address copied")
+                                    },
+                                    modifier = Modifier.testTag("copy_platform_usdt_address")
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy USDT address", tint = NeonCyan)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = senderUsdtAddress,
+                    onValueChange = { senderUsdtAddress = it },
+                    label = { Text("Your USDT Address / TxID *") },
+                    placeholder = { Text("Enter the USDT address you paid from") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("deposit_usdt_address_input")
+                )
                 OutlinedTextField(
                     value = depositAmount,
                     onValueChange = { depositAmount = it },
-                    label = { Text("Deposit Amount ($depositSymbol)") },
+                    label = { Text("Deposit Amount (USDT) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -613,7 +902,7 @@ fun WalletPortfolioScreen(
                 Button(
                     onClick = {
                         val amt = depositAmount.toDoubleOrNull() ?: 0.0
-                        onDepositFunds(depositSymbol, amt, depositMethod, depositChain)
+                        onDepositFunds("USDT", amt, senderUsdtAddress, selectedNetwork)
                         showDepositSheet = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
@@ -623,47 +912,115 @@ fun WalletPortfolioScreen(
                         .height(50.dp)
                         .testTag("confirm_deposit_button")
                 ) {
-                    Text("Confirm & Add Funds", style = MaterialTheme.typography.titleMedium)
+                    Text("Confirm USDT Deposit", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 
+    // Withdraw Earnings USDT Sheet (Strictly Referral + NFT Sales Earnings, Min 100 USDT)
     if (showWithdrawSheet && profile != null) {
-        var withdrawAmount by remember { mutableStateOf("100") }
-        var withdrawSymbol by remember { mutableStateOf("USDC") }
-        var withdrawChain by remember { mutableStateOf("Polygon") }
-        var withdrawDest by remember { mutableStateOf("") }
+        var withdrawAmount by remember {
+            mutableStateOf(
+                if (profile.totalWithdrawableEarningsUsdt >= UserProfile.MIN_EARNINGS_WITHDRAW_USDT) {
+                    "%.2f".format(profile.totalWithdrawableEarningsUsdt)
+                } else {
+                    "100"
+                }
+            )
+        }
+        var withdrawNetwork by remember { mutableStateOf(NovaCatalog.usdtNetworks.first()) }
+        var withdrawUsdtAddress by remember { mutableStateOf("") }
+        val availEarnings = profile.totalWithdrawableEarningsUsdt
+        val minReq = UserProfile.MIN_EARNINGS_WITHDRAW_USDT
+        val parsedAmount = withdrawAmount.toDoubleOrNull() ?: 0.0
+        val meetsMinAndBalance = availEarnings >= minReq && parsedAmount >= minReq && parsedAmount <= availEarnings
 
         ModalBottomSheet(
             onDismissRequest = { showWithdrawSheet = false },
             containerColor = ObsidianSurface
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("Withdraw Funds", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                Text("Transfer funds to your bank, UPI ID, or external Web3 wallet.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("USDC" to "Polygon", "ETH" to "Ethereum", "MATIC" to "Polygon", "BNB" to "BNB Chain", "SOL" to "Solana")) { (sym, chain) ->
-                        FilterChip(
-                            selected = withdrawSymbol == sym,
-                            onClick = {
-                                withdrawSymbol = sym
-                                withdrawChain = chain
-                            },
-                            label = { Text(sym) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Withdraw Earnings (USDT)", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text(
+                            "Withdrawable: ${"%,.2f".format(availEarnings)} USDT • Min 100.00 USDT",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (availEarnings >= minReq) AcidMint else AmberGold
+                        )
+                    }
+                    Surface(
+                        color = NeonViolet.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            "EARNINGS ONLY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
+
+                // Separate Earnings Breakdown Box inside Withdraw Sheet
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Referral Earnings", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("${"%,.2f".format(profile.referralEarningsUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("NFT Sales Earnings", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("${"%,.2f".format(profile.nftSalesEarningsUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = AcidMint)
+                        }
+                        if (availEarnings < minReq) {
+                            Text(
+                                text = "Minimum 100.00 USDT earnings required. Earn ${"%,.2f".format(minReq - availEarnings)} more USDT from Referrals or NFT Sales to withdraw.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AmberGold
+                            )
+                        }
+                    }
+                }
+
+                Text("Select USDT Network", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(NovaCatalog.usdtNetworks) { net ->
+                        FilterChip(
+                            selected = withdrawNetwork == net,
+                            onClick = { withdrawNetwork = net },
+                            label = { Text(net) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NeonViolet.copy(alpha = 0.25f),
+                                selectedLabelColor = NeonCyan
+                            )
+                        )
+                    }
+                }
+
                 OutlinedTextField(
-                    value = withdrawDest,
-                    onValueChange = { withdrawDest = it },
-                    label = { Text("UPI ID / Bank Account / Wallet Address") },
+                    value = withdrawUsdtAddress,
+                    onValueChange = { withdrawUsdtAddress = it },
+                    label = { Text("Your USDT Withdrawal Address *") },
+                    placeholder = { Text("Enter TRC20 / BEP20 / ERC20 USDT address") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -672,7 +1029,8 @@ fun WalletPortfolioScreen(
                 OutlinedTextField(
                     value = withdrawAmount,
                     onValueChange = { withdrawAmount = it },
-                    label = { Text("Withdraw Amount ($withdrawSymbol)") },
+                    label = { Text("Withdraw Amount (Min 100 USDT) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -680,18 +1038,32 @@ fun WalletPortfolioScreen(
                 )
                 Button(
                     onClick = {
-                        val amt = withdrawAmount.toDoubleOrNull() ?: 0.0
-                        onWithdrawFunds(withdrawSymbol, amt, withdrawDest, withdrawChain)
+                        onWithdrawFunds("USDT", parsedAmount, withdrawUsdtAddress, withdrawNetwork)
                         showWithdrawSheet = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonViolet, contentColor = TextPrimary),
+                    enabled = meetsMinAndBalance && withdrawUsdtAddress.trim().length >= 10,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcidMint,
+                        contentColor = ObsidianVoid,
+                        disabledContainerColor = ObsidianElevated,
+                        disabledContentColor = TextMuted
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                         .testTag("confirm_withdraw_button")
                 ) {
-                    Text("Confirm Withdrawal", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = when {
+                            availEarnings < minReq -> "Need 100.00 USDT Earnings to Withdraw"
+                            parsedAmount < minReq -> "Minimum Withdrawal is 100.00 USDT"
+                            parsedAmount > availEarnings -> "Exceeds Withdrawable Earnings"
+                            withdrawUsdtAddress.trim().length < 10 -> "Enter Valid USDT Address"
+                            else -> "Confirm USDT Earnings Withdrawal"
+                        },
+                        style = MaterialTheme.typography.titleMedium
+                    )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
@@ -704,18 +1076,39 @@ fun WalletPortfolioScreen(
         AlertDialog(
             onDismissRequest = { relistTarget = null },
             containerColor = ObsidianSurface,
-            title = { Text("Manage Listing: ${nft.title}", color = TextPrimary) },
+            title = { Text("Sell or List: ${nft.title}", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
-                        label = { Text("Listing Price (${nft.currencySymbol})") },
-                        singleLine = true
+                        label = { Text("Price (USDT)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    Text(
+                        text = "Instant Sell credits net USDT directly into your Withdrawable NFT Sales Earnings.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AcidMint
+                    )
+                    Button(
+                        onClick = {
+                            val price = priceText.toDoubleOrNull() ?: nft.priceCrypto
+                            onSellNft(nft, price)
+                            relistTarget = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("instant_sell_nft_button")
+                    ) {
+                        Text("Sell Now • Credit NFT Sales Earnings", fontWeight = FontWeight.Bold)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = listed, onClick = { listed = true }, label = { Text("Listed for Sale") })
-                        FilterChip(selected = !listed, onClick = { listed = false }, label = { Text("Vault (Unlisted)") })
+                        FilterChip(selected = listed, onClick = { listed = true }, label = { Text("Listed") })
+                        FilterChip(selected = !listed, onClick = { listed = false }, label = { Text("Unlisted") })
                     }
                 }
             },
@@ -727,7 +1120,7 @@ fun WalletPortfolioScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid)
                 ) {
-                    Text("Save")
+                    Text("Save Listing")
                 }
             },
             dismissButton = {

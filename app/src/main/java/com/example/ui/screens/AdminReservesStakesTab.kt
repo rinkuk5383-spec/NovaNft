@@ -185,7 +185,7 @@ internal fun AdminReservesStakesTab(
                                             color = TextSecondary
                                         )
                                         Text(
-                                            "${stake.chain} • ${stake.durationDays}D • Claimed: +${stake.claimedNovaTotal} NOVA",
+                                            "${stake.chain} • ${stake.durationDays}D • Claimed: +${stake.claimedNovaTotal} LUNA",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = AmberGold
                                         )

@@ -172,14 +172,14 @@ fun AuthScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                    contentDescription = "NOVANFT Logo",
+                    contentDescription = "LunaNFT Logo",
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "NOVANFT",
+                    text = "LUNANFT",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.ExtraBold,

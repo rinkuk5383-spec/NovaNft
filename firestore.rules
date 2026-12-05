@@ -49,7 +49,7 @@ service cloud.firestore {
         (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128)) &&
         (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
         data.walletAddress is string && data.walletAddress.size() >= 8 && data.walletAddress.size() <= 64 &&
-        data.connectedProvider in ['NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
+        data.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
         data.ethBalance is number && data.ethBalance >= 0 &&
         data.maticBalance is number && data.maticBalance >= 0 &&
         data.bnbBalance is number && data.bnbBalance >= 0 &&
@@ -69,6 +69,8 @@ service cloud.firestore {
         (!('depositCount' in data) || (data.depositCount is int && data.depositCount >= 0)) &&
         (!('totalWithdrawnUsd' in data) || (data.totalWithdrawnUsd is number && data.totalWithdrawnUsd >= 0)) &&
         (!('withdrawalCount' in data) || (data.withdrawalCount is int && data.withdrawalCount >= 0)) &&
+        (!('referralEarningsUsdt' in data) || (data.referralEarningsUsdt is number && data.referralEarningsUsdt >= 0)) &&
+        (!('nftSalesEarningsUsdt' in data) || (data.nftSalesEarningsUsdt is number && data.nftSalesEarningsUsdt >= 0)) &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -101,7 +103,7 @@ service cloud.firestore {
         data.blockchain in ['Polygon', 'BNB Chain', 'Ethereum', 'Solana'] &&
         data.listingType in ['BUY_NOW', 'AUCTION'] &&
         data.priceCrypto is number && data.priceCrypto >= 0 &&
-        data.currencySymbol in ['ETH', 'MATIC', 'BNB', 'SOL'] &&
+        data.currencySymbol in ['USDT', 'ETH', 'MATIC', 'BNB', 'SOL'] &&
         data.highestBid is number && data.highestBid >= 0 &&
         (!('highestBidderId' in data) || (data.highestBidderId is string && data.highestBidderId.size() <= 128)) &&
         data.royaltyPercent is int && data.royaltyPercent >= 0 && data.royaltyPercent <= 25 &&
@@ -195,6 +197,7 @@ service cloud.firestore {
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
           'biometricEnabled', 'pinHash',
           'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
+          'referralEarningsUsdt', 'nftSalesEarningsUsdt',
           'createdAt', 'updatedAt'
         ]) &&
         isValidUserProfile(incoming());
@@ -212,6 +215,7 @@ service cloud.firestore {
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
           'biometricEnabled', 'pinHash',
           'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
+          'referralEarningsUsdt', 'nftSalesEarningsUsdt',
           'updatedAt'
         ]);
 

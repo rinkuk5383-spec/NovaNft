@@ -122,7 +122,7 @@ fun StakeScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                        contentDescription = "NovaNFT Logo",
+                        contentDescription = "LunaNFT Logo",
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -130,7 +130,7 @@ fun StakeScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text("Earn & Stake", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("NFT & NOVA Loyalty Vaults", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("NFT & LUNA Loyalty Vaults", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
                 Surface(
@@ -139,7 +139,7 @@ fun StakeScreen(
                     modifier = Modifier.border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "${profile?.novaPoints ?: 0} NOVA",
+                        text = "${profile?.novaPoints ?: 0} LUNA",
                         style = MaterialTheme.typography.labelLarge,
                         color = AmberGold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -167,16 +167,16 @@ fun StakeScreen(
                             Text("${activeStakes.size}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("STAKED NOVA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("STAKED LUNA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             Text("$totalStakedNova", style = MaterialTheme.typography.headlineSmall, color = NeonCyan)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text("CLAIMED NOVA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("CLAIMED LUNA", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             Text("+$totalClaimedNova", style = MaterialTheme.typography.headlineSmall, color = AcidMint)
                         }
                     }
                     Text(
-                        text = "Loyalty vaults reward in-app NOVA points only. You can unstake anytime with zero lock fees.",
+                        text = "Loyalty vaults reward in-app LUNA points only. You can unstake anytime with zero lock fees.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
@@ -292,7 +292,7 @@ fun StakeScreen(
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("MIN ENTRY", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-                                Text("${pool.minNovaPoints} NOVA or 1 NFT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                                Text("${pool.minNovaPoints} LUNA or 1 NFT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                             }
                         }
 
@@ -334,7 +334,7 @@ fun StakeScreen(
                         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("No Active Stakes Yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                             Text(
-                                "Stake your NOVA loyalty points or owned NFTs in any vault to earn bonus NOVA collector points.",
+                                "Stake your LUNA loyalty points or owned NFTs in any vault to earn bonus LUNA collector points.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
@@ -379,7 +379,7 @@ fun StakeScreen(
                             }
 
                             Text(
-                                text = "Claimed so far: +${stake.claimedNovaTotal} NOVA (Next claim: +${stake.rewardPointsPerClaim} NOVA)",
+                                text = "Claimed so far: +${stake.claimedNovaTotal} LUNA (Next claim: +${stake.rewardPointsPerClaim} LUNA)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AmberGold
                             )
@@ -400,7 +400,7 @@ fun StakeScreen(
                                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = ObsidianVoid, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                "Claim +${stake.rewardPointsPerClaim} NOVA",
+                                                "Claim +${stake.rewardPointsPerClaim} LUNA",
                                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                 color = ObsidianVoid
                                             )
@@ -453,7 +453,7 @@ fun StakeScreen(
                     FilterChip(
                         selected = stakeMode == "NOVA",
                         onClick = { stakeMode = "NOVA" },
-                        label = { Text("Stake NOVA Points") },
+                        label = { Text("Stake LUNA Points") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
                             selectedLabelColor = NeonCyan
@@ -474,14 +474,14 @@ fun StakeScreen(
 
                 if (stakeMode == "NOVA") {
                     Text(
-                        "Available: ${profile?.novaPoints ?: 0} NOVA (Minimum ${pool.minNovaPoints} NOVA)",
+                        "Available: ${profile?.novaPoints ?: 0} LUNA (Minimum ${pool.minNovaPoints} LUNA)",
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary
                     )
                     OutlinedTextField(
                         value = novaAmountText,
                         onValueChange = { novaAmountText = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("NOVA Points to Stake") },
+                        label = { Text("LUNA Points to Stake") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
@@ -492,7 +492,7 @@ fun StakeScreen(
                 } else {
                     if (ownedNfts.isEmpty()) {
                         Text(
-                            "You don't own any minted or purchased NFTs yet. Mint or buy an NFT first, or stake NOVA Points.",
+                            "You don't own any minted or purchased NFTs yet. Mint or buy an NFT first, or stake LUNA Points.",
                             style = MaterialTheme.typography.bodySmall,
                             color = AmberGold
                         )
@@ -540,7 +540,7 @@ fun StakeScreen(
                             if (stakeMode == "NOVA") {
                                 val amt = novaAmountText.toLongOrNull() ?: 0L
                                 if (amt > 0L) {
-                                    onStakeInPool(profile, pool, "NOVA", "$amt NOVA", amt)
+                                    onStakeInPool(profile, pool, "NOVA", "$amt LUNA", amt)
                                     selectedPool = null
                                     selectedSubTab = 1
                                 }

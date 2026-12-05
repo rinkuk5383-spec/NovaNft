@@ -20,11 +20,11 @@ import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.CardGiftcard
-import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -116,7 +116,7 @@ private data class NovaTab(
 )
 
 private val novaTabs = listOf(
-    NovaTab(ROUTE_EXPLORE, R.string.nav_explore, Icons.Rounded.Explore, Icons.Outlined.Explore),
+    NovaTab(ROUTE_EXPLORE, R.string.nav_explore, Icons.Rounded.Home, Icons.Outlined.Home),
     NovaTab(ROUTE_EARN, R.string.nav_earn, Icons.Rounded.WorkspacePremium, Icons.Outlined.WorkspacePremium),
     NovaTab(ROUTE_RESERVE, R.string.nav_reserve, Icons.Rounded.BookmarkAdded, Icons.Outlined.BookmarkBorder),
     NovaTab(ROUTE_WALLET, R.string.nav_wallet, Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet),
@@ -236,6 +236,8 @@ private fun NovaAuthenticatedShell(
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val activeStakes by viewModel.activeStakes.collectAsStateWithLifecycle()
+    val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
+    val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
@@ -282,6 +284,14 @@ private fun NovaAuthenticatedShell(
                 onBuyNow = { nft ->
                     if (profile != null) {
                         viewModel.buyNft(profile, nft) {
+                            selectedNftId = null
+                            fallbackSelectedNft = null
+                        }
+                    }
+                },
+                onBuyBulk = { nft, qty ->
+                    if (profile != null) {
+                        viewModel.buyNftsInBulk(profile, listOf(nft to qty)) {
                             selectedNftId = null
                             fallbackSelectedNft = null
                         }
@@ -442,6 +452,26 @@ private fun NovaAuthenticatedShell(
                                     },
                                     onOpenMarket = {
                                         navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
+                                    },
+                                    onOpenRewards = {
+                                        navController.navigate(ROUTE_REWARDS) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenWallet = {
+                                        navController.navigate(ROUTE_WALLET) {
+                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    isBusy = isBusy,
+                                    onBulkBuy = { selections ->
+                                        if (profile != null) {
+                                            viewModel.buyNftsInBulk(profile, selections)
+                                        }
                                     }
                                 )
                             }
@@ -515,12 +545,19 @@ private fun NovaAuthenticatedShell(
                                     profile = profile,
                                     ownedNftsState = ownedNftsState,
                                     transactionsState = transactionsState,
+                                    platformUsdtAddress = platformUsdtAddress,
+                                    platformUsdtNetwork = platformUsdtNetwork,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },
                                     onOpenNftDetail = { nft ->
                                         fallbackSelectedNft = nft
                                         selectedNftId = nft.id
                                     },
                                     onToggleListing = viewModel::toggleListing,
+                                    onSellNft = { nft, salePrice ->
+                                        if (profile != null) {
+                                            viewModel.sellOwnedNft(profile, nft, salePrice)
+                                        }
+                                    },
                                     onSendCrypto = { recipient, symbol, amount, chain ->
                                         if (profile != null) {
                                             viewModel.sendCrypto(profile, recipient, symbol, amount, chain)
@@ -596,7 +633,7 @@ private fun NovaAuthenticatedShell(
 
     if (profile != null && !isAppUnlocked && (!profile.pinHash.isNullOrBlank() || profile.biometricEnabled)) {
         TransactionPinDialog(
-            title = "Unlock NovaVault",
+            title = "Unlock LunaVault",
             subtitle = "Enter your 6-digit PIN or verify biometrics",
             expectedPinHash = profile.pinHash,
             biometricEnabled = profile.biometricEnabled,

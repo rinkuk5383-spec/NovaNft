@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.NovaCatalog
 import com.example.data.model.PriceAlert
 import com.example.data.model.UiState
-import com.example.ui.components.NeonLineChart
+import com.example.ui.components.LunaProCandlestickChart
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
@@ -94,55 +94,20 @@ fun MarketStatsScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                MarketKpiCard("24h Volume", "1,045 ETH", "+14.8%", AcidMint, Modifier.weight(1f))
+                MarketKpiCard("24h Volume", "364K USDT", "+14.8%", AcidMint, Modifier.weight(1f))
                 MarketKpiCard("Active Traders", "12,840", "+8.2%", NeonCyan, Modifier.weight(1f))
-                MarketKpiCard("Avg Floor", "0.89 ETH", "+4.1%", NeonViolet, Modifier.weight(1f))
+                MarketKpiCard("Avg Floor", "491 USDT", "+4.1%", NeonViolet, Modifier.weight(1f))
             }
         }
 
         item {
-            Surface(
-                color = ObsidianCard,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Trading Volume", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("24H", "7D").forEach { tf ->
-                                val selected = timeframe == tf
-                                Surface(
-                                    color = if (selected) NeonCyan else ObsidianElevated,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier
-                                        .clickable { timeframe = tf }
-                                        .testTag("chart_timeframe_$tf")
-                                ) {
-                                    Text(
-                                        text = tf,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) ObsidianVoid else TextSecondary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    NeonLineChart(
-                        points = if (timeframe == "24H") NovaCatalog.volume24hPoints else NovaCatalog.volume7dPoints,
-                        accentColor = if (timeframe == "24H") NeonCyan else NeonViolet,
-                        unitSuffix = "ETH"
-                    )
-                }
-            }
+            LunaProCandlestickChart(
+                assetSymbol = "LUNA NFT INDEX",
+                currentPriceUsdt = 491.0,
+                seedKey = "luna_market_index",
+                defaultTimeframe = if (timeframe == "24H") "1H" else "1D",
+                showHeaderStats = true
+            )
         }
 
         item {
@@ -184,10 +149,10 @@ fun MarketStatsScreen(
                                 Icon(Icons.Rounded.Verified, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(14.dp))
                             }
                         }
-                        Text("${col.chain} • Floor ${col.floorEth} ETH", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                        Text("${col.chain} • Floor ${"%,.0f".format(col.floorEth)} USDT", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("${col.volume24hEth} ETH", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text("${"%,.0f".format(col.volume24hEth)} USDT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                         val positive = col.change24hPercent >= 0
                         Text(
                             text = "${if (positive) "+" else ""}${col.change24hPercent}%",
@@ -266,7 +231,7 @@ fun MarketStatsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(alert.collectionName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                     Text(
-                                        "Notify when floor is ${alert.condition} ${alert.targetFloorEth} ETH",
+                                        "Notify when floor is ${alert.condition} ${"%,.0f".format(alert.targetFloorEth)} USDT",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = NeonCyan
                                     )
@@ -289,13 +254,13 @@ fun MarketStatsScreen(
 
     if (showAddAlertDialog) {
         var selectedCollection by remember { mutableStateOf(NovaCatalog.topCollections.first().name) }
-        var targetFloorText by remember { mutableStateOf("1.10") }
+        var targetFloorText by remember { mutableStateOf("500") }
         var condition by remember { mutableStateOf("BELOW") }
 
         AlertDialog(
             onDismissRequest = { showAddAlertDialog = false },
             containerColor = ObsidianSurface,
-            title = { Text("Create Floor Price Alert", color = TextPrimary) },
+            title = { Text("Create USDT Floor Alert", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Collection", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
@@ -304,7 +269,7 @@ fun MarketStatsScreen(
                             FilterChip(
                                 selected = selectedCollection == col.name,
                                 onClick = { selectedCollection = col.name },
-                                label = { Text("${col.name} (${col.floorEth} ETH)") }
+                                label = { Text("${col.name} (${"%,.0f".format(col.floorEth)} USDT)") }
                             )
                         }
                     }
@@ -320,7 +285,7 @@ fun MarketStatsScreen(
                     OutlinedTextField(
                         value = targetFloorText,
                         onValueChange = { targetFloorText = it },
-                        label = { Text("Target Floor (ETH)") },
+                        label = { Text("Target Floor (USDT)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -329,7 +294,7 @@ fun MarketStatsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val floor = targetFloorText.toDoubleOrNull() ?: 1.0
+                        val floor = targetFloorText.toDoubleOrNull() ?: 500.0
                         onAddAlert(selectedCollection, floor, condition)
                         showAddAlertDialog = false
                     },

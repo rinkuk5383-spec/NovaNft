@@ -39,8 +39,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,12 +52,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.NftItem
 import com.example.data.model.NovaCatalog
 import com.example.data.model.UserProfile
 import com.example.ui.components.ChainBadge
-import com.example.ui.components.NeonLineChart
+import com.example.ui.components.LunaProCandlestickChart
 import com.example.ui.components.NftArtworkImage
 import com.example.ui.components.RarityBadge
 import com.example.ui.components.TransactionPinDialog
@@ -76,6 +81,7 @@ fun NftDetailScreen(
     isBusy: Boolean,
     onBack: () -> Unit,
     onBuyNow: (NftItem) -> Unit,
+    onBuyBulk: (NftItem, Int) -> Unit = { item, _ -> onBuyNow(item) },
     onPlaceBid: (NftItem, Double) -> Unit,
     onSetPin: (String) -> Unit
 ) {
@@ -84,9 +90,10 @@ fun NftDetailScreen(
     var showBidDialog by remember { mutableStateOf(false) }
     var pendingBidAmount by remember { mutableStateOf<Double?>(null) }
     var pendingActionType by remember { mutableStateOf<String?>(null) } // "BUY" or "BID"
+    var bulkQty by remember(nft.id) { mutableIntStateOf(1) }
 
     val isOwnedByMe = profile?.userId == nft.ownerId && !nft.showcaseOnly
-    val historyPoints = remember(nft.id, nft.priceCrypto) { NovaCatalog.priceHistoryFor(nft) }
+    val activePriceUsdt = if (nft.listingType == "AUCTION" && nft.highestBid > 0) nft.highestBid else nft.priceCrypto
 
     Box(
         modifier = Modifier
@@ -96,7 +103,7 @@ fun NftDetailScreen(
             .navigationBarsPadding()
     ) {
         LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 100.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 154.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -157,23 +164,13 @@ fun NftDetailScreen(
             }
 
             item {
-                Surface(
-                    color = ObsidianCard,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, ObsidianBorder, RoundedCornerShape(18.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("Price History (7D)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        NeonLineChart(
-                            points = historyPoints,
-                            accentColor = NeonCyan,
-                            unitSuffix = nft.currencySymbol
-                        )
-                    }
-                }
+                LunaProCandlestickChart(
+                    assetSymbol = nft.title.take(18),
+                    currentPriceUsdt = activePriceUsdt,
+                    seedKey = nft.id,
+                    defaultTimeframe = "1H",
+                    showHeaderStats = true
+                )
             }
 
             if (nft.traits.isNotEmpty()) {
@@ -226,7 +223,7 @@ fun NftDetailScreen(
             }
         }
 
-        // Bottom Action Bar
+        // Bottom Action Bar (with Bulk Buy Quantity Selector for Buy Now NFTs)
         Surface(
             color = ObsidianSurface,
             modifier = Modifier
@@ -234,67 +231,158 @@ fun NftDetailScreen(
                 .fillMaxWidth()
                 .border(1.dp, ObsidianBorder, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Column {
-                    Text(
-                        text = if (nft.listingType == "AUCTION") "Current Bid" else "Buy Now Price",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
-                    val shownPrice = if (nft.listingType == "AUCTION" && nft.highestBid > 0) nft.highestBid else nft.priceCrypto
-                    Text(
-                        text = "${"%.2f".format(shownPrice)} ${nft.currencySymbol}",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = NeonCyan
-                    )
+                if (!isOwnedByMe && nft.listed && nft.listingType != "AUCTION") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Bulk Qty:", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            listOf(1, 3, 5, 10).forEach { preset ->
+                                val active = bulkQty == preset
+                                Surface(
+                                    color = if (active) NeonCyan else ObsidianElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { bulkQty = preset }
+                                        .testTag("detail_bulk_qty_$preset")
+                                ) {
+                                    Text(
+                                        text = "${preset}x",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) ObsidianVoid else TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable { if (bulkQty > 1) bulkQty -= 1 }
+                                    .testTag("detail_bulk_minus")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            Text(
+                                text = "$bulkQty",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = CircleShape,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .clickable { if (bulkQty < 50) bulkQty += 1 }
+                                    .testTag("detail_bulk_plus")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Increase quantity", tint = AcidMint, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
                 }
 
-                if (isOwnedByMe) {
-                    Surface(
-                        color = AcidMint.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
                         Text(
-                            text = "In Your Vault",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = AcidMint,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            text = when {
+                                nft.listingType == "AUCTION" -> "Current Bid"
+                                bulkQty > 1 -> "Bulk Total ($bulkQty × ${"%,.2f".format(nft.priceCrypto)} USDT)"
+                                else -> "Buy Now Price"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        val shownPrice = if (nft.listingType == "AUCTION" && nft.highestBid > 0) {
+                            nft.highestBid
+                        } else {
+                            nft.priceCrypto * bulkQty
+                        }
+                        Text(
+                            text = "${"%,.2f".format(shownPrice)} USDT",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = AcidMint
                         )
                     }
-                } else if (nft.listed) {
-                    Button(
-                        onClick = {
-                            if (nft.listingType == "AUCTION") {
-                                showBidDialog = true
-                            } else {
-                                pendingActionType = "BUY"
-                            }
-                        },
-                        enabled = !isBusy && profile != null,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (nft.listingType == "AUCTION") AmberGold else NeonCyan,
-                            contentColor = ObsidianVoid
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .height(50.dp)
-                            .testTag("nft_primary_trade_button")
-                    ) {
-                        if (isBusy) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), color = ObsidianVoid, strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                if (nft.listingType == "AUCTION") Icons.Rounded.Gavel else Icons.Rounded.ShoppingBag,
-                                contentDescription = null
+
+                    if (isOwnedByMe) {
+                        Surface(
+                            color = AcidMint.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = "In Your Vault",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = AcidMint,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (nft.listingType == "AUCTION") "Place Bid" else "Buy Now")
+                        }
+                    } else if (nft.listed) {
+                        Button(
+                            onClick = {
+                                if (nft.listingType == "AUCTION") {
+                                    showBidDialog = true
+                                } else {
+                                    pendingActionType = "BUY"
+                                }
+                            },
+                            enabled = !isBusy && profile != null,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (nft.listingType == "AUCTION") AmberGold else if (bulkQty > 1) AcidMint else NeonCyan,
+                                contentColor = ObsidianVoid
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .height(50.dp)
+                                .testTag("nft_primary_trade_button")
+                        ) {
+                            if (isBusy) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = ObsidianVoid, strokeWidth = 2.dp)
+                            } else {
+                                Icon(
+                                    if (nft.listingType == "AUCTION") Icons.Rounded.Gavel else Icons.Rounded.ShoppingBag,
+                                    contentDescription = null
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    when {
+                                        nft.listingType == "AUCTION" -> "Place Bid"
+                                        bulkQty > 1 -> "Bulk Buy ${bulkQty}x"
+                                        else -> "Buy Now"
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -303,17 +391,17 @@ fun NftDetailScreen(
     }
 
     if (showBidDialog) {
-        val suggested = (maxOf(nft.highestBid, nft.priceCrypto * 0.6) + 0.15)
+        val suggested = (maxOf(nft.highestBid, nft.priceCrypto * 0.6) + 10.0)
         var bidText by remember { mutableStateOf("%.2f".format(suggested)) }
         AlertDialog(
             onDismissRequest = { showBidDialog = false },
             containerColor = ObsidianSurface,
-            title = { Text("Place Auction Bid", color = TextPrimary) },
+            title = { Text("Place USDT Auction Bid", color = TextPrimary) },
             text = {
                 OutlinedTextField(
                     value = bidText,
                     onValueChange = { bidText = it },
-                    label = { Text("Bid Amount (${nft.currencySymbol})") },
+                    label = { Text("Bid Amount (USDT)") },
                     singleLine = true
                 )
             },
@@ -351,7 +439,11 @@ fun NftDetailScreen(
                 val action = pendingActionType
                 pendingActionType = null
                 if (action == "BUY") {
-                    onBuyNow(nft)
+                    if (bulkQty > 1) {
+                        onBuyBulk(nft, bulkQty)
+                    } else {
+                        onBuyNow(nft)
+                    }
                 } else if (action == "BID") {
                     onPlaceBid(nft, pendingBidAmount ?: (nft.highestBid + 0.1))
                 }

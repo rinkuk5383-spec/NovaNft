@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">NovaNFT</string>
-    <string name="admin_app_name">NovaNFT Admin</string>
+    <string name="app_name">LunaNFT</string>
+    <string name="admin_app_name">LunaNFT Admin</string>
     <string name="action_continue_with_google">Continue with Google</string>
-    <string name="nav_explore">Explore</string>
+    <string name="nav_explore">Home</string>
     <string name="nav_earn">Earn</string>
     <string name="nav_reserve">Reserve</string>
     <string name="nav_market">Market</string>
@@ -10,5 +10,5 @@
     <string name="nav_wallet">Assets</string>
     <string name="nav_rewards">Mine</string>
     <string name="auth_headline">Collect, Mint &amp; Trade Digital Artifacts</string>
-    <string name="auth_subheadline">Multi-chain Web3 NFT marketplace with integrated crypto vault, live floor analytics, and creator rewards.</string>
+    <string name="auth_subheadline">USDT-powered NFT marketplace with QR deposit vault, instant USDT withdrawals, reserve bidding, and collector rewards.</string>
 </resources>

@@ -142,13 +142,7 @@ fun AdminCustomerLedgerSheet(
     val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
     val joinedText = customer.createdAt?.toDate()?.let { dateFormatter.format(it) } ?: "Registered"
 
-    val portfolioUsd = remember(customer) {
-        (customer.ethBalance * NovaCatalog.usdPricePerToken("ETH")) +
-            (customer.maticBalance * NovaCatalog.usdPricePerToken("MATIC")) +
-            (customer.bnbBalance * NovaCatalog.usdPricePerToken("BNB")) +
-            (customer.solBalance * NovaCatalog.usdPricePerToken("SOL")) +
-            customer.usdcBalance
-    }
+    val usdtBalance = customer.usdcBalance
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -224,7 +218,10 @@ fun AdminCustomerLedgerSheet(
                         LedgerMetaRow("Referred By", customer.referredByCode)
                     }
                     LedgerMetaRow("Wallet", "${customer.walletAddress.take(14)}... (${customer.connectedProvider})")
-                    LedgerMetaRow("Wallet Value", "$${"%,.2f".format(portfolioUsd)} • ${customer.novaPoints} NOVA")
+                    LedgerMetaRow("Trading USDT", "${"%,.2f".format(usdtBalance)} USDT • ${customer.novaPoints} LUNA")
+                    LedgerMetaRow("Referral Earnings", "${"%,.2f".format(customer.referralEarningsUsdt)} USDT")
+                    LedgerMetaRow("NFT Sales Earnings", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
+                    LedgerMetaRow("Withdrawable Earnings", "${"%,.2f".format(customer.totalWithdrawableEarningsUsdt)} USDT (Min 100)")
                 }
             }
 

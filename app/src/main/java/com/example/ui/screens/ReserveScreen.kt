@@ -130,7 +130,7 @@ fun ReserveScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                        contentDescription = "NovaNFT Logo",
+                        contentDescription = "LunaNFT Logo",
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -138,7 +138,7 @@ fun ReserveScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text("Reserve & Bidding", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("Lock NFT offers & auction bids", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("Lock USDT NFT offers & bids", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
                 Surface(

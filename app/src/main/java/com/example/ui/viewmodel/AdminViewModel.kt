@@ -80,6 +80,9 @@ class AdminViewModel(
     val allStakes: StateFlow<List<ActiveStake>> = vaultFeaturesStore.stakes
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyList())
 
+    val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
+    val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
+
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
             .catch { error ->
@@ -111,6 +114,14 @@ class AdminViewModel(
             }
             res.onSuccess { _statusMessage.value = "Platform rules updated" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update rules" }
+        }
+    }
+
+    fun updatePlatformUsdtConfig(address: String, network: String) {
+        viewModelScope.launch {
+            vaultFeaturesStore.updatePlatformUsdtConfig(address, network)
+                .onSuccess { _statusMessage.value = "USDT deposit QR & address updated ($network)" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Invalid USDT address" }
         }
     }
 
@@ -151,7 +162,7 @@ class AdminViewModel(
             } else {
                 localStore.adminAdjustUserPoints(targetUserId, newPoints)
             }
-            res.onSuccess { _statusMessage.value = "Updated user balance to $newPoints NOVA" }
+            res.onSuccess { _statusMessage.value = "Updated user balance to $newPoints LUNA" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
         }
     }

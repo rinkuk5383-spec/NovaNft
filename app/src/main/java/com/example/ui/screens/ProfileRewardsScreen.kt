@@ -143,7 +143,7 @@ fun ProfileRewardsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(profile?.displayName ?: "Nova Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                                Text(profile?.displayName ?: "Luna Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                                 Surface(
                                     color = AmberGold.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(8.dp),
@@ -161,7 +161,7 @@ fun ProfileRewardsScreen(
                             if (!uname.isNullOrBlank()) {
                                 Text("@$uname", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                             }
-                            Text(profile?.email ?: "Verified Nova Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(profile?.email ?: "Verified Luna Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             val phone = profile?.phoneNumber
                             if (!phone.isNullOrBlank()) {
                                 Text(
@@ -202,7 +202,7 @@ fun ProfileRewardsScreen(
                         MineMetricPill("NFTs", "$ownedCount", NeonCyan, Modifier.weight(1f))
                         MineMetricPill("Stakes", "$activeStakesCount", AcidMint, Modifier.weight(1f))
                         MineMetricPill("Reserves", "$activeReservesCount", AmberGold, Modifier.weight(1f))
-                        MineMetricPill("NOVA", "${profile?.novaPoints ?: 0}", NeonViolet, Modifier.weight(1f))
+                        MineMetricPill("LUNA", "${profile?.novaPoints ?: 0}", NeonViolet, Modifier.weight(1f))
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -259,7 +259,7 @@ fun ProfileRewardsScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("daily_checkin_button")
                         ) {
-                            Text(if (checkedInToday) "Claimed" else "+${platformConfig.dailyCheckInPoints} NOVA")
+                            Text(if (checkedInToday) "Claimed" else "+${platformConfig.dailyCheckInPoints} LUNA")
                         }
                     }
                     Spacer(modifier = Modifier.height(12.dp))
@@ -300,14 +300,14 @@ fun ProfileRewardsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Referral & Affiliate Rewards", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(
-                        "Earn +${platformConfig.referralBonusPoints} NOVA and commission rebates for every active collector invited.",
+                        "Earn USDT referral commissions (+10 USDT welcome / +15 USDT per invite + 5% trade commission) and NFT sales earnings. Withdraw once total earnings reach 100 USDT.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ReferralStatTile("Invited", "${profile?.invitedCount ?: 0}", Modifier.weight(1f))
-                        ReferralStatTile("Active Traders", "${profile?.activeTradersCount ?: 0}", Modifier.weight(1f))
-                        ReferralStatTile("Commission", "${"%.3f".format(profile?.commissionEarnedEth ?: 0.0)} ETH", Modifier.weight(1f))
+                        ReferralStatTile("Referral", "${"%.2f".format(profile?.referralEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
+                        ReferralStatTile("NFT Sales", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
+                        ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
                     Surface(
                         color = ObsidianElevated,
@@ -320,7 +320,7 @@ fun ProfileRewardsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("YOUR INVITE CODE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Text(profile?.referralCode ?: "NOVA0000", style = MaterialTheme.typography.titleLarge, color = NeonCyan)
+                                Text(profile?.referralCode ?: "LUNA0000", style = MaterialTheme.typography.titleLarge, color = NeonCyan)
                             }
                             IconButton(onClick = {
                                 val code = profile?.referralCode ?: return@IconButton
@@ -334,9 +334,9 @@ fun ProfileRewardsScreen(
                                 val code = profile?.referralCode ?: return@IconButton
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "Join me on NovaNFT Web3 Marketplace! Use code $code to earn bonus NOVA points: https://novanft.app/invite/$code")
+                                    putExtra(Intent.EXTRA_TEXT, "Join me on LunaNFT USDT Marketplace! Use code $code to earn bonus LUNA points: https://lunanft.app/invite/$code")
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share NovaNFT Invite"))
+                                context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Invite"))
                             }) {
                                 Icon(Icons.Rounded.Share, contentDescription = "Share invite link", tint = AcidMint)
                             }
@@ -386,7 +386,7 @@ fun ProfileRewardsScreen(
                     .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Security & Web3 Wallet", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text("Security & USDT Wallet", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     OutlinedButton(
                         onClick = onOpenWalletConnect,
                         shape = RoundedCornerShape(14.dp),
@@ -394,7 +394,7 @@ fun ProfileRewardsScreen(
                     ) {
                         Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = NeonCyan)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Wallet: ${profile?.connectedProvider ?: "NovaVault"} (Switch / Link)", color = TextPrimary)
+                        Text("Wallet: ${profile?.connectedProvider ?: "LunaVault"} (Switch / Link)", color = TextPrimary)
                     }
 
                     Row(

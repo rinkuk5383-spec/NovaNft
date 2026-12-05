@@ -1,6 +1,6 @@
 {
-  "name": "NovaNFT",
-  "description": "Modern Web3 NFT Marketplace and Digital Collectibles platform with integrated crypto wallet, live market analytics, no-code minting, and referral rewards.",
+  "name": "LunaNFT",
+  "description": "LunaNFT USDT-only Web3 NFT Marketplace and Digital Collectibles platform with QR USDT deposit vault, instant USDT withdrawals, reserve bidding, and standalone LunaNFT Admin console.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

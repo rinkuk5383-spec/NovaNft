@@ -30,11 +30,36 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
     private val _stakes = MutableStateFlow<List<ActiveStake>>(emptyList())
     val stakes = _stakes.asStateFlow()
 
+    private val _platformUsdtAddress = MutableStateFlow(NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS)
+    val platformUsdtAddress = _platformUsdtAddress.asStateFlow()
+
+    private val _platformUsdtNetwork = MutableStateFlow(NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK)
+    val platformUsdtNetwork = _platformUsdtNetwork.asStateFlow()
+
     init {
         synchronized(lock) {
             _reservations.value = parseReservations(prefs.getString(KEY_RESERVATIONS, null))
             _stakes.value = parseStakes(prefs.getString(KEY_STAKES, null))
+            _platformUsdtAddress.value = prefs.getString(KEY_PLATFORM_USDT_ADDRESS, null)
+                ?.takeIf { it.isNotBlank() } ?: NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS
+            _platformUsdtNetwork.value = prefs.getString(KEY_PLATFORM_USDT_NETWORK, null)
+                ?.takeIf { it.isNotBlank() } ?: NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
         }
+    }
+
+    fun updatePlatformUsdtConfig(address: String, network: String): Result<Unit> = synchronized(lock) {
+        val cleanAddr = address.trim()
+        if (cleanAddr.length < 10) {
+            return Result.failure(IllegalArgumentException("Enter a valid USDT deposit wallet address."))
+        }
+        val cleanNet = network.trim().ifBlank { NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK }
+        _platformUsdtAddress.value = cleanAddr
+        _platformUsdtNetwork.value = cleanNet
+        prefs.edit()
+            .putString(KEY_PLATFORM_USDT_ADDRESS, cleanAddr)
+            .putString(KEY_PLATFORM_USDT_NETWORK, cleanNet)
+            .apply()
+        Result.success(Unit)
     }
 
     fun observeUserReservations(userId: String): Flow<List<NftReservation>> =
@@ -61,7 +86,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         if (existingActive != null) {
             return Result.failure(IllegalArgumentException("You already have an active reservation on ${nft.title}"))
         }
-        val usdValue = offerPriceCrypto * NovaCatalog.usdPricePerToken(nft.currencySymbol)
+        val usdValue = offerPriceCrypto
         val item = NftReservation(
             id = "res_${UUID.randomUUID().toString().replace("-", "").take(12)}",
             userId = userId,
@@ -70,7 +95,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             collectionName = nft.collectionName,
             mediaResKey = nft.mediaResKey,
             blockchain = nft.blockchain,
-            currency = nft.currencySymbol,
+            currency = "USDT",
             reservedPrice = offerPriceCrypto,
             priceUsd = usdValue,
             status = "RESERVED",
@@ -100,7 +125,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         stakedNovaAmount: Long
     ): Result<ActiveStake> = synchronized(lock) {
         if (assetType == "NOVA" && stakedNovaAmount < pool.minNovaPoints) {
-            return Result.failure(IllegalArgumentException("Minimum ${pool.minNovaPoints} NOVA required for this vault"))
+            return Result.failure(IllegalArgumentException("Minimum ${pool.minNovaPoints} LUNA required for this vault"))
         }
         val item = ActiveStake(
             id = "stk_${UUID.randomUUID().toString().replace("-", "").take(12)}",
@@ -191,7 +216,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     collectionName = o.optString("collectionName"),
                     mediaResKey = o.optString("mediaResKey", "nft_art_1"),
                     blockchain = o.optString("blockchain", "Polygon"),
-                    currency = o.optString("currency", "ETH"),
+                    currency = o.optString("currency", "USDT"),
                     reservedPrice = o.optDouble("reservedPrice", 0.0),
                     priceUsd = o.optDouble("priceUsd", 0.0),
                     status = o.optString("status", "RESERVED"),
@@ -254,6 +279,8 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val PREFS_NAME = "novanft_vault_features_v1"
         private const val KEY_RESERVATIONS = "nft_reservations_json"
         private const val KEY_STAKES = "active_stakes_json"
+        private const val KEY_PLATFORM_USDT_ADDRESS = "platform_usdt_deposit_address"
+        private const val KEY_PLATFORM_USDT_NETWORK = "platform_usdt_deposit_network"
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null
@@ -267,11 +294,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         val curatedStakePools: List<StakePool> = listOf(
             StakePool(
                 id = "pool_flex_nova",
-                name = "Flexible NOVA Collector Pool",
+                name = "Flexible LUNA Collector Pool",
                 collectionTag = "Open Access • Unstake Anytime",
                 chain = "Polygon",
                 durationDays = 7,
-                rewardRateLabel = "+25 NOVA / check-in",
+                rewardRateLabel = "+25 LUNA / check-in",
                 rewardPointsPerClaim = 25L,
                 minNovaPoints = 50L,
                 supportsNftStake = true,
@@ -279,11 +306,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             ),
             StakePool(
                 id = "pool_creator_30d",
-                name = "Nova Creator Gallery Vault",
+                name = "Luna Creator Gallery Vault",
                 collectionTag = "Digital Art & Music NFTs",
                 chain = "Ethereum",
                 durationDays = 30,
-                rewardRateLabel = "+60 NOVA / check-in",
+                rewardRateLabel = "+60 LUNA / check-in",
                 rewardPointsPerClaim = 60L,
                 minNovaPoints = 150L,
                 supportsNftStake = true,
@@ -295,7 +322,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 collectionTag = "Verified Collectibles",
                 chain = "BNB Chain",
                 durationDays = 60,
-                rewardRateLabel = "+110 NOVA / check-in",
+                rewardRateLabel = "+110 LUNA / check-in",
                 rewardPointsPerClaim = 110L,
                 minNovaPoints = 250L,
                 supportsNftStake = true,
@@ -307,7 +334,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 collectionTag = "Exclusive Collector Perks",
                 chain = "Solana",
                 durationDays = 90,
-                rewardRateLabel = "+180 NOVA / check-in",
+                rewardRateLabel = "+180 LUNA / check-in",
                 rewardPointsPerClaim = 180L,
                 minNovaPoints = 400L,
                 supportsNftStake = true,
@@ -327,7 +354,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 )
                 score >= 3000L -> CollectorTier(
                     level = 5,
-                    title = "LV.5 Nova Luminary",
+                    title = "LV.5 Luna Luminary",
                     nextLevelLabel = "${5000L - score} pts to LV.6",
                     progress = ((score - 3000f) / 2000f).coerceIn(0f, 1f),
                     perkSummary = "Zero listing fee vouchers & exclusive drops"
@@ -355,7 +382,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 )
                 else -> CollectorTier(
                     level = 1,
-                    title = "LV.1 Nova Explorer",
+                    title = "LV.1 Luna Explorer",
                     nextLevelLabel = "${(250L - score).coerceAtLeast(0L)} pts to LV.2",
                     progress = (score / 250f).coerceIn(0f, 1f),
                     perkSummary = "Collect, reserve, or mint NFTs to level up"

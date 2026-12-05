@@ -499,8 +499,8 @@ fun TransactionPinDialog(
                                             "BIO" -> if (biometricEnabled) {
                                                 triggerBiometricPrompt(
                                                     context = context,
-                                                    title = "NovaNFT Vault",
-                                                    subtitle = "Confirm transaction with biometrics",
+                                                    title = "LunaNFT Vault",
+                                                    subtitle = "Confirm USDT transaction with biometrics",
                                                     onSuccess = { onPinVerifiedOrSet("BIOMETRIC") },
                                                     onError = { msg -> errorText = msg }
                                                 )
@@ -574,10 +574,10 @@ fun Web3WalletConnectSheet(
             Spacer(modifier = Modifier.height(14.dp))
 
             val providers = listOf(
-                Triple("MetaMask", "EVM Ethereum, Polygon & BNB Smart Chain", NeonCyan),
-                Triple("TrustWallet", "Multi-chain mobile DApp signing", AcidMint),
-                Triple("WalletConnect", "QR & Deep-Link v2 encrypted session", NeonViolet),
-                Triple("NovaVault", "Integrated smart custody wallet", AmberGold)
+                Triple("LunaVault", "Integrated USDT custody wallet (TRC20/BEP20/ERC20)", AmberGold),
+                Triple("TronLink", "USDT TRC20 fast low-fee wallet", AcidMint),
+                Triple("TrustWallet", "Multi-network USDT mobile wallet", NeonCyan),
+                Triple("MetaMask", "USDT BEP20 & ERC20 EVM wallet", NeonViolet)
             )
             providers.forEach { (name, desc, color) ->
                 val active = currentProvider == name
@@ -614,7 +614,7 @@ fun Web3WalletConnectSheet(
             OutlinedTextField(
                 value = customAddress,
                 onValueChange = { customAddress = it },
-                label = { Text("Optional external 0x / Sol address") },
+                label = { Text("Optional external USDT address (TRC20 / BEP20 / ERC20)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

@@ -10,19 +10,19 @@ object NovaCatalog {
     val mintBlockchains = listOf("Polygon", "BNB Chain", "Ethereum", "Solana")
     val rarities = listOf("All", "Common", "Rare", "Epic", "Legendary")
 
-    fun currencyForChain(chain: String): String = when (chain) {
-        "Polygon" -> "MATIC"
-        "BNB Chain" -> "BNB"
-        "Solana" -> "SOL"
-        else -> "ETH"
-    }
+    val usdtNetworks = listOf("TRC20 (Tron)", "BEP20 (BNB)", "ERC20 (Ethereum)")
+    const val DEFAULT_PLATFORM_USDT_ADDRESS = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2"
+    const val DEFAULT_PLATFORM_USDT_NETWORK = "TRC20 (Tron)"
 
-    fun usdPricePerToken(symbol: String): Double = when (symbol) {
+    /** LunaNFT operates strictly in USDT across all chains and listings. */
+    fun currencyForChain(@Suppress("UNUSED_PARAMETER") chain: String): String = "USDT"
+
+    fun usdPricePerToken(symbol: String): Double = when (symbol.uppercase()) {
+        "USDT", "USDC" -> 1.0
         "ETH" -> 3420.0
         "MATIC" -> 0.78
         "BNB" -> 615.0
         "SOL" -> 188.0
-        "USDC" -> 1.0
         else -> 1.0
     }
 
@@ -37,13 +37,13 @@ object NovaCatalog {
     val showcaseNfts: List<NftItem> = listOf(
         NftItem(
             id = "genesis_nebula_001",
-            creatorId = "novalabs_studio",
-            creatorName = "NovaLabs Studio",
-            originCreator = "NovaLabs Studio",
-            ownerId = "novalabs_vault",
-            ownerName = "NovaVault Treasury",
+            creatorId = "lunalabs_studio",
+            creatorName = "LunaLabs Studio",
+            originCreator = "LunaLabs Studio",
+            ownerId = "lunalabs_vault",
+            ownerName = "LunaVault Treasury",
             title = "Genesis Nebula #001",
-            description = "Flagship crystalline prism artifact minted at NovaNFT Genesis with 7% creator royalty and multi-chain bridge metadata.",
+            description = "Flagship crystalline prism artifact minted at LunaNFT Genesis with 7% creator royalty and instant USDT settlement.",
             collectionName = "Genesis Nebula",
             category = "New Drops",
             rarity = "Legendary",
@@ -52,26 +52,26 @@ object NovaCatalog {
             ipfsCid = "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi",
             blockchain = "Ethereum",
             listingType = "BUY_NOW",
-            priceCrypto = 1.45,
-            currencySymbol = "ETH",
+            priceCrypto = 650.0,
+            currencySymbol = "USDT",
             highestBid = 0.0,
             royaltyPercent = 7L,
             listed = true,
             verified = true,
             featured = true,
             visibility = "PUBLIC",
-            traits = listOf("Edition:1/1", "Spectrum:Prism", "Tier:Genesis", "Utility:VIP Pass"),
+            traits = listOf("Edition:1/1", "Spectrum:Prism", "Tier:Genesis", "Currency:USDT"),
             showcaseOnly = true
         ),
         NftItem(
             id = "cyber_guardian_404",
             creatorId = "kairo_3d",
-            creatorName = "Kairo.eth",
-            originCreator = "Kairo.eth",
+            creatorName = "Kairo.art",
+            originCreator = "Kairo.art",
             ownerId = "kairo_vault",
             ownerName = "Kairo Vault",
             title = "Cyber Guardian #404",
-            description = "Obsidian armored cyber-sentinel with volumetric neon visor and verified ERC-721 provenance.",
+            description = "Obsidian armored cyber-sentinel with volumetric neon visor, verified provenance, and USDT-only auction bidding.",
             collectionName = "Cyber Sentinels",
             category = "Trending",
             rarity = "Epic",
@@ -81,8 +81,8 @@ object NovaCatalog {
             blockchain = "Polygon",
             listingType = "AUCTION",
             priceCrypto = 420.0,
-            currencySymbol = "MATIC",
-            highestBid = 385.0,
+            currencySymbol = "USDT",
+            highestBid = 340.0,
             royaltyPercent = 8L,
             listed = true,
             verified = true,
@@ -99,7 +99,7 @@ object NovaCatalog {
             ownerId = "lyra_vault",
             ownerName = "Lyra Vault",
             title = "Synthwave Echoes #12",
-            description = "Master stem & lossless spatial audio collectible wrapped in a holographic frequency torus.",
+            description = "Master stem & lossless spatial audio collectible wrapped in a holographic frequency torus, traded exclusively in USDT.",
             collectionName = "Sonic Horizon",
             category = "Music",
             rarity = "Rare",
@@ -108,8 +108,8 @@ object NovaCatalog {
             ipfsCid = "ipfs://bafybeibxm2nsadl3fn6476f6n75o7y577z4s645x4c2y66v3d3c6m3y4q4",
             blockchain = "Solana",
             listingType = "BUY_NOW",
-            priceCrypto = 4.2,
-            currencySymbol = "SOL",
+            priceCrypto = 185.0,
+            currencySymbol = "USDT",
             highestBid = 0.0,
             royaltyPercent = 10L,
             listed = true,
@@ -127,7 +127,7 @@ object NovaCatalog {
             ownerId = "obsidian_vault",
             ownerName = "Obsidian Treasury",
             title = "Aurora Monolith #07",
-            description = "Fractured obsidian relic pulsing with emerald zero-fee staking energy on BNB Smart Chain.",
+            description = "Fractured obsidian relic pulsing with emerald energy and USDT marketplace liquidity.",
             collectionName = "Aurora Relics",
             category = "Collectibles",
             rarity = "Legendary",
@@ -136,15 +136,15 @@ object NovaCatalog {
             ipfsCid = "ipfs://bafybeiemxf5abjwjbikoz4mc3a3dla6ual3jsgpdr4cjr3oz3evfyavhwq",
             blockchain = "BNB Chain",
             listingType = "BUY_NOW",
-            priceCrypto = 1.85,
-            currencySymbol = "BNB",
+            priceCrypto = 920.0,
+            currencySymbol = "USDT",
             highestBid = 0.0,
             royaltyPercent = 6L,
             listed = true,
             verified = true,
             featured = true,
             visibility = "PUBLIC",
-            traits = listOf("Core:Emerald", "Mass:4.2T", "Boost:+15% NOVA", "Origin:Relic"),
+            traits = listOf("Core:Emerald", "Mass:4.2T", "Boost:+15% LUNA", "Origin:Relic"),
             showcaseOnly = true
         ),
         NftItem(
@@ -164,9 +164,9 @@ object NovaCatalog {
             ipfsCid = "ipfs://bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354",
             blockchain = "Ethereum",
             listingType = "AUCTION",
-            priceCrypto = 0.95,
-            currencySymbol = "ETH",
-            highestBid = 0.72,
+            priceCrypto = 480.0,
+            currencySymbol = "USDT",
+            highestBid = 390.0,
             royaltyPercent = 5L,
             listed = true,
             verified = true,
@@ -192,8 +192,8 @@ object NovaCatalog {
             ipfsCid = "ipfs://bafybeig7k7z5w7k5n7r2s7b5n7u5w7y5z5c5v5b5n5m5k5j5h5g5f5d5s",
             blockchain = "Polygon",
             listingType = "BUY_NOW",
-            priceCrypto = 140.0,
-            currencySymbol = "MATIC",
+            priceCrypto = 115.0,
+            currencySymbol = "USDT",
             highestBid = 0.0,
             royaltyPercent = 6L,
             listed = true,
@@ -206,30 +206,30 @@ object NovaCatalog {
     )
 
     val topCollections: List<CollectionStat> = listOf(
-        CollectionStat(1, "Genesis Nebula", "Ethereum", 1.42, 412.8, 18.4, 2480, true, "img_hero_nebula"),
-        CollectionStat(2, "Cyber Sentinels", "Polygon", 0.68, 289.5, 11.2, 5120, true, "img_nft_cyber_oni"),
-        CollectionStat(3, "Aurora Relics", "BNB Chain", 0.94, 194.2, -3.4, 1840, true, "img_nft_aurora_relic"),
-        CollectionStat(4, "Sonic Horizon", "Solana", 0.51, 148.6, 24.9, 3290, true, "img_nft_sonic_wave")
+        CollectionStat(1, "Genesis Nebula", "USDT • Ethereum", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula"),
+        CollectionStat(2, "Cyber Sentinels", "USDT • Polygon", 340.0, 92400.0, 11.2, 5120, true, "img_nft_cyber_oni"),
+        CollectionStat(3, "Aurora Relics", "USDT • BNB Chain", 890.0, 68900.0, -3.4, 1840, true, "img_nft_aurora_relic"),
+        CollectionStat(4, "Sonic Horizon", "USDT • Solana", 115.0, 54200.0, 24.9, 3290, true, "img_nft_sonic_wave")
     )
 
     val volume24hPoints: List<MarketPoint> = listOf(
-        MarketPoint("00h", 42f),
-        MarketPoint("04h", 58f),
-        MarketPoint("08h", 51f),
-        MarketPoint("12h", 79f),
-        MarketPoint("16h", 94f),
-        MarketPoint("20h", 86f),
-        MarketPoint("Now", 118f)
+        MarketPoint("00h", 14200f),
+        MarketPoint("04h", 19800f),
+        MarketPoint("08h", 17400f),
+        MarketPoint("12h", 26900f),
+        MarketPoint("16h", 32400f),
+        MarketPoint("20h", 29600f),
+        MarketPoint("Now", 41800f)
     )
 
     val volume7dPoints: List<MarketPoint> = listOf(
-        MarketPoint("Mon", 310f),
-        MarketPoint("Tue", 420f),
-        MarketPoint("Wed", 390f),
-        MarketPoint("Thu", 560f),
-        MarketPoint("Fri", 680f),
-        MarketPoint("Sat", 620f),
-        MarketPoint("Sun", 845f)
+        MarketPoint("Mon", 110000f),
+        MarketPoint("Tue", 142000f),
+        MarketPoint("Wed", 134000f),
+        MarketPoint("Thu", 189000f),
+        MarketPoint("Fri", 228000f),
+        MarketPoint("Sat", 212000f),
+        MarketPoint("Sun", 295000f)
     )
 
     val rewardOptions: List<RewardOption> = listOf(
@@ -242,14 +242,14 @@ object NovaCatalog {
         ),
         RewardOption(
             id = "gas_rebate_polygon",
-            title = "Zero-Gas Mint Voucher",
-            subtitle = "Covers 100% gas fees on your next 3 Polygon mints",
+            title = "Zero-Fee Mint Voucher",
+            subtitle = "Covers 100% minting fees on your next 3 LunaNFT drops",
             costPoints = 350L,
             badge = "MINTING"
         ),
         RewardOption(
             id = "mystery_crate_epic",
-            title = "Neon Mystery Relic Box",
+            title = "Luna Mystery Relic Box",
             subtitle = "Unlocks an exclusive collector trait badge & airdrop boost",
             costPoints = 900L,
             badge = "COLLECTIBLE"
@@ -258,37 +258,37 @@ object NovaCatalog {
 
     val smartContracts: List<SmartContractSpec> = listOf(
         SmartContractSpec(
-            standard = "ERC-721A + ERC-2981",
+            standard = "ERC-721A + USDT Escrow",
             chain = "Polygon PoS",
             contractAddress = "0x94F2c8B10e4D93a7481C501B82A4E023F91C1180",
             ipfsGateway = "https://gateway.pinata.cloud/ipfs/",
             royaltyEip = "EIP-2981 On-Chain Royalties (5%–10%)"
         ),
         SmartContractSpec(
-            standard = "BEP-721 + MarketplaceV2",
+            standard = "BEP-721 + USDT Settlement",
             chain = "BNB Smart Chain",
             contractAddress = "0x38B91E40C72A55F0918432C1A0B94D22110E9A74",
             ipfsGateway = "https://nftstorage.link/ipfs/",
-            royaltyEip = "Atomic Royalty Split Escrow"
+            royaltyEip = "Atomic USDT Royalty Split"
         ),
         SmartContractSpec(
-            standard = "ERC-1155 Multi-Token",
+            standard = "ERC-1155 + USDT Router",
             chain = "Ethereum Mainnet",
             contractAddress = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F1",
             ipfsGateway = "https://gateway.pinata.cloud/ipfs/",
             royaltyEip = "EIP-2981 Verified"
         ),
         SmartContractSpec(
-            standard = "Metaplex Token Metadata",
+            standard = "Metaplex + USDT Vault",
             chain = "Solana",
-            contractAddress = "NovaM1ntProgram9xK4qP2zV7wR8sN3mB5tY6uL1cH",
+            contractAddress = "LunaM1ntProgram9xK4qP2zV7wR8sN3mB5tY6uL1cH",
             ipfsGateway = "https://nftstorage.link/ipfs/",
             royaltyEip = "Metaplex Creator Basis Points"
         )
     )
 
     fun priceHistoryFor(nft: NftItem): List<MarketPoint> {
-        val base = nft.priceCrypto.toFloat().coerceAtLeast(0.2f)
+        val base = nft.priceCrypto.toFloat().coerceAtLeast(10f)
         return listOf(
             MarketPoint("D-6", base * 0.68f),
             MarketPoint("D-5", base * 0.74f),
@@ -301,13 +301,13 @@ object NovaCatalog {
     }
 
     fun generateWalletAddress(uid: String): String {
-        val hash = sha256Hex("novavault:$uid").take(40)
-        return "0x$hash"
+        val hash = sha256Hex("lunavault:$uid").take(33)
+        return "T$hash"
     }
 
     fun generateReferralCode(uid: String): String {
         val suffix = sha256Hex("ref:$uid").take(6).uppercase()
-        return "NOVA$suffix"
+        return "LUNA$suffix"
     }
 
     fun generateIpfsCid(seed: String): String {

@@ -112,7 +112,7 @@ fun AdminAuthScreen(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    Text("NOVANFT ADMIN", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Text("LUNANFT ADMIN", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                     Text("Standalone Governance Panel", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 }
             }

@@ -26,7 +26,7 @@ data class RegistrationDraft(
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
-    val displayName: String = "Nova Collector",
+    val displayName: String = "Luna Collector",
     val username: String? = null,
     val email: String? = null,
     val countryCode: String? = null,
@@ -34,14 +34,14 @@ data class UserProfile(
     val passwordHash: String? = null,
     val photoUrl: String? = null,
     val walletAddress: String = "0x0000...0000",
-    val connectedProvider: String = "NovaVault",
-    val ethBalance: Double = 3.5,
-    val maticBalance: Double = 1450.0,
-    val bnbBalance: Double = 4.8,
-    val solBalance: Double = 18.2,
+    val connectedProvider: String = "LunaVault",
+    val ethBalance: Double = 0.0,
+    val maticBalance: Double = 0.0,
+    val bnbBalance: Double = 0.0,
+    val solBalance: Double = 0.0,
     val usdcBalance: Double = 2500.0,
     val novaPoints: Long = 1000L,
-    val referralCode: String = "NOVA1000",
+    val referralCode: String = "LUNA1000",
     val referredByCode: String? = null,
     val invitedCount: Long = 0L,
     val activeTradersCount: Long = 0L,
@@ -54,9 +54,19 @@ data class UserProfile(
     val depositCount: Long = 0L,
     val totalWithdrawnUsd: Double = 0.0,
     val withdrawalCount: Long = 0L,
+    val referralEarningsUsdt: Double = 0.0,
+    val nftSalesEarningsUsdt: Double = 0.0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    @get:com.google.firebase.firestore.Exclude
+    val totalWithdrawableEarningsUsdt: Double
+        get() = (referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
+
+    companion object {
+        const val MIN_EARNINGS_WITHDRAW_USDT: Double = 100.0
+    }
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -92,7 +102,7 @@ data class NftItem(
     val blockchain: String = "Polygon",
     val listingType: String = "BUY_NOW",
     val priceCrypto: Double = 0.0,
-    val currencySymbol: String = "ETH",
+    val currencySymbol: String = "USDT",
     val highestBid: Double = 0.0,
     val highestBidderId: String? = null,
     val royaltyPercent: Long = 7L,
@@ -114,7 +124,7 @@ data class WalletTransaction(
     val txType: String = "PURCHASE",
     val title: String = "",
     val amount: Double = 0.0,
-    val currency: String = "ETH",
+    val currency: String = "USDT",
     val gasFee: Double = 0.0,
     val chain: String = "Polygon",
     val counterpartyAddress: String = "",
@@ -204,7 +214,7 @@ data class NftFilterState(
     val blockchain: String = "All",
     val rarity: String = "All",
     val listingType: String = "All",
-    val maxPrice: Double = 10.0
+    val maxPrice: Double = 5000.0
 )
 
 data class SmartContractSpec(

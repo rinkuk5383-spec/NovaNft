@@ -171,15 +171,15 @@ test("NFT marketplace create, shadow privilege block, buy now, bid, and query al
     })
   );
 
-  // Valid BUY_NOW NFT create succeeds
+  // Valid BUY_NOW NFT create succeeds (USDT-only LunaNFT standard)
   await assertSucceeds(
-    aliceDb.collection("nfts").doc("nft_buy_1").set(buildNftPayload(ALICE_UID, past))
+    aliceDb.collection("nfts").doc("nft_buy_1").set(buildNftPayload(ALICE_UID, past, { currencySymbol: "USDT", priceCrypto: 250.0 }))
   );
 
   // Valid AUCTION NFT create succeeds
   await assertSucceeds(
     aliceDb.collection("nfts").doc("nft_auc_1").set(
-      buildNftPayload(ALICE_UID, past, { listingType: "AUCTION", highestBid: 0.8 })
+      buildNftPayload(ALICE_UID, past, { listingType: "AUCTION", currencySymbol: "USDT", priceCrypto: 300.0, highestBid: 0.8 })
     )
   );
 

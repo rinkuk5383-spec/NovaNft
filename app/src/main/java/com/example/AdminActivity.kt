@@ -167,6 +167,8 @@ private fun AdminDashboardHost(
     val installsState by viewModel.installsState.collectAsStateWithLifecycle()
     val allReservations by viewModel.allReservations.collectAsStateWithLifecycle()
     val allStakes by viewModel.allStakes.collectAsStateWithLifecycle()
+    val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
+    val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -188,9 +190,12 @@ private fun AdminDashboardHost(
             installsState = installsState,
             allReservations = allReservations,
             allStakes = allStakes,
+            platformUsdtAddress = platformUsdtAddress,
+            platformUsdtNetwork = platformUsdtNetwork,
             modeBadge = if (isCloudAdmin) "CLOUD ADMIN" else "OTP ADMIN",
             onSignOut = onSignOut,
             onUpdateConfig = viewModel::updatePlatformConfig,
+            onUpdateUsdtConfig = viewModel::updatePlatformUsdtConfig,
             onModerateNft = viewModel::moderateNft,
             onDeleteNft = viewModel::deleteNft,
             onAdjustUserPoints = viewModel::adjustUserPoints,

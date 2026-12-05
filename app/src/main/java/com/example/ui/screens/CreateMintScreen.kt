@@ -91,7 +91,7 @@ fun CreateMintScreen(
 ) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var collectionName by remember { mutableStateOf("Nova Originals") }
+    var collectionName by remember { mutableStateOf("Luna Originals") }
     var category by remember { mutableStateOf("Digital Art") }
     var rarity by remember { mutableStateOf("Rare") }
     var mediaType by remember { mutableStateOf("Image") }
@@ -99,7 +99,7 @@ fun CreateMintScreen(
     var pickedMediaUri by remember { mutableStateOf<String?>(null) }
     var blockchain by remember { mutableStateOf("Polygon") }
     var listingType by remember { mutableStateOf("BUY_NOW") }
-    var priceText by remember { mutableStateOf("0.45") }
+    var priceText by remember { mutableStateOf("150") }
     var royaltySlider by remember { mutableFloatStateOf(7f) }
     var ipfsProvider by remember { mutableStateOf("Pinata IPFS") }
 
@@ -134,8 +134,8 @@ fun CreateMintScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("No-Code NFT Studio", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                    Text("Mint to IPFS & multi-chain ERC-721 / Metaplex", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                    Text("LunaNFT Mint Studio", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                    Text("Mint NFTs to IPFS • Priced & Settled in USDT Only", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
                 TextButton(onClick = { showContractDialog = true }) {
                     Icon(Icons.Rounded.Code, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
@@ -255,7 +255,7 @@ fun CreateMintScreen(
                     OutlinedTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
-                        label = { Text("Price (${NovaCatalog.currencyForChain(blockchain)})") },
+                        label = { Text("Price (USDT)") },
                         singleLine = true,
                         modifier = Modifier.weight(0.7f)
                     )
@@ -410,10 +410,10 @@ fun CreateMintScreen(
         item {
             Button(
                 onClick = {
-                    val price = priceText.toDoubleOrNull() ?: 0.25
+                    val price = priceText.toDoubleOrNull() ?: 100.0
                     onMintClick(
-                        title.ifBlank { "Nova Genesis Artifact" },
-                        description.ifBlank { "Minted via NovaNFT No-Code Studio with decentralized IPFS metadata." },
+                        title.ifBlank { "Luna Genesis Artifact" },
+                        description.ifBlank { "Minted via LunaNFT Studio with IPFS metadata and USDT settlement." },
                         collectionName,
                         category,
                         rarity,
@@ -440,7 +440,7 @@ fun CreateMintScreen(
                 } else {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Mint & Publish NFT (+100 NOVA)", style = MaterialTheme.typography.titleMedium)
+                    Text("Mint & Publish NFT (+100 LUNA)", style = MaterialTheme.typography.titleMedium)
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))

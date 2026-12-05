@@ -102,9 +102,7 @@ class NovaViewModel(
                         val matchesChain = filter.blockchain == "All" || nft.blockchain == filter.blockchain
                         val matchesRarity = filter.rarity == "All" || nft.rarity == filter.rarity
                         val matchesListing = filter.listingType == "All" || nft.listingType == filter.listingType
-                        val ethEquiv = nft.priceCrypto * NovaCatalog.usdPricePerToken(nft.currencySymbol) /
-                            NovaCatalog.usdPricePerToken("ETH")
-                        val matchesPrice = ethEquiv <= filter.maxPrice
+                        val matchesPrice = nft.priceCrypto <= filter.maxPrice
                         matchesQuery && matchesCategory && matchesChain && matchesRarity && matchesListing && matchesPrice
                     }
                     UiState.Success(list)
@@ -177,6 +175,9 @@ class NovaViewModel(
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
                 initialValue = emptyList()
             )
+
+    val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
+    val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
 
     private fun <T> Flow<T>.toUiState(label: String): StateFlow<UiState<T>> =
         map<T, UiState<T>> { UiState.Success(it) }
@@ -255,7 +256,7 @@ class NovaViewModel(
             }
             _isBusy.value = false
             result.onSuccess { cid ->
-                _statusMessage.value = "Minted! Pinned to $cid (+100 NOVA)"
+                _statusMessage.value = "Minted! Pinned to $cid (+100 LUNA)"
                 onSuccess(cid)
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Minting failed"
@@ -269,10 +270,32 @@ class NovaViewModel(
             val result = if (isCloudBacked) repository!!.buyNft(profile, nft) else localStore.buyNft(currentUserId, profile, nft)
             _isBusy.value = false
             result.onSuccess {
-                _statusMessage.value = "Acquired ${nft.title}! Added to My Collection (+75 NOVA)"
+                _statusMessage.value = "Acquired ${nft.title}! Added to My Collection (+75 LUNA)"
                 onSuccess()
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Purchase failed"
+            }
+        }
+    }
+
+    fun buyNftsInBulk(
+        profile: UserProfile,
+        selections: List<Pair<NftItem, Int>>,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = if (isCloudBacked) {
+                repository!!.buyNftsInBulk(profile, selections)
+            } else {
+                localStore.buyNftsInBulk(currentUserId, profile, selections)
+            }
+            _isBusy.value = false
+            result.onSuccess { totalUnits ->
+                _statusMessage.value = "Bulk order complete! $totalUnits NFT${if (totalUnits > 1) "s" else ""} added to your Assets (+${totalUnits * 75} LUNA)"
+                onSuccess()
+            }.onFailure { err ->
+                _statusMessage.value = err.localizedMessage ?: "Bulk purchase failed"
             }
         }
     }
@@ -283,7 +306,7 @@ class NovaViewModel(
             val result = if (isCloudBacked) repository!!.placeBid(profile, nft, bidAmount) else localStore.placeBid(currentUserId, profile, nft, bidAmount)
             _isBusy.value = false
             result.onSuccess {
-                _statusMessage.value = "Bid of $bidAmount ${nft.currencySymbol} placed! (+25 NOVA)"
+                _statusMessage.value = "Bid of ${"%.2f".format(bidAmount)} USDT placed! (+25 LUNA)"
                 onSuccess()
             }.onFailure { err ->
                 _statusMessage.value = err.localizedMessage ?: "Bid failed"
@@ -296,8 +319,26 @@ class NovaViewModel(
             _isBusy.value = true
             val result = if (isCloudBacked) repository!!.toggleNftListing(nft, newPrice, listed) else localStore.toggleNftListing(currentUserId, nft, newPrice, listed)
             result.onSuccess {
-                _statusMessage.value = if (listed) "Listed ${nft.title} for $newPrice ${nft.currencySymbol}" else "Removed ${nft.title} from sale"
+                _statusMessage.value = if (listed) "Listed ${nft.title} for ${"%.2f".format(newPrice)} USDT" else "Removed ${nft.title} from sale"
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Update failed" }
+            _isBusy.value = false
+        }
+    }
+
+    fun sellOwnedNft(profile: UserProfile, nft: NftItem, salePriceUsdt: Double) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val feePct = platformConfig.value.commissionPercent
+            val result = if (isCloudBacked) {
+                repository!!.sellOwnedNft(profile, nft, salePriceUsdt, feePct)
+            } else {
+                localStore.sellOwnedNft(currentUserId, profile, nft, salePriceUsdt, feePct)
+            }
+            result.onSuccess { netUsdt ->
+                _statusMessage.value = "Sold ${nft.title}! +${"%.2f".format(netUsdt)} USDT added to Withdrawable Earnings."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Sale failed"
+            }
             _isBusy.value = false
         }
     }
@@ -305,7 +346,7 @@ class NovaViewModel(
     fun sendCrypto(
         profile: UserProfile,
         recipientAddress: String,
-        symbol: String,
+        @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         chain: String,
         onSuccess: () -> Unit = {}
@@ -313,12 +354,12 @@ class NovaViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
-                repository!!.sendCrypto(profile, recipientAddress, symbol, amount, chain)
+                repository!!.sendCrypto(profile, recipientAddress, "USDT", amount, chain)
             } else {
-                localStore.sendCrypto(currentUserId, profile, recipientAddress, symbol, amount, chain)
+                localStore.sendCrypto(currentUserId, profile, recipientAddress, "USDT", amount, chain)
             }
             result.onSuccess {
-                _statusMessage.value = "Sent $amount $symbol to ${recipientAddress.take(10)}..."
+                _statusMessage.value = "Sent ${"%.2f".format(amount)} USDT to ${recipientAddress.take(10)}..."
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Transfer failed" }
             _isBusy.value = false
@@ -327,7 +368,7 @@ class NovaViewModel(
 
     fun depositFunds(
         profile: UserProfile,
-        symbol: String,
+        @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         sourceMethod: String,
         chain: String,
@@ -336,12 +377,12 @@ class NovaViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
-                repository!!.depositFunds(profile, symbol, amount, sourceMethod, chain)
+                repository!!.depositFunds(profile, "USDT", amount, sourceMethod, chain)
             } else {
-                localStore.depositFunds(currentUserId, profile, symbol, amount, sourceMethod, chain)
+                localStore.depositFunds(currentUserId, profile, "USDT", amount, sourceMethod, chain)
             }
             result.onSuccess {
-                _statusMessage.value = "Funds added: +$amount $symbol"
+                _statusMessage.value = "USDT deposited: +${"%.2f".format(amount)} USDT ($chain)"
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Deposit failed" }
             _isBusy.value = false
@@ -350,7 +391,7 @@ class NovaViewModel(
 
     fun withdrawFunds(
         profile: UserProfile,
-        symbol: String,
+        @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         destination: String,
         chain: String,
@@ -359,12 +400,12 @@ class NovaViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             val result = if (isCloudBacked) {
-                repository!!.withdrawFunds(profile, symbol, amount, destination, chain)
+                repository!!.withdrawFunds(profile, "USDT", amount, destination, chain)
             } else {
-                localStore.withdrawFunds(currentUserId, profile, symbol, amount, destination, chain)
+                localStore.withdrawFunds(currentUserId, profile, "USDT", amount, destination, chain)
             }
             result.onSuccess {
-                _statusMessage.value = "Withdrawal processed: $amount $symbol to ${destination.take(14)}"
+                _statusMessage.value = "USDT withdrawal processed: ${"%.2f".format(amount)} USDT to ${destination.take(14)}"
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false
@@ -406,7 +447,7 @@ class NovaViewModel(
             } else {
                 localStore.claimDailyCheckIn(currentUserId, profile, base)
             }
-            result.onSuccess { bonus -> _statusMessage.value = "Daily check-in claimed: +$bonus NOVA!" }
+            result.onSuccess { bonus -> _statusMessage.value = "Daily check-in claimed: +$bonus LUNA!" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Already claimed today" }
         }
     }
@@ -419,7 +460,7 @@ class NovaViewModel(
             } else {
                 localStore.applyReferralCode(currentUserId, profile, code, bonus)
             }
-            result.onSuccess { _statusMessage.value = "Referral linked! Earned +$bonus NOVA" }
+            result.onSuccess { _statusMessage.value = "Referral linked! Earned +$bonus LUNA" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
         }
     }
@@ -534,7 +575,7 @@ class NovaViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             if (assetType == "NOVA" && novaAmount > profile.novaPoints) {
-                _statusMessage.value = "Insufficient NOVA points (${profile.novaPoints} available)"
+                _statusMessage.value = "Insufficient LUNA points (${profile.novaPoints} available)"
                 _isBusy.value = false
                 return@launch
             }
@@ -557,7 +598,7 @@ class NovaViewModel(
                     if (!isCloudBacked) {
                         localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + bonus)
                     }
-                    _statusMessage.value = "Claimed +$bonus NOVA loyalty points!"
+                    _statusMessage.value = "Claimed +$bonus LUNA loyalty points!"
                 }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to claim rewards" }
         }

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Verified
@@ -86,6 +87,7 @@ import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.WalletTransaction
+import com.example.ui.components.WalletQrCanvas
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CoralCrimson
@@ -130,9 +132,12 @@ fun AdminDashboardScreen(
     installsState: UiState<List<AppInstallRecord>>,
     allReservations: List<NftReservation> = emptyList(),
     allStakes: List<ActiveStake> = emptyList(),
+    platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
+    platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
     modeBadge: String = "ADMIN",
     onSignOut: () -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
+    onUpdateUsdtConfig: (address: String, network: String) -> Unit = { _, _ -> },
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit,
     onDeleteNft: (nftId: String) -> Unit,
     onAdjustUserPoints: (userId: String, newPoints: Long) -> Unit,
@@ -216,8 +221,8 @@ fun AdminDashboardScreen(
                 Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(28.dp))
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
-                    Text("NovaNFT Admin", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text("Customer Analytics & Governance", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                    Text("LunaNFT Admin", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Text("USDT Marketplace & Customer Analytics", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -280,9 +285,12 @@ fun AdminDashboardScreen(
                 when (selectedTab) {
                     0 -> AdminOverviewAndRulesTab(
                         platformConfig = platformConfig,
+                        platformUsdtAddress = platformUsdtAddress,
+                        platformUsdtNetwork = platformUsdtNetwork,
                         summary = summary,
                         announcements = announcements,
                         onUpdateConfig = onUpdateConfig,
+                        onUpdateUsdtConfig = onUpdateUsdtConfig,
                         onPublishAnnouncement = onPublishAnnouncement,
                         onToggleAnnouncement = onToggleAnnouncement,
                         onDeleteAnnouncement = onDeleteAnnouncement
@@ -330,7 +338,7 @@ fun AdminDashboardScreen(
         AlertDialog(
             onDismissRequest = { editingUser = null },
             containerColor = ObsidianSurface,
-            title = { Text("Adjust NOVA Points", color = TextPrimary) },
+            title = { Text("Adjust LUNA Points", color = TextPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -341,7 +349,7 @@ fun AdminDashboardScreen(
                     OutlinedTextField(
                         value = pointsInput,
                         onValueChange = { pointsInput = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("New NOVA Points Balance") },
+                        label = { Text("New LUNA Points Balance") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -402,9 +410,12 @@ fun AdminDashboardScreen(
 @Composable
 private fun AdminOverviewAndRulesTab(
     platformConfig: PlatformConfig,
+    platformUsdtAddress: String,
+    platformUsdtNetwork: String,
     summary: AdminAnalyticsSummary,
     announcements: List<PlatformAnnouncement>,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
+    onUpdateUsdtConfig: (address: String, network: String) -> Unit,
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit
@@ -413,6 +424,9 @@ private fun AdminOverviewAndRulesTab(
     var referralBonusText by remember(platformConfig) { mutableStateOf(platformConfig.referralBonusPoints.toString()) }
     var checkInText by remember(platformConfig) { mutableStateOf(platformConfig.dailyCheckInPoints.toString()) }
     var bannerText by remember(platformConfig) { mutableStateOf(platformConfig.featuredBannerTitle) }
+
+    var usdtAddressInput by remember(platformUsdtAddress) { mutableStateOf(platformUsdtAddress) }
+    var usdtNetworkInput by remember(platformUsdtNetwork) { mutableStateOf(platformUsdtNetwork) }
 
     var announceTitle by remember { mutableStateOf("") }
     var announceMessage by remember { mutableStateOf("") }
@@ -451,7 +465,7 @@ private fun AdminOverviewAndRulesTab(
                         icon = Icons.Rounded.AddCard,
                         label = "Users Added Funds",
                         value = summary.depositorUsersCount.toString(),
-                        subValue = "${summary.totalDepositTxCount} txns • $${"%,.0f".format(summary.totalDepositedUsd)}",
+                        subValue = "${summary.totalDepositTxCount} txns • ${"%,.0f".format(summary.totalDepositedUsd)} USDT",
                         accent = AcidMint,
                         modifier = Modifier.weight(1f)
                     )
@@ -459,7 +473,7 @@ private fun AdminOverviewAndRulesTab(
                         icon = Icons.Rounded.AccountBalance,
                         label = "Users Withdrew",
                         value = summary.withdrawerUsersCount.toString(),
-                        subValue = "${summary.totalWithdrawalTxCount} txns • $${"%,.0f".format(summary.totalWithdrawnUsd)}",
+                        subValue = "${summary.totalWithdrawalTxCount} txns • ${"%,.0f".format(summary.totalWithdrawnUsd)} USDT",
                         accent = CoralCrimson,
                         modifier = Modifier.weight(1f)
                     )
@@ -469,7 +483,7 @@ private fun AdminOverviewAndRulesTab(
                         icon = Icons.Rounded.BookmarkAdded,
                         label = "Active Reserves",
                         value = summary.activeReservesCount.toString(),
-                        subValue = "$${"%,.0f".format(summary.totalReservedUsd)} reserved",
+                        subValue = "${"%,.0f".format(summary.totalReservedUsd)} USDT reserved",
                         accent = AmberGold,
                         modifier = Modifier.weight(1f)
                     )
@@ -477,7 +491,7 @@ private fun AdminOverviewAndRulesTab(
                         icon = Icons.Rounded.WorkspacePremium,
                         label = "Active Stakes",
                         value = summary.activeStakesCount.toString(),
-                        subValue = "${summary.totalStakedNova} NOVA staked",
+                        subValue = "${summary.totalStakedNova} LUNA staked",
                         accent = NeonCyan,
                         modifier = Modifier.weight(1f)
                     )
@@ -495,10 +509,10 @@ private fun AdminOverviewAndRulesTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("NET PLATFORM FUND FLOW", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("NET PLATFORM USDT FLOW", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             val netFlow = summary.totalDepositedUsd - summary.totalWithdrawnUsd
                             Text(
-                                text = "${if (netFlow >= 0) "+" else "-"}$${"%,.2f".format(kotlin.math.abs(netFlow))}",
+                                text = "${if (netFlow >= 0) "+" else "-"}${"%,.2f".format(kotlin.math.abs(netFlow))} USDT",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = if (netFlow >= 0) AcidMint else CoralCrimson
                             )
@@ -547,7 +561,7 @@ private fun AdminOverviewAndRulesTab(
                         OutlinedTextField(
                             value = referralBonusText,
                             onValueChange = { referralBonusText = it },
-                            label = { Text("Referral NOVA") },
+                            label = { Text("Referral LUNA") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -578,6 +592,86 @@ private fun AdminOverviewAndRulesTab(
                             .testTag("admin_save_rules_button")
                     ) {
                         Text("Save Platform Rules")
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.QrCode2, contentDescription = null, tint = AcidMint)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("USDT Payment Mode (Customer Deposit QR)", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text("All customer NFT trades, deposits & withdrawals run strictly in USDT.", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        WalletQrCanvas(
+                            address = usdtAddressInput.ifBlank { NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS },
+                            modifier = Modifier.size(104.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Active Network", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(NovaCatalog.usdtNetworks) { net ->
+                                    val selected = usdtNetworkInput == net
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { usdtNetworkInput = net },
+                                        label = { Text(net.substringBefore(" ")) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = AcidMint,
+                                            selectedLabelColor = ObsidianVoid,
+                                            containerColor = ObsidianElevated,
+                                            labelColor = TextSecondary
+                                        ),
+                                        modifier = Modifier.testTag("admin_usdt_net_${net.substringBefore(" ")}")
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Preview QR encodes this live receiving USDT address for customer deposits.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = usdtAddressInput,
+                        onValueChange = { usdtAddressInput = it },
+                        label = { Text("Platform Receiving USDT Address ($usdtNetworkInput)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_usdt_address_input")
+                    )
+                    Button(
+                        onClick = {
+                            if (usdtAddressInput.trim().length >= 10) {
+                                onUpdateUsdtConfig(usdtAddressInput.trim(), usdtNetworkInput)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_save_usdt_config_button")
+                    ) {
+                        Text("Save USDT QR & Receiving Address")
                     }
                 }
             }
@@ -897,7 +991,7 @@ private fun AdminUsersTab(
                                             shape = RoundedCornerShape(8.dp)
                                         ) {
                                             Text(
-                                                text = "${user.novaPoints} NOVA",
+                                                text = "${user.novaPoints} LUNA",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 color = AmberGold,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -942,9 +1036,9 @@ private fun AdminUsersTab(
                                             color = TextSecondary
                                         )
                                         Text(
-                                            "${"%.2f".format(user.ethBalance)} ETH • $${"%,.0f".format(user.usdcBalance)} USDC",
+                                            "${"%,.2f".format(user.usdcBalance)} USDT",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = NeonCyan
+                                            color = AcidMint
                                         )
                                     }
 

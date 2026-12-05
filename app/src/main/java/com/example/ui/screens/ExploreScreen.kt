@@ -25,15 +25,28 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingCart
+import androidx.compose.material.icons.rounded.ShoppingCartCheckout
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -43,10 +56,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -55,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +85,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -87,6 +104,7 @@ import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonViolet
+import com.example.ui.theme.NovaPillGradient
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
@@ -95,6 +113,19 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
+
+private data class LunaTopSlide(
+    val id: String,
+    val badge: String,
+    val title: String,
+    val subtitle: String,
+    val ctaLabel: String,
+    val accent: Color,
+    val icon: ImageVector,
+    val imageRes: Int,
+    val onClick: () -> Unit
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -113,19 +144,137 @@ fun ExploreScreen(
     onOpenReserve: () -> Unit = {},
     onOpenEarn: () -> Unit = {},
     onOpenMint: () -> Unit = {},
-    onOpenMarket: () -> Unit = {}
+    onOpenMarket: () -> Unit = {},
+    onOpenRewards: () -> Unit = {},
+    onOpenWallet: () -> Unit = {},
+    isBusy: Boolean = false,
+    onBulkBuy: (List<Pair<NftItem, Int>>) -> Unit = {}
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
+    var bulkMode by remember { mutableStateOf(false) }
+    var bulkCart by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var bulkNftLookup by remember { mutableStateOf<Map<String, NftItem>>(emptyMap()) }
+    var showBulkConfirmSheet by remember { mutableStateOf(false) }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 164.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val visibleNfts = (nftsState as? UiState.Success)?.data.orEmpty()
+    val selectedBulkPairs = remember(bulkCart, bulkNftLookup, visibleNfts) {
+        val visibleById = visibleNfts.associateBy { it.id }
+        bulkCart.entries.mapNotNull { (id, qty) ->
+            val nft = visibleById[id] ?: bulkNftLookup[id]
+            if (nft != null && qty > 0) nft to qty else null
+        }
+    }
+    val totalBulkUnits = remember(selectedBulkPairs) { selectedBulkPairs.sumOf { it.second } }
+    val totalBulkCostUsdt = remember(selectedBulkPairs) {
+        selectedBulkPairs.sumOf { (nft, qty) -> nft.priceCrypto * qty }
+    }
+
+    val featuredNft = remember(nftsState) {
+        (nftsState as? UiState.Success)?.data?.firstOrNull { it.featured }
+            ?: (nftsState as? UiState.Success)?.data?.firstOrNull()
+            ?: NovaCatalog.showcaseNfts.first()
+    }
+
+    val topSlides = remember(announcements, platformConfig, featuredNft, profile?.referralCode) {
+        buildList {
+            // 1. Live Admin Notice / Announcement slides (or default LunaNFT Notice)
+            if (announcements.isNotEmpty()) {
+                announcements.take(3).forEachIndexed { idx, ann ->
+                    add(
+                        LunaTopSlide(
+                            id = "notice_${ann.id}_$idx",
+                            badge = "NEW NOTICE • UPDATE",
+                            title = ann.title,
+                            subtitle = ann.message,
+                            ctaLabel = "USDT Only",
+                            accent = NeonCyan,
+                            icon = Icons.Rounded.Campaign,
+                            imageRes = R.drawable.img_hero_nebula,
+                            onClick = onOpenWallet
+                        )
+                    )
+                }
+            } else {
+                add(
+                    LunaTopSlide(
+                        id = "notice_welcome",
+                        badge = "LUNANFT NOTICE",
+                        title = "100% USDT Marketplace Live",
+                        subtitle = "Buy, sell, reserve & withdraw NFTs exclusively in USDT (TRC20 / BEP20 / ERC20).",
+                        ctaLabel = "USDT Wallet",
+                        accent = NeonCyan,
+                        icon = Icons.Rounded.Campaign,
+                        imageRes = R.drawable.img_hero_nebula,
+                        onClick = onOpenWallet
+                    )
+                )
+            }
+
+            // 2. New / Featured NFT Drop slide
+            add(
+                LunaTopSlide(
+                    id = "nft_drop_${featuredNft.id}",
+                    badge = "NEW NFT DROP • ${"%,.0f".format(featuredNft.priceCrypto)} USDT",
+                    title = platformConfig.featuredBannerTitle.ifBlank { featuredNft.title },
+                    subtitle = "${featuredNft.title} • ${featuredNft.collectionName} (${"%.1f".format(platformConfig.commissionPercent)}% fee)",
+                    ctaLabel = "View NFT",
+                    accent = AmberGold,
+                    icon = Icons.Rounded.AutoAwesome,
+                    imageRes = NovaCatalog.drawableForKey(featuredNft.mediaResKey),
+                    onClick = { onOpenNftDetail(featuredNft) }
+                )
+            )
+
+            // 3. Referral & Invite Promo slide
+            add(
+                LunaTopSlide(
+                    id = "referral_promo",
+                    badge = "REFER & EARN",
+                    title = "Invite Friends • +${platformConfig.referralBonusPoints} LUNA",
+                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} with friends and climb LV.1–LV.6 tiers.",
+                    ctaLabel = "Invite Now",
+                    accent = AcidMint,
+                    icon = Icons.Rounded.CardGiftcard,
+                    imageRes = R.drawable.img_nft_aurora_relic,
+                    onClick = onOpenRewards
+                )
+            )
+
+            // 4. USDT QR Deposit & Withdrawal slide
+            add(
+                LunaTopSlide(
+                    id = "usdt_vault_slide",
+                    badge = "USDT PAYMENT MODE",
+                    title = "Scan USDT QR or Enter Address",
+                    subtitle = "Add USDT via QR code & address or withdraw directly to your USDT wallet.",
+                    ctaLabel = "Deposit / Withdraw",
+                    accent = NeonViolet,
+                    icon = Icons.Rounded.QrCode2,
+                    imageRes = R.drawable.img_nft_sonic_wave,
+                    onClick = onOpenWallet
+                )
+            )
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ObsidianVoid)
     ) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 164.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 12.dp,
+                bottom = if (bulkMode && totalBulkUnits > 0) 112.dp else 16.dp
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+        // LunaNFT Brand Header + USDT Wallet Pill
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -135,15 +284,20 @@ fun ExploreScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                        contentDescription = "NovaNFT Logo",
+                        contentDescription = "LunaNFT Logo",
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("NovaNFT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("Live Marketplace", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text(
+                            text = "LunaNFT",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TextPrimary
+                        )
+                        Text("USDT NFT Marketplace", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
 
@@ -151,8 +305,8 @@ fun ExploreScreen(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenWalletConnect)
+                        .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenWallet)
                         .testTag("explore_wallet_chip")
                 ) {
                     Row(
@@ -161,13 +315,13 @@ fun ExploreScreen(
                     ) {
                         Icon(
                             Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = "Connected wallet",
-                            tint = NeonCyan,
+                            contentDescription = "USDT balance",
+                            tint = AcidMint,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = profile?.let { "${"%.2f".format(it.ethBalance)} ETH" } ?: "Connect",
+                            text = profile?.let { "${"%,.2f".format(it.usdcBalance)} USDT" } ?: "0.00 USDT",
                             style = MaterialTheme.typography.labelLarge,
                             color = TextPrimary
                         )
@@ -176,44 +330,12 @@ fun ExploreScreen(
             }
         }
 
-        if (announcements.isNotEmpty()) {
-            val latest = announcements.first()
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Surface(
-                    color = NeonViolet.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, NeonViolet.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(12.dp)
-                    ) {
-                        Icon(Icons.Rounded.Campaign, contentDescription = null, tint = NeonCyan)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(latest.title, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                            Text(latest.message, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                        }
-                    }
-                }
-            }
-        }
-
+        // Top Auto-Scrolling Banner Slider (Announcements, Referrals, New NFTs, USDT Payment)
         item(span = { GridItemSpan(maxLineSpan) }) {
-            FeaturedDropBanner(
-                bannerTitle = platformConfig.featuredBannerTitle,
-                commissionPercent = platformConfig.commissionPercent,
-                onExploreFeatured = {
-                    val featured = (nftsState as? UiState.Success)?.data?.firstOrNull { it.featured }
-                        ?: NovaCatalog.showcaseNfts.first()
-                    onOpenNftDetail(featured)
-                }
-            )
+            LunaTopBannerSlider(slides = topSlides)
         }
 
-        // NovaNFT Quick Actions Bar (Reserve, Stake, Mint, Market)
+        // Quick Actions Bar (Reserve, Stake, Mint, Market)
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -250,6 +372,7 @@ fun ExploreScreen(
             }
         }
 
+        // Search & Filter Bar
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -259,7 +382,7 @@ fun ExploreScreen(
                 OutlinedTextField(
                     value = filterState.searchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("Search NFTs, creators, collections", color = TextMuted) },
+                    placeholder = { Text("Search LunaNFT items, collections", color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan) },
                     trailingIcon = {
                         if (filterState.searchQuery.isNotEmpty()) {
@@ -284,6 +407,45 @@ fun ExploreScreen(
                 )
 
                 Surface(
+                    color = if (bulkMode) AcidMint else ObsidianCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .height(54.dp)
+                        .border(
+                            1.dp,
+                            if (bulkMode) AcidMint else AcidMint.copy(alpha = 0.55f),
+                            RoundedCornerShape(16.dp)
+                        )
+                        .clickable {
+                            bulkMode = !bulkMode
+                            if (!bulkMode) {
+                                bulkCart = emptyMap()
+                                bulkNftLookup = emptyMap()
+                            }
+                        }
+                        .testTag("explore_bulk_mode_toggle")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ShoppingCart,
+                            contentDescription = "Bulk Buy NFTs",
+                            tint = if (bulkMode) ObsidianVoid else AcidMint,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (bulkMode && totalBulkUnits > 0) "Bulk ($totalBulkUnits)" else "Bulk",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (bulkMode) ObsidianVoid else AcidMint
+                        )
+                    }
+                }
+
+                Surface(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
@@ -299,6 +461,7 @@ fun ExploreScreen(
             }
         }
 
+        // Category Chips
         item(span = { GridItemSpan(maxLineSpan) }) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(NovaCatalog.categories) { category ->
@@ -321,6 +484,63 @@ fun ExploreScreen(
                         ),
                         modifier = Modifier.testTag("category_chip_$category")
                     )
+                }
+            }
+        }
+
+        // Bulk Buy Mode Helper Banner
+        if (bulkMode) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Surface(
+                    color = AcidMint.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .testTag("explore_bulk_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bulk Buy Mode Active",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint
+                            )
+                            Text(
+                                text = "Tap Buy Now NFTs to select & set 1–50x quantity (USDT)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val eligibleVisible = visibleNfts.filter { nft ->
+                            nft.listed && nft.listingType == "BUY_NOW" && (nft.showcaseOnly || nft.ownerId != profile?.userId)
+                        }
+                        if (eligibleVisible.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    val updatedCart = bulkCart.toMutableMap()
+                                    val updatedLookup = bulkNftLookup.toMutableMap()
+                                    eligibleVisible.forEach { nft ->
+                                        if ((updatedCart[nft.id] ?: 0) == 0) {
+                                            updatedCart[nft.id] = 1
+                                        }
+                                        updatedLookup[nft.id] = nft
+                                    }
+                                    bulkCart = updatedCart
+                                    bulkNftLookup = updatedLookup
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text("Select All", color = NeonCyan, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -377,12 +597,348 @@ fun ExploreScreen(
                     }
                 } else {
                     items(nftsState.data, key = { it.id }) { nft ->
+                        val isBulkEligible = nft.listed &&
+                            nft.listingType == "BUY_NOW" &&
+                            (nft.showcaseOnly || nft.ownerId != profile?.userId)
+                        val selectedQty = bulkCart[nft.id] ?: 0
                         NftMarketplaceCard(
                             nft = nft,
-                            onClick = { onOpenNftDetail(nft) }
+                            bulkMode = bulkMode,
+                            bulkEligible = isBulkEligible,
+                            selectedQty = selectedQty,
+                            onClick = { onOpenNftDetail(nft) },
+                            onToggleBulkSelect = {
+                                if (isBulkEligible) {
+                                    val updated = bulkCart.toMutableMap()
+                                    val lookup = bulkNftLookup.toMutableMap()
+                                    if (selectedQty > 0) {
+                                        updated.remove(nft.id)
+                                    } else {
+                                        updated[nft.id] = 1
+                                        lookup[nft.id] = nft
+                                    }
+                                    bulkCart = updated
+                                    bulkNftLookup = lookup
+                                } else {
+                                    onOpenNftDetail(nft)
+                                }
+                            },
+                            onChangeBulkQty = { newQty ->
+                                val updated = bulkCart.toMutableMap()
+                                val lookup = bulkNftLookup.toMutableMap()
+                                if (newQty <= 0) {
+                                    updated.remove(nft.id)
+                                } else {
+                                    updated[nft.id] = newQty.coerceIn(1, 50)
+                                    lookup[nft.id] = nft
+                                }
+                                bulkCart = updated
+                                bulkNftLookup = lookup
+                            }
                         )
                     }
                 }
+            }
+        }
+        }
+
+        // Floating Sticky Bulk Checkout Bar
+        if (bulkMode && selectedBulkPairs.isNotEmpty()) {
+            Surface(
+                color = ObsidianSurface,
+                shape = RoundedCornerShape(20.dp),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .border(1.4.dp, AcidMint.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
+                    .testTag("explore_bulk_checkout_bar")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$totalBulkUnits NFT${if (totalBulkUnits > 1) "s" else ""} • ${selectedBulkPairs.size} item${if (selectedBulkPairs.size > 1) "s" else ""}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "${"%,.2f".format(totalBulkCostUsdt)} USDT",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = AcidMint
+                        )
+                    }
+
+                    TextButton(
+                        onClick = {
+                            bulkCart = emptyMap()
+                            bulkNftLookup = emptyMap()
+                        }
+                    ) {
+                        Text("Clear", color = TextSecondary)
+                    }
+
+                    Button(
+                        onClick = { showBulkConfirmSheet = true },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AcidMint,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("explore_bulk_checkout_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.ShoppingCartCheckout,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Bulk Buy", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Bulk Purchase Confirmation Bottom Sheet
+    if (showBulkConfirmSheet && selectedBulkPairs.isNotEmpty()) {
+        val availableBalance = profile?.usdcBalance ?: 0.0
+        val hasEnoughUsdt = availableBalance >= totalBulkCostUsdt
+        val bonusLuna = totalBulkUnits * 75L
+
+        ModalBottomSheet(
+            onDismissRequest = { showBulkConfirmSheet = false },
+            containerColor = ObsidianSurface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Bulk Buy Order",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "USDT Only • Instant Multi-NFT Settlement",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NeonCyan
+                        )
+                    }
+                    Surface(
+                        color = AcidMint.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "$totalBulkUnits NFTs",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = AcidMint,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                // Selected items breakdown
+                selectedBulkPairs.forEach { (nft, qty) ->
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = nft.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${"%,.2f".format(nft.priceCrypto)} USDT × $qty = ${"%,.2f".format(nft.priceCrypto * qty)} USDT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AcidMint
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Surface(
+                                    color = ObsidianElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clickable {
+                                            val updated = bulkCart.toMutableMap()
+                                            if (qty <= 1) updated.remove(nft.id) else updated[nft.id] = qty - 1
+                                            bulkCart = updated
+                                            if (updated.isEmpty()) showBulkConfirmSheet = false
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                                Text(
+                                    text = "${qty}x",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextPrimary,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                )
+                                Surface(
+                                    color = ObsidianElevated,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clickable {
+                                            val updated = bulkCart.toMutableMap()
+                                            updated[nft.id] = (qty + 1).coerceAtMost(50)
+                                            bulkCart = updated
+                                        }
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Add, contentDescription = "Increase quantity", tint = AcidMint, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Cost & Wallet Summary
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Total NFTs", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text("$totalBulkUnits Editions", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Loyalty Bonus", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text("+$bonusLuna LUNA", style = MaterialTheme.typography.labelLarge, color = AmberGold)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Available USDT Balance", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(
+                                text = "${"%,.2f".format(availableBalance)} USDT",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (hasEnoughUsdt) NeonCyan else CoralCrimson
+                            )
+                        }
+                        HorizontalDivider(color = ObsidianBorder)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Total Payable", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(
+                                text = "${"%,.2f".format(totalBulkCostUsdt)} USDT",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = AcidMint
+                            )
+                        }
+                    }
+                }
+
+                if (!hasEnoughUsdt) {
+                    Surface(
+                        color = CoralCrimson.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "Need ${"%,.2f".format(totalBulkCostUsdt - availableBalance)} more USDT",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CoralCrimson,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                showBulkConfirmSheet = false
+                                onOpenWallet()
+                            }) {
+                                Text("Deposit USDT", color = NeonCyan, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = { showBulkConfirmSheet = false },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            onBulkBuy(selectedBulkPairs)
+                            showBulkConfirmSheet = false
+                            bulkCart = emptyMap()
+                            bulkNftLookup = emptyMap()
+                            bulkMode = false
+                        },
+                        enabled = !isBusy && hasEnoughUsdt,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AcidMint,
+                            contentColor = ObsidianVoid
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.7f)
+                            .height(50.dp)
+                            .testTag("confirm_bulk_buy_button")
+                    ) {
+                        Text(
+                            text = if (isBusy) "Processing..." else "Confirm Bulk Buy",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
             }
         }
     }
@@ -391,7 +947,7 @@ fun ExploreScreen(
         var tempChain by remember { mutableStateOf(filterState.blockchain) }
         var tempRarity by remember { mutableStateOf(filterState.rarity) }
         var tempListing by remember { mutableStateOf(filterState.listingType) }
-        var tempMaxPrice by remember { mutableDoubleStateOf(filterState.maxPrice) }
+        var tempMaxPrice by remember { mutableDoubleStateOf(filterState.maxPrice.coerceIn(50.0, 5000.0)) }
 
         ModalBottomSheet(
             onDismissRequest = { showFilterSheet = false },
@@ -417,7 +973,7 @@ fun ExploreScreen(
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Blockchain Network", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text("Network Tag", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NovaCatalog.blockchains.forEach { chain ->
                         FilterChip(
@@ -454,14 +1010,14 @@ fun ExploreScreen(
 
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    "Max Equivalent Price: ${"%.1f".format(tempMaxPrice)} ETH",
+                    "Max Price: ${"%,.0f".format(tempMaxPrice)} USDT",
                     style = MaterialTheme.typography.labelLarge,
                     color = NeonCyan
                 )
                 Slider(
                     value = tempMaxPrice.toFloat(),
                     onValueChange = { tempMaxPrice = it.toDouble() },
-                    valueRange = 0.5f..10f,
+                    valueRange = 50f..5000f,
                     colors = SliderDefaults.colors(thumbColor = NeonCyan, activeTrackColor = NeonCyan)
                 )
 
@@ -486,59 +1042,142 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun FeaturedDropBanner(
-    bannerTitle: String,
-    commissionPercent: Double,
-    onExploreFeatured: () -> Unit
-) {
-    Box(
+private fun LunaTopBannerSlider(slides: List<LunaTopSlide>) {
+    if (slides.isEmpty()) return
+    val pagerState = rememberPagerState(pageCount = { slides.size })
+
+    LaunchedEffect(slides.size) {
+        if (slides.size > 1) {
+            while (true) {
+                delay(4200L)
+                val next = (pagerState.currentPage + 1) % slides.size
+                pagerState.animateScrollToPage(next)
+            }
+        }
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(168.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
-            .clickable(onClick = onExploreFeatured)
-            .testTag("featured_drop_banner")
+            .testTag("luna_top_slider")
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_hero_nebula),
-            contentDescription = bannerTitle,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
-        )
-        Box(
+        HorizontalPager(
+            state = pagerState,
+            pageSpacing = 10.dp,
             modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(ObsidianVoid.copy(alpha = 0.92f), ObsidianVoid.copy(alpha = 0.35f))
-                    )
-                )
-        )
-        Column(
-            verticalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp)
-        ) {
-            Surface(
-                color = NeonCyan.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(8.dp)
+                .fillMaxWidth()
+                .height(166.dp)
+        ) { page ->
+            val slide = slides[page]
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(22.dp))
+                    .border(1.2.dp, slide.accent.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                    .clickable(onClick = slide.onClick)
+                    .testTag("top_slide_$page")
             ) {
-                Text(
-                    text = "FEATURED DROP • ${"%.1f".format(commissionPercent)}% FEE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NeonCyan,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                Image(
+                    painter = painterResource(id = slide.imageRes),
+                    contentDescription = slide.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    ObsidianVoid.copy(alpha = 0.94f),
+                                    ObsidianVoid.copy(alpha = 0.72f),
+                                    ObsidianVoid.copy(alpha = 0.25f)
+                                )
+                            )
+                        )
+                )
+                Column(
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = slide.accent.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.border(0.8.dp, slide.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(slide.icon, contentDescription = null, tint = slide.accent, modifier = Modifier.size(13.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = slide.badge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = slide.accent
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(NovaPillGradient)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = slide.ctaLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ObsidianVoid
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = slide.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = slide.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            Column {
-                Text(bannerTitle, style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                Text(
-                    "Explore verified 1/1 collectibles across Polygon, ETH, BNB & Solana",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    maxLines = 2
+        }
+
+        // Slide indicator dots
+        Row(
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            repeat(slides.size) { index ->
+                val active = pagerState.currentPage == index
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 3.dp)
+                        .height(6.dp)
+                        .width(if (active) 20.dp else 6.dp)
+                        .clip(CircleShape)
+                        .background(if (active) NeonCyan else ObsidianBorder)
                 )
             }
         }
@@ -548,15 +1187,27 @@ private fun FeaturedDropBanner(
 @Composable
 fun NftMarketplaceCard(
     nft: NftItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    bulkMode: Boolean = false,
+    bulkEligible: Boolean = true,
+    selectedQty: Int = 0,
+    onToggleBulkSelect: () -> Unit = {},
+    onChangeBulkQty: (Int) -> Unit = {}
 ) {
+    val isSelected = bulkMode && selectedQty > 0
     Surface(
         color = ObsidianCard,
         shape = RoundedCornerShape(20.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, ObsidianBorder, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .border(
+                width = if (isSelected) 2.dp else 1.dp,
+                color = if (isSelected) AcidMint else ObsidianBorder,
+                shape = RoundedCornerShape(20.dp)
+            )
+            .clickable {
+                if (bulkMode) onToggleBulkSelect() else onClick()
+            }
             .testTag("nft_card_${nft.id}")
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
@@ -572,6 +1223,39 @@ fun NftMarketplaceCard(
                     contentDescription = nft.title,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (bulkMode && bulkEligible) {
+                    Surface(
+                        color = if (isSelected) AcidMint else ObsidianVoid.copy(alpha = 0.82f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(6.dp)
+                            .border(
+                                1.dp,
+                                if (isSelected) AcidMint else AcidMint.copy(alpha = 0.65f),
+                                RoundedCornerShape(10.dp)
+                            )
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
+                                contentDescription = if (isSelected) "Selected for bulk buy" else "Add to bulk order",
+                                tint = if (isSelected) ObsidianVoid else AcidMint,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = if (isSelected) "${selectedQty}x" else "Add",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isSelected) ObsidianVoid else AcidMint
+                            )
+                        }
+                    }
+                }
                 Surface(
                     color = ObsidianVoid.copy(alpha = 0.8f),
                     shape = RoundedCornerShape(8.dp),
@@ -640,10 +1324,59 @@ fun NftMarketplaceCard(
                     )
                     val shown = if (nft.listingType == "AUCTION" && nft.highestBid > 0) nft.highestBid else nft.priceCrypto
                     Text(
-                        text = "${"%.2f".format(shown)} ${nft.currencySymbol}",
+                        text = "${"%,.2f".format(shown)} USDT",
                         style = MaterialTheme.typography.labelLarge,
-                        color = NeonCyan
+                        color = AcidMint
                     )
+                }
+            }
+            if (isSelected) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    color = AcidMint.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    ) {
+                        Surface(
+                            color = ObsidianCard,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clickable { onChangeBulkQty(selectedQty - 1) }
+                                .testTag("bulk_qty_minus_${nft.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Text(
+                            text = "${selectedQty}x • ${"%,.0f".format(nft.priceCrypto * selectedQty)} USDT",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AcidMint,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            color = AcidMint,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clickable { onChangeBulkQty((selectedQty + 1).coerceAtMost(50)) }
+                                .testTag("bulk_qty_plus_${nft.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Increase quantity", tint = ObsidianVoid, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -689,4 +1422,3 @@ private fun ExploreQuickTile(
         }
     }
 }
-
