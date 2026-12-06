@@ -210,7 +210,7 @@ fun ReserveScreen(
                                 color = AcidMint
                             )
                             Text(
-                                text = "Reserve your NFT and sell it within 24 hours to earn an extra +${"%.1f".format(reserve24hProfitPercent)}% USDT profit straight into your Withdrawable Earnings.",
+                                text = "Reserve an NFT once per 24 hours and sell within 24H to earn an extra +${"%.1f".format(reserve24hProfitPercent)}% USDT profit in Withdrawable Earnings.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextSecondary
                             )
@@ -321,8 +321,16 @@ fun ReserveScreen(
                     }
                 } else {
                     items(filteredNfts, key = { it.id }) { nft ->
-                        val usdValue = nft.priceCrypto * NovaCatalog.usdPricePerToken(nft.currencySymbol)
-                        val alreadyReserved = reservations.any { it.nftId == nft.id && it.status == "RESERVED" }
+                        val alreadyReserved = reservations.any {
+                            (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) && it.status == "RESERVED"
+                        }
+                        val recent24hRes = if (!alreadyReserved) {
+                            reservations.firstOrNull {
+                                (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
+                                    it.isWithin24Hours(nowMillis)
+                            }
+                        } else null
+                        val isBlocked = alreadyReserved || recent24hRes != null
 
                         Surface(
                             color = ObsidianCard,
@@ -381,29 +389,45 @@ fun ReserveScreen(
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .background(
-                                            brush = if (alreadyReserved) {
+                                            brush = if (isBlocked) {
                                                 SolidColor(ObsidianElevated)
                                             } else {
                                                 NovaPillGradient
                                             }
                                         )
-                                        .clickable(enabled = !isBusy && !alreadyReserved && profile != null) {
+                                        .clickable(enabled = !isBusy && !isBlocked && profile != null) {
                                             reservingNft = nft
                                         }
                                         .testTag("reserve_nft_button_${nft.id}")
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = if (alreadyReserved) Icons.Rounded.BookmarkAdded else Icons.Rounded.Gavel,
+                                            imageVector = when {
+                                                alreadyReserved -> Icons.Rounded.BookmarkAdded
+                                                recent24hRes != null -> Icons.Rounded.Timer
+                                                else -> Icons.Rounded.Gavel
+                                            },
                                             contentDescription = null,
-                                            tint = if (alreadyReserved) AcidMint else ObsidianVoid,
+                                            tint = when {
+                                                alreadyReserved -> AcidMint
+                                                recent24hRes != null -> AmberGold
+                                                else -> ObsidianVoid
+                                            },
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (alreadyReserved) "Reserved in My Reserves" else "Reserve / Place Offer",
+                                            text = when {
+                                                alreadyReserved -> "Reserved in My Reserves"
+                                                recent24hRes != null -> "24H Limit • Wait ${formatRemaining24h(recent24hRes.remaining24hMillis(nowMillis))}"
+                                                else -> "Reserve / Place Offer"
+                                            },
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = if (alreadyReserved) AcidMint else ObsidianVoid
+                                            color = when {
+                                                alreadyReserved -> AcidMint
+                                                recent24hRes != null -> AmberGold
+                                                else -> ObsidianVoid
+                                            }
                                         )
                                     }
                                 }
@@ -517,14 +541,21 @@ fun ReserveScreen(
                                         )
                                     }
                                 } else {
+                                    val cooldownRes = reservations.firstOrNull {
+                                        (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
+                                            it.isWithin24Hours(nowMillis)
+                                    }
+                                    val onCooldown = cooldownRes != null
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(46.dp)
                                             .clip(RoundedCornerShape(22.dp))
-                                            .background(NovaPillGradient)
-                                            .clickable(enabled = !isBusy && profile != null) {
+                                            .background(
+                                                brush = if (onCooldown) SolidColor(ObsidianElevated) else NovaPillGradient
+                                            )
+                                            .clickable(enabled = !isBusy && !onCooldown && profile != null) {
                                                 if (profile != null) {
                                                     onReserveOwnedNft(profile, nft)
                                                     selectedSubTab = 2
@@ -533,12 +564,21 @@ fun ReserveScreen(
                                             .testTag("reserve_owned_nft_btn_${nft.id}")
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Rounded.Timer, contentDescription = null, tint = ObsidianVoid, modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                Icons.Rounded.Timer,
+                                                contentDescription = null,
+                                                tint = if (onCooldown) AmberGold else ObsidianVoid,
+                                                modifier = Modifier.size(18.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Reserve for 24H Profit (+${"%.1f".format(reserve24hProfitPercent)}%)",
+                                                text = if (onCooldown && cooldownRes != null) {
+                                                    "24H Limit • Wait ${formatRemaining24h(cooldownRes.remaining24hMillis(nowMillis))}"
+                                                } else {
+                                                    "Reserve for 24H Profit (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                                },
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = ObsidianVoid
+                                                color = if (onCooldown) AmberGold else ObsidianVoid
                                             )
                                         }
                                     }

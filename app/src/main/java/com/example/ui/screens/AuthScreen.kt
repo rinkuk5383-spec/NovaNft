@@ -101,6 +101,7 @@ private val NovaPillGradient = Brush.horizontalGradient(
 @Composable
 fun AuthScreen(
     localStore: LocalNovaStore,
+    initialReferralCode: String? = null,
     onSubmitRegistration: (RegistrationDraft?) -> Unit,
     onLocalAuthSuccess: (String) -> Unit,
     onGoogleAuthSuccess: () -> Unit
@@ -109,7 +110,7 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isSignUpMode by remember { mutableStateOf(false) }
+    var isSignUpMode by remember { mutableStateOf(!initialReferralCode.isNullOrBlank()) }
     var isHindi by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showForgotPasswordDialog by remember { mutableStateOf(false) }
@@ -135,7 +136,7 @@ fun AuthScreen(
     var verificationCodeInput by remember { mutableStateOf("") }
     var generatedOtp by remember { mutableStateOf<String?>(null) }
     var otpCountdown by remember { mutableIntStateOf(0) }
-    var referralCodeInput by remember { mutableStateOf("") }
+    var referralCodeInput by remember { mutableStateOf(initialReferralCode?.trim()?.uppercase().orEmpty()) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(

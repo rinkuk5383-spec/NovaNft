@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AddAlert
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -68,10 +70,12 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun MarketStatsScreen(
     alertsState: UiState<List<PriceAlert>>,
+    onBack: () -> Unit = {},
     onAddAlert: (collectionName: String, targetFloorEth: Double, condition: String) -> Unit,
     onToggleAlert: (PriceAlert, Boolean) -> Unit,
     onDeleteAlert: (String) -> Unit
 ) {
+    BackHandler(onBack = onBack)
     var timeframe by remember { mutableStateOf("24H") }
     var showAddAlertDialog by remember { mutableStateOf(false) }
 
@@ -83,9 +87,33 @@ fun MarketStatsScreen(
             .background(ObsidianVoid)
     ) {
         item {
-            Column {
-                Text("Live Market Pulse", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
-                Text("Real-time volume, floor tracking & price alerts", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                ) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.testTag("market_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back to Home",
+                            tint = NeonCyan
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Live Market Pulse", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                    Text("Real-time volume, floor tracking & price alerts", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                }
             }
         }
 

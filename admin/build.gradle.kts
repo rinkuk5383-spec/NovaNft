@@ -25,7 +25,8 @@ android {
   sourceSets {
     getByName("main") {
       kotlin.directories.add("../app/src/main/java/com/example/data")
-      kotlin.directories.add("../app/src/main/java/com/example/ui")
+      kotlin.directories.add("../app/src/main/java/com/example/ui/theme")
+      kotlin.directories.add("../app/src/main/java/com/example/ui/components")
       res.directories.add("../app/src/main/res")
     }
   }

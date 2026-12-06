@@ -1030,6 +1030,33 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
+    fun updateUserProfile(
+        uid: String,
+        displayName: String,
+        username: String?,
+        phoneNumber: String?,
+        countryCode: String?
+    ): Result<Unit> = synchronized(lock) {
+        val cleanName = displayName.trim().take(60)
+        if (cleanName.isBlank()) {
+            return Result.failure(IllegalArgumentException("Display name cannot be empty."))
+        }
+        val cleanUsername = username?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }?.take(40)
+        val cleanPhone = phoneNumber?.trim()?.takeIf { it.isNotBlank() }?.take(24)
+        val cleanCountry = countryCode?.trim()?.takeIf { it.isNotBlank() }?.take(64)
+        updateUserLocked(uid) { current ->
+            current.copy(
+                displayName = cleanName,
+                username = cleanUsername ?: current.username,
+                phoneNumber = cleanPhone ?: current.phoneNumber,
+                countryCode = cleanCountry ?: current.countryCode,
+                updatedAt = Timestamp.now()
+            )
+        }
+        persistLocked()
+        Result.success(Unit)
+    }
+
     fun redeemReward(uid: String, profile: UserProfile, reward: RewardOption): Result<String> = synchronized(lock) {
         if (profile.novaPoints < reward.costPoints) {
             return Result.failure(IllegalArgumentException("Not enough reward points."))

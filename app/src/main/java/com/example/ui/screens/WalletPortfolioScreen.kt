@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -112,6 +113,7 @@ fun WalletPortfolioScreen(
     onDepositFunds: (symbol: String, amount: Double, sourceMethod: String, chain: String) -> Unit,
     onWithdrawFunds: (symbol: String, amount: Double, destination: String, chain: String) -> Unit,
     onOpenMint: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onNotify: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -274,13 +276,16 @@ fun WalletPortfolioScreen(
                             Text("USDT QR", color = TextPrimary)
                         }
                         OutlinedButton(
-                            onClick = onOpenWalletConnect,
+                            onClick = onOpenHistory,
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.weight(1f)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("wallet_history_button")
                         ) {
-                            Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = NeonViolet, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Link", color = TextPrimary)
+                            Text("History", color = AmberGold, maxLines = 1)
                         }
                     }
                 }
@@ -438,106 +443,22 @@ fun WalletPortfolioScreen(
             }
         }
 
-        // Separate Trading / Deposit Balance Card (USDT Only — For Buying & Bidding NFTs)
-        item {
-            Text("Trading & Deposit Balance (USDT Only)", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-        }
-
-        item {
-            Surface(
-                color = ObsidianCard,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-                    .testTag("usdt_only_balance_card")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(NeonCyan.copy(alpha = 0.16f))
-                                .border(1.dp, NeonCyan.copy(alpha = 0.6f), CircleShape)
-                        ) {
-                            Text(
-                                text = "₮",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = NeonCyan
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("USDT Trading Wallet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.Rounded.Verified, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
-                            }
-                            Text(
-                                "Used to buy, bid & reserve NFTs (TRC20 • BEP20 • ERC20)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "${"%,.2f".format(usdtBalance)} USDT",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = NeonCyan
-                        )
-                        Text(
-                            text = "Non-withdrawable",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            Text("My NFT Collection (${ownedNfts.size})", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-        }
-
-        if (ownedNfts.isEmpty()) {
+        if (ownedNfts.isNotEmpty()) {
             item {
-                Surface(
-                    color = ObsidianCard,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Text("Your LunaVault Is Ready", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "Purchase or reserve a collectible with USDT from Home.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
-                    }
-                }
+                Text("My NFT Collection (${ownedNfts.size})", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
             }
-        } else {
             items(ownedNfts, key = { it.id }) { nft ->
                 val active24hReserve = reservations.firstOrNull {
                     (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
                         (it.status == "RESERVED" || it.status == "COMPLETED") &&
                         it.isWithin24Hours()
                 }
+                val cooldown24hReserve = if (active24hReserve == null) {
+                    reservations.firstOrNull {
+                        (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
+                            it.isWithin24Hours()
+                    }
+                } else null
                 Surface(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(18.dp),
@@ -597,12 +518,21 @@ fun WalletPortfolioScreen(
                             if (active24hReserve == null && reserve24hProfitPercent > 0.0) {
                                 OutlinedButton(
                                     onClick = { onReserveOwnedNft(nft) },
+                                    enabled = cooldown24hReserve == null,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("wallet_reserve_24h_${nft.id}")
                                 ) {
-                                    Text("24H Reserve (+${"%.0f".format(reserve24hProfitPercent)}%)", color = NeonCyan, maxLines = 1)
+                                    Text(
+                                        text = if (cooldown24hReserve != null) {
+                                            "Wait ${formatRemaining24h(cooldown24hReserve.remaining24hMillis())}"
+                                        } else {
+                                            "24H Reserve (+${"%.0f".format(reserve24hProfitPercent)}%)"
+                                        },
+                                        color = if (cooldown24hReserve != null) AmberGold else NeonCyan,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                             Button(
@@ -639,7 +569,19 @@ fun WalletPortfolioScreen(
         }
 
         item {
-            Text("USDT Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("USDT Transaction History", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                TextButton(
+                    onClick = onOpenHistory,
+                    modifier = Modifier.testTag("wallet_full_history_button")
+                ) {
+                    Text("Full History →", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+            }
             Spacer(modifier = Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(listOf("ALL", "DEPOSIT", "WITHDRAW", "PURCHASE", "SALE", "BID", "SEND", "REWARD")) { type ->

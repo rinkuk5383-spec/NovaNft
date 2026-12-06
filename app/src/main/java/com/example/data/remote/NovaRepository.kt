@@ -983,6 +983,41 @@ class NovaRepository(
         }
     }
 
+    suspend fun updateUserProfile(
+        displayName: String,
+        username: String?,
+        phoneNumber: String?,
+        countryCode: String?
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: "unauthenticated"
+        val path = "users/$uid"
+        return try {
+            val authedUid = requireUserId()
+            val cleanName = displayName.trim().take(60)
+            require(cleanName.isNotBlank()) { "Display name cannot be empty." }
+            val updates = mutableMapOf<String, Any>(
+                "displayName" to cleanName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            username?.trim()?.removePrefix("@")?.takeIf { it.isNotBlank() }?.take(40)?.let {
+                updates["username"] = it
+            }
+            phoneNumber?.trim()?.takeIf { it.isNotBlank() }?.take(24)?.let {
+                updates["phoneNumber"] = it
+            }
+            countryCode?.trim()?.takeIf { it.isNotBlank() }?.take(64)?.let {
+                updates["countryCode"] = it
+            }
+            db.collection("users").document(authedUid).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun addPriceAlert(collectionName: String, targetFloorEth: Double, condition: String): Result<Unit> {
         val uid = auth.currentUser?.uid ?: "unauthenticated"
         val docRef = db.collection("users").document(uid).collection("price_alerts").document()

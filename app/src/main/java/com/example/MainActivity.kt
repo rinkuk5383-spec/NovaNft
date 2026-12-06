@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,11 +61,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
@@ -110,14 +114,17 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.ui.screens.ReserveScreen
 import com.example.ui.screens.StakeScreen
+import com.example.ui.screens.TransactionHistoryScreen
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 const val ROUTE_EXPLORE = "explore"
 const val ROUTE_EARN = "earn"
 const val ROUTE_RESERVE = "reserve"
 const val ROUTE_MARKET = "market"
+const val ROUTE_HISTORY = "history"
 const val ROUTE_CREATE = "create"
 const val ROUTE_WALLET = "wallet"
 const val ROUTE_REWARDS = "rewards"
@@ -145,16 +152,68 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialReferralCode = intent?.data?.getQueryParameter("ref")?.trim()?.takeIf { it.isNotEmpty() }
         setContent {
             NovaNftTheme {
-                AppNavigation()
+                var showSplash by remember { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    delay(5000L)
+                    showSplash = false
+                }
+                if (showSplash) {
+                    LunaSplashScreen()
+                } else {
+                    AppNavigation(initialReferralCode = initialReferralCode)
+                }
             }
         }
     }
 }
 
 @Composable
-fun AppNavigation() {
+private fun LunaSplashScreen() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid)
+            .testTag("luna_splash_screen")
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier.padding(32.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.ic_novanft_foreground),
+                contentDescription = "LunaNFT",
+                modifier = Modifier
+                    .size(116.dp)
+                    .clip(RoundedCornerShape(28.dp))
+            )
+            Text(
+                text = "LunaNFT",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = TextPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            CircularProgressIndicator(
+                color = NeonCyan,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(32.dp)
+            )
+            Text(
+                text = "Processing Loading...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+fun AppNavigation(initialReferralCode: String? = null) {
     val context = LocalContext.current
     val localStore = remember(context) { LocalNovaStore.getInstance(context) }
 
@@ -184,6 +243,7 @@ fun AppNavigation() {
     if (activeUid == null) {
         AuthScreen(
             localStore = localStore,
+            initialReferralCode = initialReferralCode,
             onSubmitRegistration = { draft -> pendingRegistration = draft },
             onLocalAuthSuccess = { /* activeLocalUid flow updates automatically */ },
             onGoogleAuthSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser }
@@ -391,6 +451,22 @@ private fun NovaAuthenticatedShell(
                 .background(ObsidianVoid)
         ) {
             val useRail = maxWidth >= 600.dp
+            val navigateToTab: (String) -> Unit = { route ->
+                if (route == ROUTE_EXPLORE) {
+                    if (!navController.popBackStack(ROUTE_EXPLORE, inclusive = false)) {
+                        navController.navigate(ROUTE_EXPLORE) {
+                            popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                } else {
+                    navController.navigate(route) {
+                        popUpTo(ROUTE_EXPLORE) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                }
+            }
 
             Scaffold(
                 containerColor = ObsidianVoid,
@@ -405,13 +481,7 @@ private fun NovaAuthenticatedShell(
                                 val selected = currentRoute == tab.route
                                 NavigationBarItem(
                                     selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
+                                    onClick = { navigateToTab(tab.route) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -449,13 +519,7 @@ private fun NovaAuthenticatedShell(
                                 val selected = currentRoute == tab.route
                                 NavigationRailItem(
                                     selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
+                                    onClick = { navigateToTab(tab.route) },
                                     icon = {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -556,12 +620,12 @@ private fun NovaAuthenticatedShell(
                                         }
                                     },
                                     onOpenWallet = {
-                                        navController.navigate(ROUTE_WALLET) {
-                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        navigateToTab(ROUTE_WALLET)
                                     },
+                                    onOpenHistory = {
+                                        navController.navigate(ROUTE_HISTORY) { launchSingleTop = true }
+                                    },
+                                    reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     isBusy = isBusy,
                                     onBulkBuy = { selections ->
                                         if (profile != null) {
@@ -576,7 +640,9 @@ private fun NovaAuthenticatedShell(
                                     ownedNfts = ownedNfts,
                                     stakes = activeStakes,
                                     isBusy = isBusy,
-                                    onStakeInPool = viewModel::stakeInPool,
+                                    onStakeInPool = { p, pool, type, label, pts, days ->
+                                        viewModel.stakeInPool(p, pool, type, label, pts, days)
+                                    },
                                     onClaimRewards = viewModel::claimStakeLoyaltyPoints,
                                     onUnstake = viewModel::unstakeFromPool
                                 )
@@ -605,7 +671,22 @@ private fun NovaAuthenticatedShell(
                                     alertsState = alertsState,
                                     onAddAlert = viewModel::addPriceAlert,
                                     onToggleAlert = viewModel::togglePriceAlert,
-                                    onDeleteAlert = viewModel::deletePriceAlert
+                                    onDeleteAlert = viewModel::deletePriceAlert,
+                                    onBack = {
+                                        if (!navController.popBackStack()) {
+                                            navigateToTab(ROUTE_EXPLORE)
+                                        }
+                                    }
+                                )
+                            }
+                            composable(ROUTE_HISTORY) {
+                                TransactionHistoryScreen(
+                                    transactionsState = transactionsState,
+                                    onBack = {
+                                        if (!navController.popBackStack()) {
+                                            navigateToTab(ROUTE_EXPLORE)
+                                        }
+                                    }
                                 )
                             }
                             composable(ROUTE_CREATE) {
@@ -681,11 +762,10 @@ private fun NovaAuthenticatedShell(
                                         }
                                     },
                                     onOpenMint = {
-                                        navController.navigate(ROUTE_REWARDS) {
-                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        navigateToTab(ROUTE_REWARDS)
+                                    },
+                                    onOpenHistory = {
+                                        navController.navigate(ROUTE_HISTORY) { launchSingleTop = true }
                                     },
                                     onNotify = { msg ->
                                         scope.launch { snackbarHostState.showSnackbar(msg) }
@@ -706,11 +786,13 @@ private fun NovaAuthenticatedShell(
                                         navController.navigate(ROUTE_MARKET) { launchSingleTop = true }
                                     },
                                     onOpenMintNft = {
-                                        navController.navigate(ROUTE_WALLET) {
-                                            popUpTo(ROUTE_EXPLORE) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        navigateToTab(ROUTE_WALLET)
+                                    },
+                                    onOpenHistory = {
+                                        navController.navigate(ROUTE_HISTORY) { launchSingleTop = true }
+                                    },
+                                    onUpdateProfile = { name, uname, phone, code ->
+                                        viewModel.updateUserProfile(name, uname, phone, code)
                                     },
                                     onApplyReferralCode = viewModel::applyReferralCode,
                                     onUpdateSecurity = { bio, pin ->

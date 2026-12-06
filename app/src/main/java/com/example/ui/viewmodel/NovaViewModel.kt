@@ -510,6 +510,30 @@ class NovaViewModel(
         }
     }
 
+    fun updateUserProfile(
+        displayName: String,
+        username: String?,
+        phoneNumber: String?,
+        countryCode: String?,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val result = if (isCloudBacked) {
+                repository!!.updateUserProfile(displayName, username, phoneNumber, countryCode)
+            } else {
+                localStore.updateUserProfile(currentUserId, displayName, username, phoneNumber, countryCode)
+            }
+            result.onSuccess {
+                _statusMessage.value = "Profile updated successfully"
+                onSuccess()
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to update profile"
+            }
+            _isBusy.value = false
+        }
+    }
+
     fun claimDailyCheckIn(profile: UserProfile) {
         viewModelScope.launch {
             val base = platformConfig.value.dailyCheckInPoints
@@ -672,24 +696,18 @@ class NovaViewModel(
         pool: StakePool,
         assetType: String,
         assetLabel: String,
-        novaAmount: Long
+        novaAmount: Long,
+        durationDays: Int = pool.durationDays
     ) {
         if (!checkAllowed(masterSettings.value.vaultsEnabled, "NFT Vaults")) return
         viewModelScope.launch {
             _isBusy.value = true
-            if (assetType == "NOVA" && novaAmount > profile.novaPoints) {
-                _statusMessage.value = "Select an owned NFT to vault"
-                _isBusy.value = false
-                return@launch
-            }
-            vaultFeaturesStore.createStake(currentUserId, pool, assetType, assetLabel, novaAmount)
+            val safeDays = durationDays.coerceAtLeast(1)
+            vaultFeaturesStore.createStake(currentUserId, pool, assetType, assetLabel, novaAmount, safeDays)
                 .onSuccess {
-                    if (assetType == "NOVA" && !isCloudBacked) {
-                        localStore.adminAdjustUserPoints(currentUserId, (profile.novaPoints - novaAmount).coerceAtLeast(0L))
-                    }
-                    _statusMessage.value = "Vaulted $assetLabel in ${pool.name}"
+                    _statusMessage.value = "Staked $assetLabel in ${pool.name} for $safeDays day(s) (Unlimited Staking)"
                 }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Vaulting failed" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Staking failed" }
             _isBusy.value = false
         }
     }

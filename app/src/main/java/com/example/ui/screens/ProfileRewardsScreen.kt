@@ -21,15 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.AppMasterSettings
@@ -68,9 +76,13 @@ import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
+import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+
+private const val APP_REFER_DOWNLOAD_BASE_URL =
+    "https://ais-pre-2ol5eebvdiii2csx6ceuq5-1021748080201.asia-east1.run.app/?ref="
 
 @Composable
 fun ProfileRewardsScreen(
@@ -84,6 +96,8 @@ fun ProfileRewardsScreen(
     onOpenWalletConnect: () -> Unit,
     onOpenMarketStats: () -> Unit = {},
     onOpenMintNft: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    onUpdateProfile: (displayName: String, username: String?, phoneNumber: String?, countryCode: String?) -> Unit = { _, _, _, _ -> },
     onApplyReferralCode: (UserProfile, String) -> Unit,
     onUpdateSecurity: (biometricEnabled: Boolean, newPin: String?) -> Unit,
     onSignOut: () -> Unit,
@@ -92,6 +106,7 @@ fun ProfileRewardsScreen(
     val context = LocalContext.current
     var referralInput by remember { mutableStateOf("") }
     var showPinSetupDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
 
     val tier = remember(ownedCount, txCount, profile?.novaPoints) {
         NovaVaultFeaturesStore.computeCollectorTier(ownedCount, txCount, profile?.novaPoints ?: 0L)
@@ -163,6 +178,12 @@ fun ProfileRewardsScreen(
                                 )
                             }
                         }
+                        IconButton(
+                            onClick = { showEditProfileDialog = true },
+                            modifier = Modifier.testTag("edit_profile_button")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit profile", tint = NeonCyan)
+                        }
                         IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
                             Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = CoralCrimson)
                         }
@@ -197,24 +218,51 @@ fun ProfileRewardsScreen(
                         MineMetricPill("Earnings", "$${"%.0f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)}", NeonViolet, Modifier.weight(1f))
                     }
 
+                    Button(
+                        onClick = { showEditProfileDialog = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan.copy(alpha = 0.16f), contentColor = NeonCyan),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_edit_cta_button")
+                    ) {
+                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Edit Profile", fontWeight = FontWeight.Bold)
+                    }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = onOpenHistory,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("profile_open_history_button")
+                        ) {
+                            Icon(Icons.Rounded.History, contentDescription = null, tint = AmberGold, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("History", color = AmberGold, maxLines = 1)
+                        }
                         OutlinedButton(
                             onClick = onOpenMarketStats,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("mine_open_market_button")
                         ) {
-                            Text("Market Stats", color = NeonCyan)
+                            Text("Market", color = NeonCyan, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = onOpenMintNft,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("profile_open_assets_button")
                         ) {
-                            Text("My Assets", color = AcidMint)
+                            Text("Assets", color = AcidMint, maxLines = 1)
                         }
                     }
                 }
@@ -242,6 +290,8 @@ fun ProfileRewardsScreen(
                         ReferralStatTile("NFT Sales", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                         ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
+                    val referCode = profile?.referralCode ?: "LUNA0000"
+                    val referDownloadLink = "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(14.dp),
@@ -253,25 +303,76 @@ fun ProfileRewardsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("YOUR INVITE CODE", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                                Text(profile?.referralCode ?: "LUNA0000", style = MaterialTheme.typography.titleLarge, color = NeonCyan)
+                                Text(referCode, style = MaterialTheme.typography.titleLarge, color = NeonCyan)
                             }
                             IconButton(onClick = {
-                                val code = profile?.referralCode ?: return@IconButton
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(ClipData.newPlainText("Referral Code", code))
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Referral Code", referCode))
                                 onNotify("Referral code copied")
                             }) {
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy referral code", tint = NeonCyan)
                             }
-                            IconButton(onClick = {
-                                val code = profile?.referralCode ?: return@IconButton
-                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "Join me on LunaNFT USDT Marketplace! Use code $code to earn USDT referral rewards: https://lunanft.app/invite/$code")
+                        }
+                    }
+
+                    // Dedicated Shareable App Download Referral Link
+                    Surface(
+                        color = ObsidianElevated,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                            .testTag("refer_download_link_card")
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(Icons.Rounded.Link, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
+                                Text("REFER DOWNLOAD LINK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AcidMint)
+                            }
+                            Text(
+                                text = referDownloadLink,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT Refer Link", referDownloadLink))
+                                        onNotify("Refer download link copied")
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("copy_refer_link_button")
+                                ) {
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Copy Link", color = NeonCyan, style = MaterialTheme.typography.labelMedium)
                                 }
-                                context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Invite"))
-                            }) {
-                                Icon(Icons.Rounded.Share, contentDescription = "Share invite link", tint = AcidMint)
+                                Button(
+                                    onClick = {
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                "Download LunaNFT using my referral link and earn USDT bonus!\n$referDownloadLink\nInvite Code: $referCode"
+                                            )
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Refer Link"))
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("share_refer_link_button")
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text("Share Link", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
@@ -429,6 +530,87 @@ fun ProfileRewardsScreen(
             onPinVerifiedOrSet = { pin ->
                 onUpdateSecurity(profile?.biometricEnabled == true, pin)
                 showPinSetupDialog = false
+            }
+        )
+    }
+
+    if (showEditProfileDialog && profile != null) {
+        var nameInput by remember(profile) { mutableStateOf(profile.displayName) }
+        var usernameInput by remember(profile) { mutableStateOf(profile.username.orEmpty()) }
+        var countryInput by remember(profile) { mutableStateOf(profile.countryCode ?: "+91") }
+        var phoneInput by remember(profile) { mutableStateOf(profile.phoneNumber.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { showEditProfileDialog = false },
+            containerColor = ObsidianSurface,
+            title = { Text("Edit Profile", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("Full Name *") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_profile_name_input")
+                    )
+                    OutlinedTextField(
+                        value = usernameInput,
+                        onValueChange = { usernameInput = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '.' } },
+                        label = { Text("Username") },
+                        prefix = { Text("@", color = NeonCyan) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("edit_profile_username_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = countryInput,
+                            onValueChange = { countryInput = it.take(10) },
+                            label = { Text("Code") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.38f)
+                        )
+                        OutlinedTextField(
+                            value = phoneInput,
+                            onValueChange = { phoneInput = it.filter { ch -> ch.isDigit() || ch == ' ' || ch == '-' }.take(20) },
+                            label = { Text("Phone Number") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(0.62f)
+                                .testTag("edit_profile_phone_input")
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (nameInput.trim().isNotBlank()) {
+                            onUpdateProfile(
+                                nameInput.trim(),
+                                usernameInput.trim().ifBlank { null },
+                                phoneInput.trim().ifBlank { null },
+                                countryInput.trim().ifBlank { null }
+                            )
+                            showEditProfileDialog = false
+                        } else {
+                            onNotify("Please enter your name")
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("save_profile_button")
+                ) {
+                    Text("Save Changes", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditProfileDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
             }
         )
     }

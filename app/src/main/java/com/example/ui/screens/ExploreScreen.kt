@@ -42,6 +42,8 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gavel
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
@@ -115,6 +117,9 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class LunaTopSlide(
     val id: String,
@@ -148,10 +153,13 @@ fun ExploreScreen(
     onOpenMarket: () -> Unit = {},
     onOpenRewards: () -> Unit = {},
     onOpenWallet: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
+    reserve24hProfitPercent: Double = 8.0,
     isBusy: Boolean = false,
     onBulkBuy: (List<Pair<NftItem, Int>>) -> Unit = {}
 ) {
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showNoticeBoardSheet by remember { mutableStateOf(false) }
     var bulkMode by remember { mutableStateOf(false) }
     var bulkCart by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var bulkNftLookup by remember { mutableStateOf<Map<String, NftItem>>(emptyMap()) }
@@ -302,30 +310,68 @@ fun ExploreScreen(
                     }
                 }
 
-                Surface(
-                    color = ObsidianCard,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenWallet)
-                        .testTag("explore_wallet_chip")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .border(
+                                1.dp,
+                                if (announcements.isNotEmpty()) NeonCyan.copy(alpha = 0.65f) else ObsidianBorder,
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable { showNoticeBoardSheet = true }
+                            .testTag("home_notice_board_bell")
                     ) {
-                        Icon(
-                            Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = "USDT balance",
-                            tint = AcidMint,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = profile?.let { "${"%,.2f".format(it.usdcBalance)} USDT" } ?: "0.00 USDT",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = TextPrimary
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = "Notice Board",
+                                tint = NeonCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            if (announcements.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 8.dp, end = 8.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(CoralCrimson)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenWallet)
+                            .testTag("explore_wallet_chip")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = "USDT balance",
+                                tint = AcidMint,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = profile?.let { "${"%,.2f".format(it.usdcBalance)} USDT" } ?: "0.00 USDT",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -336,10 +382,10 @@ fun ExploreScreen(
             LunaTopBannerSlider(slides = topSlides)
         }
 
-        // Quick Actions Bar (Reserve, Stake, Mint, Market)
+        // Quick Actions Bar (Reserve, Vaults, History, Market, Profile)
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ExploreQuickTile(
@@ -357,11 +403,11 @@ fun ExploreScreen(
                     modifier = Modifier.weight(1f).testTag("home_quick_stake")
                 )
                 ExploreQuickTile(
-                    icon = Icons.Rounded.Person,
-                    label = "Profile",
-                    accent = AmberGold,
-                    onClick = onOpenRewards,
-                    modifier = Modifier.weight(1f).testTag("home_quick_profile")
+                    icon = Icons.Rounded.History,
+                    label = "History",
+                    accent = NeonCyan,
+                    onClick = onOpenHistory,
+                    modifier = Modifier.weight(1f).testTag("home_quick_history")
                 )
                 ExploreQuickTile(
                     icon = Icons.AutoMirrored.Rounded.ShowChart,
@@ -370,6 +416,134 @@ fun ExploreScreen(
                     onClick = onOpenMarket,
                     modifier = Modifier.weight(1f).testTag("home_quick_market")
                 )
+                ExploreQuickTile(
+                    icon = Icons.Rounded.Person,
+                    label = "Profile",
+                    accent = AmberGold,
+                    onClick = onOpenRewards,
+                    modifier = Modifier.weight(1f).testTag("home_quick_profile")
+                )
+            }
+        }
+
+        // Notice Board Card (Live Admin Notices + Official Platform Updates)
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .clickable { showNoticeBoardSheet = true }
+                    .testTag("home_notice_board_card")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                color = NeonCyan.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Campaign,
+                                        contentDescription = "Notice Board",
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Notice Board",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Surface(
+                                color = if (announcements.isNotEmpty()) CoralCrimson.copy(alpha = 0.18f) else AcidMint.copy(alpha = 0.16f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = if (announcements.isNotEmpty()) "${announcements.size} Live" else "Official",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (announcements.isNotEmpty()) CoralCrimson else AcidMint,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "View All →",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = NeonCyan
+                        )
+                    }
+
+                    if (announcements.isNotEmpty()) {
+                        announcements.take(2).forEach { ann ->
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                    Text(
+                                        text = ann.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AmberGold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = ann.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Surface(
+                            color = ObsidianElevated,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "24H Reserve Profit: +${"%.1f".format(reserve24hProfitPercent)}% USDT Bonus",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                                Text(
+                                    text = "100% USDT Marketplace • 1 reserve per NFT every 24H • Unlimited Staking available for any duration.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1019,6 +1193,162 @@ fun ExploreScreen(
                 ) {
                     Text("Apply Filters", style = MaterialTheme.typography.titleMedium)
                 }
+                Spacer(modifier = Modifier.height(20.dp))
+            }
+        }
+    }
+
+    if (showNoticeBoardSheet) {
+        val dateFormatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US) }
+        ModalBottomSheet(
+            onDismissRequest = { showNoticeBoardSheet = false },
+            containerColor = ObsidianSurface
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Campaign,
+                            contentDescription = "Notice Board",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(26.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Notice Board",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Official LunaNFT Announcements & Platform Updates",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonCyan
+                            )
+                        }
+                    }
+                    IconButton(onClick = { showNoticeBoardSheet = false }) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Close Notice Board", tint = TextSecondary)
+                    }
+                }
+
+                if (announcements.isNotEmpty()) {
+                    announcements.forEach { ann ->
+                        Surface(
+                            color = ObsidianCard,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = ann.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AmberGold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    ann.createdAt?.toDate()?.let { createdDate ->
+                                        Text(
+                                            text = dateFormatter.format(createdDate),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = ann.message,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextPrimary
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                text = "Welcome to LunaNFT",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                            Text(
+                                text = "All official platform announcements published by Admin will appear here instantly.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
+
+                // Official Platform Guidelines Notice
+                Surface(
+                    color = ObsidianElevated,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Text(
+                            text = "Platform Rules & Highlights",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AcidMint
+                        )
+                        Text(
+                            text = "• 24H NFT Reserve Limit: You can reserve each NFT once every 24 hours (+${"%.1f".format(reserve24hProfitPercent)}% USDT profit after 24H).",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "• Unlimited Staking: Stake any number of times for any custom number of days in Vaults.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Text(
+                            text = "• 100% USDT Marketplace: Deposits and withdrawals are processed securely in USDT.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(20.dp))
             }
         }

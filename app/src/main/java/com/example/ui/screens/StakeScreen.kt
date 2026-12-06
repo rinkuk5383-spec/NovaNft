@@ -17,8 +17,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Search
@@ -26,6 +30,8 @@ import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -40,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,7 +85,7 @@ fun StakeScreen(
     ownedNfts: List<NftItem>,
     stakes: List<ActiveStake>,
     isBusy: Boolean,
-    onStakeInPool: (UserProfile, StakePool, assetType: String, assetLabel: String, novaAmount: Long) -> Unit,
+    onStakeInPool: (UserProfile, StakePool, assetType: String, assetLabel: String, novaAmount: Long, durationDays: Int) -> Unit,
     onClaimRewards: (UserProfile, String) -> Unit,
     onUnstake: (UserProfile, String) -> Unit
 ) {
@@ -121,8 +128,8 @@ fun StakeScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("NFT Vaults", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("Hold & Protect Your NFTs • USDT Verified", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("Unlimited Staking", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("Stake unlimited times for any number of days", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
                 Surface(
@@ -172,9 +179,9 @@ fun StakeScreen(
                         }
                     }
                     Text(
-                        text = "Vault your owned NFTs with zero lock fees. Unvault anytime to trade or sell in USDT.",
+                        text = "Unlimited Staking is enabled: stake as many times as you want and choose any number of days with zero lock fees.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        color = AcidMint
                     )
                 }
             }
@@ -411,6 +418,9 @@ fun StakeScreen(
 
     selectedPool?.let { pool ->
         var chosenNft by remember(pool, ownedNfts) { mutableStateOf(ownedNfts.firstOrNull()) }
+        var useFlexibleStake by remember(pool, ownedNfts) { mutableStateOf(ownedNfts.isEmpty()) }
+        var customDaysText by remember(pool) { mutableStateOf(pool.durationDays.toString()) }
+        val parsedDays = customDaysText.toIntOrNull()?.coerceAtLeast(1) ?: 0
 
         ModalBottomSheet(
             onDismissRequest = { selectedPool = null },
@@ -420,36 +430,87 @@ fun StakeScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Text("Vault NFT in ${pool.name}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Unlimited Stake • ${pool.name}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Text(
-                    "${pool.rewardRateLabel} • Zero lock fees, unvault anytime.",
+                    "Unlimited times & unlimited custom days • Zero lock fees, unstake anytime.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AcidMint
                 )
 
-                if (ownedNfts.isEmpty()) {
+                Text("Choose Staking Duration (Days — Unlimited)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf(1, 7, 15, 30, 90, 180, 365)) { days ->
+                        FilterChip(
+                            selected = parsedDays == days,
+                            onClick = { customDaysText = days.toString() },
+                            label = { Text("${days}D") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
+                                selectedLabelColor = NeonCyan,
+                                containerColor = ObsidianCard,
+                                labelColor = TextSecondary
+                            )
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customDaysText,
+                    onValueChange = { customDaysText = it.filter { ch -> ch.isDigit() }.take(5) },
+                    label = { Text("Custom Number of Days *") },
+                    placeholder = { Text("Enter any days (e.g. 1, 10, 45, 365)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stake_custom_days_input")
+                )
+
+                Text("Select Stake Mode", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Surface(
+                    color = if (useFlexibleStake) ObsidianElevated else ObsidianCard,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, if (useFlexibleStake) AcidMint else ObsidianBorder, RoundedCornerShape(12.dp))
+                        .clickable { useFlexibleStake = true }
+                        .testTag("stake_flexible_mode_option")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Unlimited Flexible Collector Stake", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            Text("Stake unlimited times without locking an NFT", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        }
+                        if (useFlexibleStake) {
+                            Text("Selected", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AcidMint)
+                        }
+                    }
+                }
+
+                if (ownedNfts.isNotEmpty()) {
                     Text(
-                        "You don't own any NFTs yet. Buy an NFT with USDT from Home first to vault it here.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AmberGold
-                    )
-                } else {
-                    Text(
-                        "Select an Owned NFT (${ownedNfts.size} available)",
+                        "Or Stake Any Owned NFT (${ownedNfts.size} available)",
                         style = MaterialTheme.typography.labelLarge,
                         color = TextSecondary
                     )
-                    ownedNfts.take(5).forEach { nft ->
-                        val isSelected = chosenNft?.id == nft.id
+                    ownedNfts.forEach { nft ->
+                        val isSelected = !useFlexibleStake && chosenNft?.id == nft.id
                         Surface(
                             color = if (isSelected) ObsidianElevated else ObsidianCard,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .border(1.dp, if (isSelected) NeonCyan else ObsidianBorder, RoundedCornerShape(12.dp))
-                                .clickable { chosenNft = nft }
+                                .clickable {
+                                    chosenNft = nft
+                                    useFlexibleStake = false
+                                }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -483,14 +544,18 @@ fun StakeScreen(
 
                 Button(
                     onClick = {
-                        val nft = chosenNft
-                        if (profile != null && nft != null) {
-                            onStakeInPool(profile, pool, "NFT", "NFT: ${nft.title}", 0L)
+                        if (profile != null && parsedDays >= 1) {
+                            val label = if (!useFlexibleStake && chosenNft != null) {
+                                "NFT: ${chosenNft!!.title}"
+                            } else {
+                                "Flexible Vault (${parsedDays}D)"
+                            }
+                            onStakeInPool(profile, pool, "NFT", label, 0L, parsedDays)
                             selectedPool = null
                             selectedSubTab = 1
                         }
                     },
-                    enabled = chosenNft != null && !isBusy,
+                    enabled = parsedDays >= 1 && !isBusy && (useFlexibleStake || chosenNft != null),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(26.dp),
@@ -506,7 +571,7 @@ fun StakeScreen(
                             .background(NovaPillGradient, RoundedCornerShape(26.dp))
                     ) {
                         Text(
-                            "Confirm NFT Vault",
+                            text = if (parsedDays >= 1) "Confirm Stake ($parsedDays Days)" else "Enter Valid Days",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = ObsidianVoid
                         )

@@ -30,9 +30,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Dedicated ViewModel for the standalone NovaNFT Admin app (AdminActivity).
- * Operates against Cloud Firestore when authenticated via verified admin Google Sign-In,
- * or against LocalNovaStore when authenticated via Admin OTP (zero unauthenticated Firestore calls).
+ * Dedicated ViewModel for the standalone LunaNFT Admin app (AdminActivity).
+ * Lives strictly inside the :admin module, completely separated from the Customer App (:app).
  */
 class AdminViewModel(
     private val repository: NovaRepository?,

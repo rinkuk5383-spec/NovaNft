@@ -260,6 +260,29 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             list.filter { it.userId == userId }.sortedByDescending { it.startedAtMillis }
         }
 
+    fun remainingReserveCooldownMillis(
+        userId: String,
+        nftId: String,
+        nftTitle: String = "",
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long = synchronized(lock) {
+        val latest = _reservations.value
+            .filter {
+                it.userId == userId &&
+                    (it.nftId == nftId || (nftTitle.isNotBlank() && it.nftTitle.equals(nftTitle, ignoreCase = true)))
+            }
+            .maxByOrNull { it.createdAtMillis } ?: return 0L
+        val elapsed = nowMillis - latest.createdAtMillis
+        (NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
+    }
+
+    private fun formatCooldown(ms: Long): String {
+        val totalMinutes = (ms / 60_000L).coerceAtLeast(1L)
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+    }
+
     fun createReservation(
         userId: String,
         nft: NftItem,
@@ -269,10 +292,20 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             return Result.failure(IllegalArgumentException("Enter a valid reserve offer amount"))
         }
         val existingActive = _reservations.value.firstOrNull {
-            it.userId == userId && it.nftId == nft.id && it.status == "RESERVED"
+            it.userId == userId &&
+                (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
+                it.status == "RESERVED"
         }
         if (existingActive != null) {
             return Result.failure(IllegalArgumentException("You already have an active reservation on ${nft.title}"))
+        }
+        val cooldownMs = remainingReserveCooldownMillis(userId, nft.id, nft.title)
+        if (cooldownMs > 0L) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "You can reserve ${nft.title} only once in 24 hours. Please wait ${formatCooldown(cooldownMs)}."
+                )
+            )
         }
         val usdValue = offerPriceCrypto
         val item = NftReservation(
@@ -302,10 +335,21 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             return Result.failure(IllegalArgumentException("Only your owned NFTs can be reserved for 24H sell profit."))
         }
         val existingActive = _reservations.value.firstOrNull {
-            it.userId == userId && it.nftId == nft.id && it.status == "RESERVED" && it.isWithin24Hours()
+            it.userId == userId &&
+                (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
+                it.status == "RESERVED" &&
+                it.isWithin24Hours()
         }
         if (existingActive != null) {
             return Result.failure(IllegalArgumentException("${nft.title} is already reserved for the 24H profit window."))
+        }
+        val cooldownMs = remainingReserveCooldownMillis(userId, nft.id, nft.title)
+        if (cooldownMs > 0L) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "You can reserve ${nft.title} only once in 24 hours. Please wait ${formatCooldown(cooldownMs)}."
+                )
+            )
         }
         val price = nft.priceCrypto.coerceAtLeast(1.0)
         val item = NftReservation(
@@ -377,21 +421,20 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         pool: StakePool,
         assetType: String,
         assetLabel: String,
-        stakedNovaAmount: Long
+        stakedNovaAmount: Long,
+        customDurationDays: Int = pool.durationDays
     ): Result<ActiveStake> = synchronized(lock) {
-        if (assetType == "NOVA" && stakedNovaAmount < pool.minNovaPoints) {
-            return Result.failure(IllegalArgumentException("Select an owned NFT to enter this vault"))
-        }
+        val safeDays = customDurationDays.coerceAtLeast(1)
         val item = ActiveStake(
             id = "stk_${UUID.randomUUID().toString().replace("-", "").take(12)}",
             userId = userId,
             poolId = pool.id,
             poolName = pool.name,
-            chain = pool.chain,
+            chain = "USDT",
             assetType = assetType,
             assetLabel = assetLabel,
             stakedNovaAmount = if (assetType == "NOVA") stakedNovaAmount else 0L,
-            durationDays = pool.durationDays,
+            durationDays = safeDays,
             rewardPointsPerClaim = pool.rewardPointsPerClaim,
             claimedNovaTotal = 0L,
             status = "ACTIVE",
