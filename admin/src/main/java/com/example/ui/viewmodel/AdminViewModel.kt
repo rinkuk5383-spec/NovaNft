@@ -11,6 +11,7 @@ import com.example.data.model.AppMasterSettings
 import com.example.data.model.NftGraphOverride
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
+import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
@@ -19,12 +20,15 @@ import com.example.data.model.WalletTransaction
 import com.example.data.remote.NovaRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,6 +37,7 @@ import kotlinx.coroutines.launch
  * Dedicated ViewModel for the standalone LunaNFT Admin app (AdminActivity).
  * Lives strictly inside the :admin module, completely separated from the Customer App (:app).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class AdminViewModel(
     private val repository: NovaRepository?,
     private val localStore: LocalNovaStore,
@@ -43,6 +48,8 @@ class AdminViewModel(
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _selectedLedgerUserId = MutableStateFlow<String?>(null)
 
     val platformConfig: StateFlow<PlatformConfig> =
         (if (isCloudAdmin && repository != null) repository.observePlatformConfig() else localStore.platformConfig)
@@ -66,6 +73,34 @@ class AdminViewModel(
     val transactionsState: StateFlow<UiState<List<WalletTransaction>>> =
         (if (isCloudAdmin && repository != null) repository.observeAllTransactionsForAdmin() else localStore.transactions)
             .toUiState("admin_transactions")
+
+    val selectedCustomerTransactionsState: StateFlow<UiState<List<WalletTransaction>>> =
+        _selectedLedgerUserId
+            .flatMapLatest { targetUid ->
+                if (targetUid.isNullOrBlank()) {
+                    flowOf(UiState.Success(emptyList()))
+                } else if (isCloudAdmin && repository != null) {
+                    repository.observeCustomerTransactionsForAdmin(targetUid)
+                        .map<List<WalletTransaction>, UiState<List<WalletTransaction>>> { UiState.Success(it) }
+                        .catch { error ->
+                            val firestoreError = generateSequence(error) { it.cause }
+                                .filterIsInstance<FirebaseFirestoreException>()
+                                .firstOrNull()
+                            if (firestoreError == null && error is CancellationException) throw error
+                            val root = firestoreError ?: error
+                            Log.w(TAG, "Admin customer ledger observe failed ($targetUid)", root)
+                            emit(UiState.Error(root.message ?: "Failed to load customer ledger"))
+                        }
+                } else {
+                    localStore.observeTransactions(targetUid)
+                        .map<List<WalletTransaction>, UiState<List<WalletTransaction>>> { UiState.Success(it) }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Success(emptyList()))
+
+    fun selectCustomerLedger(userId: String?) {
+        _selectedLedgerUserId.value = userId
+    }
 
     val announcementsState: StateFlow<UiState<List<PlatformAnnouncement>>> =
         (if (isCloudAdmin && repository != null) repository.observeAllAnnouncementsForAdmin() else localStore.announcements)
@@ -330,6 +365,41 @@ class AdminViewModel(
         viewModelScope.launch {
             vaultFeaturesStore.resetAllGraphOverrides()
                 .onSuccess { _statusMessage.value = "All NFT graphs reset to Automatic mode" }
+        }
+    }
+
+    fun resetAllAdminSettingsToDefaults() {
+        viewModelScope.launch {
+            val defaultSettings = AppMasterSettings()
+            val defaultConfig = PlatformConfig()
+            vaultFeaturesStore.updateMasterSettings(defaultSettings)
+            vaultFeaturesStore.resetAllGraphOverrides()
+            vaultFeaturesStore.updatePlatformUsdtConfig(
+                NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
+                NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
+            )
+            val cfgRes = if (isCloudAdmin && repository != null) {
+                repository.adminUpdatePlatformConfig(
+                    commissionPercent = defaultConfig.commissionPercent,
+                    referralBonusPoints = defaultConfig.referralBonusPoints,
+                    dailyCheckInPoints = defaultConfig.dailyCheckInPoints,
+                    featuredBannerTitle = defaultConfig.featuredBannerTitle
+                )
+            } else {
+                localStore.adminUpdateConfig(
+                    commission = defaultConfig.commissionPercent,
+                    referralBonus = defaultConfig.referralBonusPoints,
+                    checkInBonus = defaultConfig.dailyCheckInPoints,
+                    bannerTitle = defaultConfig.featuredBannerTitle
+                )
+            }
+            cfgRes
+                .onSuccess {
+                    _statusMessage.value = "All Admin settings reset to default (App LIVE, Auto graphs, default fees & limits)"
+                }
+                .onFailure {
+                    _statusMessage.value = "App controls reset to default (fee config warning: ${it.localizedMessage ?: "retry"})"
+                }
         }
     }
 

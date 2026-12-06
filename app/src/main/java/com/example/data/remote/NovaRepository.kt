@@ -1083,13 +1083,35 @@ class NovaRepository(
         val uid = requireUserId()
         emitAll(
             db.collection("users")
-                .limit(100)
+                .limit(250)
                 .snapshots()
                 .map { snap ->
-                    snap.toObjects(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.novaPoints }
+                    snap.documents.mapNotNull { doc ->
+                        doc.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?.let { u ->
+                                if (u.userId.isBlank()) u.copy(userId = doc.id) else u
+                            }
+                    }.sortedByDescending { it.updatedAt?.seconds ?: it.createdAt?.seconds ?: 0L }
                 }
                 .logFirestoreErrors(OperationType.LIST, "users", uid)
+        )
+    }
+
+    fun observeCustomerTransactionsForAdmin(userId: String): Flow<List<WalletTransaction>> = flow {
+        val uid = requireUserId()
+        val path = "users/$userId/transactions"
+        emitAll(
+            db.collection("users").document(userId).collection("transactions")
+                .snapshots()
+                .map { snap ->
+                    snap.documents.mapNotNull { doc ->
+                        doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?.let { tx ->
+                                if (tx.userId.isBlank()) tx.copy(userId = userId) else tx
+                            }
+                    }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+                }
+                .logFirestoreErrors(OperationType.LIST, path, uid)
         )
     }
 
@@ -1097,7 +1119,7 @@ class NovaRepository(
         val uid = requireUserId()
         emitAll(
             db.collection("nfts")
-                .limit(100)
+                .limit(150)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1109,16 +1131,41 @@ class NovaRepository(
 
     fun observeAllTransactionsForAdmin(): Flow<List<WalletTransaction>> = flow {
         val uid = requireUserId()
-        emitAll(
-            db.collectionGroup("transactions")
-                .limit(100)
-                .snapshots()
-                .map { snap ->
-                    snap.toObjects(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                        .sortedByDescending { it.createdAt?.seconds ?: 0L }
+        val collectionGroupFlow = db.collectionGroup("transactions")
+            .limit(250)
+            .snapshots()
+            .map { snap ->
+                snap.documents.mapNotNull { doc ->
+                    doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        ?.let { tx ->
+                            val parentUid = doc.reference.parent.parent?.id
+                            if (tx.userId.isBlank() && !parentUid.isNullOrBlank()) tx.copy(userId = parentUid) else tx
+                        }
+                }.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                // Fallback: load each customer's transactions subcollection directly if collectionGroup fails
+                val usersSnap = db.collection("users").limit(100).get().await()
+                val merged = mutableListOf<WalletTransaction>()
+                for (userDoc in usersSnap.documents) {
+                    val userTxsSnap = runCatching {
+                        db.collection("users").document(userDoc.id).collection("transactions").get().await()
+                    }.getOrNull() ?: continue
+                    userTxsSnap.documents.mapNotNullTo(merged) { doc ->
+                        doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?.let { tx ->
+                                if (tx.userId.isBlank()) tx.copy(userId = userDoc.id) else tx
+                            }
+                    }
                 }
-                .logFirestoreErrors(OperationType.LIST, "transactions", uid)
-        )
+                emit(merged.sortedByDescending { it.createdAt?.seconds ?: 0L })
+            }
+            .logFirestoreErrors(OperationType.LIST, "transactions", uid)
+        emitAll(collectionGroupFlow)
     }
 
     fun observeAllAnnouncementsForAdmin(): Flow<List<PlatformAnnouncement>> = flow {

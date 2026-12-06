@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -141,6 +142,7 @@ fun AdminDashboardScreen(
     usersState: UiState<List<UserProfile>>,
     nftsState: UiState<List<NftItem>>,
     transactionsState: UiState<List<WalletTransaction>>,
+    selectedCustomerTransactionsState: UiState<List<WalletTransaction>> = UiState.Success(emptyList()),
     announcementsState: UiState<List<PlatformAnnouncement>>,
     installsState: UiState<List<AppInstallRecord>>,
     allReservations: List<NftReservation> = emptyList(),
@@ -151,6 +153,7 @@ fun AdminDashboardScreen(
     graphOverrides: Map<String, NftGraphOverride> = emptyMap(),
     modeBadge: String = "ADMIN",
     onSignOut: () -> Unit,
+    onSelectCustomerLedger: (String?) -> Unit = {},
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onUpdateUsdtConfig: (address: String, network: String) -> Unit = { _, _ -> },
     onUpdateMasterSettings: (AppMasterSettings) -> Unit = {},
@@ -158,6 +161,7 @@ fun AdminDashboardScreen(
     onSetNftGraphTrend: (assetKey: String, trendPercent: Float, manualMode: Boolean) -> Unit = { _, _, _ -> },
     onSetGlobalGraphTrend: (Float) -> Unit = {},
     onResetAllGraphsToAuto: () -> Unit = {},
+    onResetAllAdminSettings: () -> Unit = {},
     onBulkAdjustAllNftPrices: (Float) -> Unit = {},
     onCreateNft: (
         title: String,
@@ -252,6 +256,7 @@ fun AdminDashboardScreen(
     var editingPriceNft by remember { mutableStateOf<NftItem?>(null) }
     var graphInspectNft by remember { mutableStateOf<NftItem?>(null) }
     var showCreateNftSheet by remember { mutableStateOf(false) }
+    var showResetSettingsDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -286,6 +291,12 @@ fun AdminDashboardScreen(
                     Icon(Icons.Rounded.AddCircleOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text("Add NFT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                IconButton(
+                    onClick = { showResetSettingsDialog = true },
+                    modifier = Modifier.testTag("admin_topbar_reset_button")
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Reset Admin Settings", tint = AmberGold)
                 }
                 IconButton(onClick = onSignOut, modifier = Modifier.testTag("admin_sign_out_button")) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out admin", tint = CoralCrimson)
@@ -337,10 +348,17 @@ fun AdminDashboardScreen(
                         platformUsdtAddress = platformUsdtAddress,
                         platformUsdtNetwork = platformUsdtNetwork,
                         summary = summary,
+                        usersState = usersState,
+                        transactionsState = transactionsState,
                         liveNfts = remoteNfts,
                         announcements = announcements,
                         pendingDeposits = pendingDeposits,
                         users = users,
+                        transactions = transactions,
+                        onOpenCustomerLedger = { customer ->
+                            ledgerUser = customer
+                            onSelectCustomerLedger(customer.userId)
+                        },
                         onReviewDeposit = onReviewDeposit,
                         onOpenCreateNft = { showCreateNftSheet = true },
                         onJumpToTab = { selectedTab = it },
@@ -354,7 +372,8 @@ fun AdminDashboardScreen(
                         settings = masterSettings,
                         onUpdateSettings = onUpdateMasterSettings,
                         onBulkAdjustAllNftPrices = onBulkAdjustAllNftPrices,
-                        onResetAllGraphsToAuto = onResetAllGraphsToAuto
+                        onResetAllGraphsToAuto = onResetAllGraphsToAuto,
+                        onRequestResetAllSettings = { showResetSettingsDialog = true }
                     )
                     2 -> AdminMarketGraphTab(
                         liveNfts = remoteNfts,
@@ -390,7 +409,10 @@ fun AdminDashboardScreen(
                         onEditUserUsdt = { editingUsdtUser = it },
                         onEditUserEarnings = { editingEarningsUser = it },
                         onToggleUserFrozen = onToggleUserFrozen,
-                        onOpenFullLedger = { ledgerUser = it }
+                        onOpenFullLedger = { customer ->
+                            ledgerUser = customer
+                            onSelectCustomerLedger(customer.userId)
+                        }
                     )
                     5 -> AdminReservesStakesTab(
                         reservations = allReservations,
@@ -429,11 +451,15 @@ fun AdminDashboardScreen(
         AdminCustomerLedgerSheet(
             customer = customer,
             allTransactions = transactions,
+            directTransactionsState = selectedCustomerTransactionsState,
             allNfts = remoteNfts,
             onModerateNft = onModerateNft,
             onInspectNftGraph = { graphInspectNft = it },
             onDeleteNft = { deletingNft = it },
-            onDismiss = { ledgerUser = null }
+            onDismiss = {
+                ledgerUser = null
+                onSelectCustomerLedger(null)
+            }
         )
     }
 
@@ -671,6 +697,44 @@ fun AdminDashboardScreen(
             }
         )
     }
+
+    if (showResetSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetSettingsDialog = false },
+            containerColor = ObsidianSurface,
+            title = { Text("Reset All Admin Settings?", color = AmberGold) },
+            text = {
+                Text(
+                    "This will safely restore all Admin Panel settings back to default:\n" +
+                        "• Maintenance Mode OFF (App LIVE)\n" +
+                        "• All Customer App Modules ON\n" +
+                        "• Default Fees, Bonuses, Limits & Support Contact\n" +
+                        "• All Market Graphs set to Auto (0%)\n" +
+                        "• Default Platform USDT Deposit Config\n\n" +
+                        "Customer profiles, balances, NFTs, and transactions will NOT be deleted.",
+                    color = TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onResetAllAdminSettings()
+                        showResetSettingsDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberGold, contentColor = ObsidianVoid),
+                    modifier = Modifier.testTag("admin_confirm_reset_settings_button")
+                ) {
+                    Text("Reset Settings", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetSettingsDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -679,10 +743,14 @@ private fun AdminOverviewAndRulesTab(
     platformUsdtAddress: String,
     platformUsdtNetwork: String,
     summary: AdminAnalyticsSummary,
+    usersState: UiState<List<UserProfile>>,
+    transactionsState: UiState<List<WalletTransaction>>,
     liveNfts: List<NftItem>,
     announcements: List<PlatformAnnouncement>,
     pendingDeposits: List<WalletTransaction>,
     users: List<UserProfile>,
+    transactions: List<WalletTransaction>,
+    onOpenCustomerLedger: (UserProfile) -> Unit,
     onReviewDeposit: (tx: WalletTransaction, approve: Boolean) -> Unit,
     onOpenCreateNft: () -> Unit,
     onJumpToTab: (Int) -> Unit,
@@ -713,6 +781,143 @@ private fun AdminOverviewAndRulesTab(
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        if (usersState is UiState.Error) {
+            item {
+                AdminErrorBanner("Customers sync error: ${usersState.message}")
+            }
+        }
+        if (transactionsState is UiState.Error) {
+            item {
+                AdminErrorBanner("Ledger sync error: ${transactionsState.message}")
+            }
+        }
+
+        // Live Registered Customers & Quick Ledger Preview
+        item {
+            val txByUser = remember(transactions) { transactions.groupBy { it.userId } }
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, NeonViolet.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .testTag("admin_overview_customers_preview")
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "Live Customer Profiles & Ledger (${users.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = TextPrimary
+                            )
+                            Text(
+                                "Tap any customer to inspect full profile & transactions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                        TextButton(onClick = { onJumpToTab(4) }) {
+                            Text("All →", color = NeonCyan)
+                        }
+                    }
+                    when (usersState) {
+                        is UiState.Loading -> AdminLoadingBox()
+                        is UiState.Error -> Text(usersState.message, color = CoralCrimson, style = MaterialTheme.typography.bodySmall)
+                        is UiState.Success -> {
+                            if (users.isEmpty()) {
+                                Text(
+                                    "No customers signed in to LunaNFT Cloud yet. Once a customer logs in with Google on LunaNFT, their profile and ledger will appear here live.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            } else {
+                                users.take(5).forEach { customer ->
+                                    val cTxs = txByUser[customer.userId].orEmpty()
+                                    val cDep = maxOf(
+                                        customer.totalDepositedUsd,
+                                        cTxs.filter { it.txType == "DEPOSIT" }.sumOf { it.amount }
+                                    )
+                                    val cWd = maxOf(
+                                        customer.totalWithdrawnUsd,
+                                        cTxs.filter { it.txType == "WITHDRAW" }.sumOf { it.amount }
+                                    )
+                                    Surface(
+                                        color = ObsidianElevated,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                                            .clickable { onOpenCustomerLedger(customer) }
+                                            .testTag("overview_customer_row_${customer.userId}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(10.dp)
+                                        ) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(CircleShape)
+                                                    .background(NeonCyan.copy(alpha = 0.2f))
+                                                    .border(1.dp, NeonCyan, CircleShape)
+                                            ) {
+                                                Text(
+                                                    (customer.displayName.firstOrNull() ?: 'U').uppercase(),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = NeonCyan
+                                                )
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    customer.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    listOfNotNull(
+                                                        customer.email?.takeIf { it.isNotBlank() },
+                                                        customer.phoneNumber?.takeIf { it.isNotBlank() }
+                                                    ).joinToString(" • ").ifBlank { customer.referralCode },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    "In: $${"%,.0f".format(cDep)} • Out: $${"%,.0f".format(cWd)} • ${cTxs.size} txns",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = AcidMint
+                                                )
+                                            }
+                                            Column(horizontalAlignment = Alignment.End) {
+                                                Text(
+                                                    "${"%,.0f".format(customer.usdcBalance)} USDT",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = AmberGold
+                                                )
+                                                Text("Ledger →", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Admin Quick Control Hub
         item {
             Surface(
@@ -1365,6 +1570,7 @@ private fun AdminUsersTab(
                                         color = cardBorderColor,
                                         shape = RoundedCornerShape(16.dp)
                                     )
+                                    .clickable { onOpenFullLedger(user) }
                                     .testTag("customer_profile_card_${user.userId}")
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

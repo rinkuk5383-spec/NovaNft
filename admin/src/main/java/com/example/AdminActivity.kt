@@ -63,7 +63,6 @@ private fun AdminAppRoot() {
 
     val authInstance = remember(context) { safeFirebaseAuth(context) }
     var firebaseUser by remember { mutableStateOf(authInstance?.currentUser) }
-    var localAdminEmail by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(authInstance) {
         if (authInstance == null) {
@@ -81,48 +80,30 @@ private fun AdminAppRoot() {
         firebaseUser?.email.equals("rinkuk5383@gmail.com", ignoreCase = true) &&
         firebaseUser?.isEmailVerified == true
 
-    val deniedMsg = if (firebaseUser != null && !isVerifiedGoogleAdmin && localAdminEmail == null) {
+    val deniedMsg = if (firebaseUser != null && !isVerifiedGoogleAdmin) {
         "Access denied for ${firebaseUser?.email ?: "current user"}. Admin privileges require rinkuk5383@gmail.com."
     } else null
 
-    when {
-        isVerifiedGoogleAdmin -> {
-            val uid = firebaseUser!!.uid
-            key("admin_cloud_$uid") {
-                AdminDashboardHost(
-                    sessionKey = "admin_cloud_$uid",
-                    isCloudAdmin = true,
-                    adminActorId = uid,
-                    firebaseUser = firebaseUser,
-                    localStore = localStore,
-                    onSignOut = {
-                        localAdminEmail = null
-                        signOut(credentialManager, scope)
-                    }
-                )
-            }
-        }
-        localAdminEmail != null -> {
-            val email = localAdminEmail!!
-            key("admin_local_$email") {
-                AdminDashboardHost(
-                    sessionKey = "admin_local_$email",
-                    isCloudAdmin = false,
-                    adminActorId = email,
-                    firebaseUser = null,
-                    localStore = localStore,
-                    onSignOut = { localAdminEmail = null }
-                )
-            }
-        }
-        else -> {
-            AdminAuthScreen(
-                accessDeniedMessage = deniedMsg,
-                onAdminOtpSuccess = { email -> localAdminEmail = email },
-                onGoogleAdminSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser },
-                onClearDeniedAndSignOut = { signOut(credentialManager, scope) }
+    if (isVerifiedGoogleAdmin) {
+        val uid = firebaseUser!!.uid
+        key("admin_cloud_$uid") {
+            AdminDashboardHost(
+                sessionKey = "admin_cloud_$uid",
+                isCloudAdmin = true,
+                adminActorId = uid,
+                firebaseUser = firebaseUser,
+                localStore = localStore,
+                onSignOut = {
+                    signOut(credentialManager, scope)
+                }
             )
         }
+    } else {
+        AdminAuthScreen(
+            accessDeniedMessage = deniedMsg,
+            onGoogleAdminSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser },
+            onClearDeniedAndSignOut = { signOut(credentialManager, scope) }
+        )
     }
 }
 
@@ -166,6 +147,7 @@ private fun AdminDashboardHost(
     val usersState by viewModel.usersState.collectAsStateWithLifecycle()
     val nftsState by viewModel.nftsState.collectAsStateWithLifecycle()
     val transactionsState by viewModel.transactionsState.collectAsStateWithLifecycle()
+    val selectedCustomerTransactionsState by viewModel.selectedCustomerTransactionsState.collectAsStateWithLifecycle()
     val announcementsState by viewModel.announcementsState.collectAsStateWithLifecycle()
     val installsState by viewModel.installsState.collectAsStateWithLifecycle()
     val allReservations by viewModel.allReservations.collectAsStateWithLifecycle()
@@ -191,6 +173,7 @@ private fun AdminDashboardHost(
             usersState = usersState,
             nftsState = nftsState,
             transactionsState = transactionsState,
+            selectedCustomerTransactionsState = selectedCustomerTransactionsState,
             announcementsState = announcementsState,
             installsState = installsState,
             allReservations = allReservations,
@@ -199,8 +182,9 @@ private fun AdminDashboardHost(
             platformUsdtNetwork = platformUsdtNetwork,
             masterSettings = masterSettings,
             graphOverrides = graphOverrides,
-            modeBadge = if (isCloudAdmin) "CLOUD ADMIN" else "OTP ADMIN",
+            modeBadge = "CLOUD ADMIN",
             onSignOut = onSignOut,
+            onSelectCustomerLedger = viewModel::selectCustomerLedger,
             onUpdateConfig = viewModel::updatePlatformConfig,
             onUpdateUsdtConfig = viewModel::updatePlatformUsdtConfig,
             onUpdateMasterSettings = viewModel::updateMasterSettings,
@@ -208,6 +192,7 @@ private fun AdminDashboardHost(
             onSetNftGraphTrend = viewModel::setNftGraphTrend,
             onSetGlobalGraphTrend = viewModel::setGlobalGraphTrend,
             onResetAllGraphsToAuto = viewModel::resetAllGraphsToAuto,
+            onResetAllAdminSettings = viewModel::resetAllAdminSettingsToDefaults,
             onBulkAdjustAllNftPrices = viewModel::bulkAdjustAllNftPrices,
             onCreateNft = viewModel::createNft,
             onUpdateNftPrice = viewModel::updateNftPrice,

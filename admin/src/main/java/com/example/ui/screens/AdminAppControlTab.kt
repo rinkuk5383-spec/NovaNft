@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SupportAgent
@@ -67,7 +68,8 @@ fun AdminAppControlTab(
     settings: AppMasterSettings,
     onUpdateSettings: (AppMasterSettings) -> Unit,
     onBulkAdjustAllNftPrices: (Float) -> Unit,
-    onResetAllGraphsToAuto: () -> Unit
+    onResetAllGraphsToAuto: () -> Unit,
+    onRequestResetAllSettings: () -> Unit = {}
 ) {
     var draft by remember(settings) { mutableStateOf(settings) }
     var minWithdrawInput by remember(settings) { mutableStateOf("%.0f".format(settings.minWithdrawalUsdt)) }
@@ -519,6 +521,49 @@ fun AdminAppControlTab(
                 Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Save All Master App Controls", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+
+        // Safe Factory Reset for Admin Settings
+        item {
+            Surface(
+                color = AmberGold.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, AmberGold.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = AmberGold, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                "Reset Admin Panel Settings",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberGold
+                            )
+                            Text(
+                                "If any setting goes wrong, restore default switches, fees, limits & Auto graphs without affecting customer data.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onRequestResetAllSettings,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_reset_all_settings_button")
+                    ) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, tint = AmberGold, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Reset All Settings to Default", color = AmberGold, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(16.dp))
         }

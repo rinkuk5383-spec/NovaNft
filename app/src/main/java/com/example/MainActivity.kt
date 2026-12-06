@@ -223,7 +223,6 @@ fun AppNavigation(initialReferralCode: String? = null) {
 
     val authInstance = remember(context) { safeFirebaseAuth(context) }
     var firebaseUser by remember { mutableStateOf(authInstance?.currentUser) }
-    val activeLocalUid by localStore.activeLocalUserId.collectAsStateWithLifecycle()
     var pendingRegistration by remember { mutableStateOf<RegistrationDraft?>(null) }
 
     DisposableEffect(authInstance) {
@@ -238,22 +237,21 @@ fun AppNavigation(initialReferralCode: String? = null) {
         }
     }
 
-    val activeUid = firebaseUser?.uid ?: activeLocalUid
+    val activeUser = firebaseUser
 
-    if (activeUid == null) {
+    if (activeUser == null) {
         AuthScreen(
             localStore = localStore,
             initialReferralCode = initialReferralCode,
             onSubmitRegistration = { draft -> pendingRegistration = draft },
-            onLocalAuthSuccess = { /* activeLocalUid flow updates automatically */ },
+            onLocalAuthSuccess = {},
             onGoogleAuthSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser }
         )
     } else {
-        val sessionKey = if (firebaseUser != null) "cloud_$activeUid" else "local_$activeUid"
-        key(sessionKey) {
+        key("cloud_${activeUser.uid}") {
             NovaAuthenticatedShell(
-                currentUserId = activeUid,
-                firebaseUser = firebaseUser,
+                currentUserId = activeUser.uid,
+                firebaseUser = activeUser,
                 localStore = localStore,
                 initialRegistrationDraft = pendingRegistration
             )

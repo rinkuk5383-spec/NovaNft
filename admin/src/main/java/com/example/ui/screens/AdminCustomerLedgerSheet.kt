@@ -104,14 +104,17 @@ internal fun resolveCustomerFundVisualStatus(
 fun AdminCustomerLedgerSheet(
     customer: UserProfile,
     allTransactions: List<WalletTransaction>,
+    directTransactionsState: com.example.data.model.UiState<List<WalletTransaction>> = com.example.data.model.UiState.Success(emptyList()),
     allNfts: List<NftItem> = emptyList(),
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit = { _, _, _, _, _ -> },
     onInspectNftGraph: (NftItem) -> Unit = {},
     onDeleteNft: (NftItem) -> Unit = {},
     onDismiss: () -> Unit
 ) {
-    val customerTxs = remember(customer.userId, allTransactions) {
-        allTransactions.filter { it.userId == customer.userId }
+    val directTxs = (directTransactionsState as? com.example.data.model.UiState.Success)?.data.orEmpty()
+    val customerTxs = remember(customer.userId, allTransactions, directTxs) {
+        (directTxs + allTransactions.filter { it.userId == customer.userId })
+            .distinctBy { it.id.ifBlank { "${it.txHash}_${it.createdAt?.seconds}" } }
             .sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
     val customerOwnedNfts = remember(customer.userId, allNfts) {

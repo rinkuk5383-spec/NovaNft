@@ -213,94 +213,34 @@ fun AuthScreen(
                     .padding(horizontal = 20.dp, vertical = 20.dp)
             ) {
                 if (!isSignUpMode) {
-                    // --- LOGIN VIEW (Screenshot 1) ---
+                    // --- CLOUD LOGIN VIEW ---
                     Text(
-                        text = if (isHindi) "स्वागत है" else "welcome",
+                        text = if (isHindi) "स्वागत है" else "Welcome to LunaNFT",
                         style = MaterialTheme.typography.displaySmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
-                    Spacer(modifier = Modifier.height(26.dp))
-
-                    RequiredFieldLabel(
-                        text = if (isHindi) "यूज़रनेम / ईमेल" else "Username / Email",
-                        prefixStar = true,
-                        starColor = NeonCyan
-                    )
                     Spacer(modifier = Modifier.height(8.dp))
-                    AuthOutlinedField(
-                        value = loginIdentifier,
-                        onValueChange = {
-                            loginIdentifier = it
-                            authError = null
+                    Text(
+                        text = if (isHindi) {
+                            "अपने Google खाते से लॉग इन करें ताकि आपका बैलेंस, NFTs और ट्रांजैक्शन हिस्ट्री सुरक्षित रूप से क्लाउड में सेव रहे।"
+                        } else {
+                            "Sign in with Google to access your USDT wallet, NFT vault, and live transaction history."
                         },
-                        placeholder = if (isHindi) "यूज़रनेम या ईमेल दर्ज करें" else "Please enter Username / Email",
-                        keyboardType = KeyboardType.Email,
-                        modifier = Modifier.testTag("login_identifier_input")
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
                     )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-                    RequiredFieldLabel(
-                        text = if (isHindi) "पासवर्ड" else "Password",
-                        prefixStar = true,
-                        starColor = NeonCyan
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AuthOutlinedField(
-                        value = loginPassword,
-                        onValueChange = {
-                            loginPassword = it
-                            authError = null
-                        },
-                        placeholder = if (isHindi) "अपना पासवर्ड दर्ज करें" else "Please enter your password",
-                        isPassword = true,
-                        passwordVisible = loginPasswordVisible,
-                        onTogglePassword = { loginPasswordVisible = !loginPasswordVisible },
-                        modifier = Modifier.testTag("login_password_input")
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = { showForgotPasswordDialog = true },
-                            modifier = Modifier.testTag("forgot_password_button")
-                        ) {
-                            Text(
-                                text = if (isHindi) "पासवर्ड भूल गए?" else "Forgot Password?",
-                                color = NeonCyan,
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                        }
-                    }
+                    Spacer(modifier = Modifier.height(22.dp))
 
                     AuthFeedbackBanner(error = authError, notice = authNotice)
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    GradientPillButton(
-                        text = if (isHindi) "लॉग इन" else "Log in",
-                        isLoading = isLoading,
-                        onClick = {
-                            if (loginIdentifier.isBlank() || loginPassword.length < 6) {
-                                authError = if (isHindi) {
-                                    "कृपया सही यूज़रनेम/ईमेल और कम से कम 6 अक्षरों का पासवर्ड दर्ज करें।"
-                                } else {
-                                    "Please enter your Username / Email and at least a 6-character password."
-                                }
-                            } else {
-                                authError = null
-                                authNotice = null
-                                val result = localStore.loginWithCredentials(loginIdentifier, loginPassword)
-                                result.onSuccess { user ->
-                                    onLocalAuthSuccess(user.userId)
-                                }.onFailure { err ->
-                                    authError = err.localizedMessage
-                                        ?: if (isHindi) "खाता नहीं मिला। कृपया पहले साइन अप करें।" else "Invalid credentials. Please Sign up first."
-                                }
-                            }
+                    GoogleSignInButton(
+                        onAuthSuccess = {
+                            authError = null
+                            onSubmitRegistration(null)
+                            onGoogleAuthSuccess()
                         },
-                        modifier = Modifier.testTag("login_submit_button")
+                        onAuthError = { msg -> authError = msg }
                     )
 
                     Spacer(modifier = Modifier.height(22.dp))
@@ -310,7 +250,7 @@ fun AuthScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isHindi) "खाता नहीं है? " else "Don't have an account? ",
+                            text = if (isHindi) "नया अकाउंट बनाना है? " else "New to LunaNFT? ",
                             style = MaterialTheme.typography.bodyLarge,
                             color = TextPrimary
                         )
@@ -329,9 +269,27 @@ fun AuthScreen(
                         )
                     }
                 } else {
-                    // --- SIGN UP VIEW (Screenshot 2) ---
+                    // --- CLOUD SIGN UP VIEW (Saves full customer profile to Firestore via Google Sign-In) ---
+                    Text(
+                        text = if (isHindi) "नया खाता बनाएं" else "Create Account",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isHindi) {
+                            "अपनी प्रोफाइल जानकारी भरें और Google से वेरिफाई करके खाता शुरू करें।"
+                        } else {
+                            "Enter your profile details below and continue with Google to register your cloud account."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+
                     RequiredFieldLabel(
-                        text = if (isHindi) "यूज़रनेम / ईमेल" else "Username / Email",
+                        text = if (isHindi) "यूज़रनेम" else "Username",
                         prefixStar = false,
                         starColor = CoralCrimson
                     )
@@ -344,46 +302,6 @@ fun AuthScreen(
                         },
                         placeholder = if (isHindi) "यूज़रनेम दर्ज करें" else "Please enter user name",
                         modifier = Modifier.testTag("signup_username_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    RequiredFieldLabel(
-                        text = if (isHindi) "पासवर्ड" else "Password",
-                        prefixStar = false,
-                        starColor = CoralCrimson
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AuthOutlinedField(
-                        value = signUpPassword,
-                        onValueChange = {
-                            signUpPassword = it
-                            authError = null
-                        },
-                        placeholder = if (isHindi) "अपना पासवर्ड दर्ज करें" else "Please enter your password",
-                        isPassword = true,
-                        passwordVisible = signUpPasswordVisible,
-                        onTogglePassword = { signUpPasswordVisible = !signUpPasswordVisible },
-                        modifier = Modifier.testTag("signup_password_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = if (isHindi) "पासवर्ड दोबारा दर्ज करें" else "Please re-enter your password",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AuthOutlinedField(
-                        value = signUpConfirmPassword,
-                        onValueChange = {
-                            signUpConfirmPassword = it
-                            authError = null
-                        },
-                        placeholder = if (isHindi) "पासवर्ड दोबारा दर्ज करें" else "Please re-enter your password",
-                        isPassword = true,
-                        passwordVisible = signUpConfirmVisible,
-                        onTogglePassword = { signUpConfirmVisible = !signUpConfirmVisible },
-                        modifier = Modifier.testTag("signup_confirm_password_input")
                     )
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -440,80 +358,16 @@ fun AuthScreen(
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
-                    RequiredFieldLabel(
-                        text = if (isHindi) "ईमेल" else "Email",
-                        prefixStar = false,
-                        starColor = CoralCrimson
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AuthOutlinedField(
-                        value = signUpEmail,
-                        onValueChange = {
-                            signUpEmail = it
-                            authError = null
-                        },
-                        placeholder = if (isHindi) "अपना ईमेल दर्ज करें" else "Please enter your email",
-                        keyboardType = KeyboardType.Email,
-                        modifier = Modifier.testTag("signup_email_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        AuthOutlinedField(
-                            value = verificationCodeInput,
-                            onValueChange = {
-                                verificationCodeInput = it.filter { ch -> ch.isDigit() }.take(6)
-                                authError = null
-                            },
-                            placeholder = if (isHindi) "ईमेल वेरिफिकेशन कोड" else "Email verification code",
-                            keyboardType = KeyboardType.Number,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("signup_otp_input")
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                if (!signUpEmail.contains("@") || !signUpEmail.contains(".")) {
-                                    authError = if (isHindi) "पहले सही ईमेल दर्ज करें।" else "Enter a valid email before requesting verification code."
-                                } else {
-                                    val code = (100000..999999).random().toString()
-                                    generatedOtp = code
-                                    otpCountdown = 60
-                                    authError = null
-                                    authNotice = "Verification code sent to ${signUpEmail.trim()}: $code"
-                                }
-                            },
-                            enabled = otpCountdown == 0,
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, AcidMint.copy(alpha = 0.7f)),
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            modifier = Modifier
-                                .height(54.dp)
-                                .testTag("get_verification_code_button")
-                        ) {
-                            Text(
-                                text = if (otpCountdown > 0) "${otpCountdown}s" else if (isHindi) "प्राप्त करें" else "Get",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    RequiredFieldLabel(
-                        text = if (isHindi) "रेफरल कोड" else "Referral code",
-                        prefixStar = false,
-                        starColor = CoralCrimson
+                    Text(
+                        text = if (isHindi) "रेफरल कोड (वैकल्पिक)" else "Referral code (Optional)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     AuthOutlinedField(
                         value = referralCodeInput,
                         onValueChange = { referralCodeInput = it.uppercase().take(24) },
-                        placeholder = if (isHindi) "रेफरल कोड दर्ज करें (वैकल्पिक)" else "Please enter your Referral Code",
+                        placeholder = if (isHindi) "रेफरल कोड दर्ज करें" else "Please enter your Referral Code",
                         modifier = Modifier.testTag("signup_referral_input")
                     )
 
@@ -522,37 +376,42 @@ fun AuthScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     GradientPillButton(
-                        text = if (isHindi) "साइन अप करें" else "Sign up",
+                        text = if (isHindi) "Google से साइन अप करें" else "Sign Up with Google",
                         isLoading = isLoading,
                         onClick = {
-                            val err = validateSignUp(
-                                username = signUpUsername,
-                                pass = signUpPassword,
-                                confirm = signUpConfirmPassword,
-                                email = signUpEmail,
-                                otpInput = verificationCodeInput,
-                                expectedOtp = generatedOtp,
-                                isHindi = isHindi
-                            )
-                            if (err != null) {
-                                authError = err
+                            val cleanUser = signUpUsername.trim()
+                            if (cleanUser.length < 3) {
+                                authError = if (isHindi) {
+                                    "कृपया कम से कम 3 अक्षरों का यूज़रनेम दर्ज करें।"
+                                } else {
+                                    "Please enter a username (at least 3 characters)."
+                                }
                             } else {
                                 authError = null
                                 authNotice = null
-                                val regResult = localStore.registerWithOtp(
-                                    username = signUpUsername,
-                                    password = signUpPassword,
-                                    email = signUpEmail,
-                                    countryCode = selectedCountry.fullLabel,
-                                    phoneNumber = mobileNumber.trim().takeIf { it.isNotBlank() },
-                                    referralCode = referralCodeInput.trim().takeIf { it.length >= 4 }
+                                onSubmitRegistration(
+                                    RegistrationDraft(
+                                        username = cleanUser,
+                                        countryCode = selectedCountry.fullLabel,
+                                        phoneNumber = mobileNumber.trim().takeIf { it.isNotBlank() },
+                                        referralCode = referralCodeInput.trim().uppercase().takeIf { it.length >= 4 }
+                                    )
                                 )
-                                regResult.onSuccess { user ->
-                                    onLocalAuthSuccess(user.userId)
-                                }.onFailure { fail ->
-                                    authError = fail.localizedMessage
-                                        ?: if (isHindi) "रजिस्ट्रेशन असफल रहा।" else "Registration failed."
-                                }
+                                isLoading = true
+                                com.example.data.remote.onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
+                                        isLoading = false
+                                        onGoogleAuthSuccess()
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        authError = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = { isLoading = false }
+                                )
                             }
                         },
                         modifier = Modifier.testTag("signup_submit_button")
@@ -584,29 +443,6 @@ fun AuthScreen(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.height(22.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = ObsidianBorder)
-                    Text(
-                        text = if (isHindi) "  या  " else "  OR  ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f), color = ObsidianBorder)
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-
-                GoogleSignInButton(
-                    onAuthSuccess = {
-                        onSubmitRegistration(null)
-                        onGoogleAuthSuccess()
-                    },
-                    onAuthError = { msg -> authError = msg }
-                )
             }
         }
     }
