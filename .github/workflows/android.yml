@@ -50,12 +50,19 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    - name: Build Debug APK
-      run: ./gradlew :app:assembleDebug
+    - name: Build Customer & Admin Debug APKs
+      run: ./gradlew :app:assembleDebug :admin:assembleDebug
 
-    - name: Upload LunaNFT APK
+    - name: Upload LunaNFT Customer APK
       uses: actions/upload-artifact@v4
       with:
-        name: LunaNFT-APK
+        name: LunaNFT-Customer-APK
         path: app/build/outputs/apk/debug/app-debug.apk
+        if-no-files-found: error
+
+    - name: Upload LunaNFT Admin APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: LunaNFT-Admin-APK
+        path: admin/build/outputs/apk/debug/admin-debug.apk
         if-no-files-found: error
