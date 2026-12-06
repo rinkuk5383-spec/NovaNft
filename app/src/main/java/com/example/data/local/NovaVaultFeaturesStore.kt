@@ -599,6 +599,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("reserve24hSellProfitPercent", s.reserve24hSellProfitPercent)
             put("globalGraphBiasPercent", s.globalGraphBiasPercent.toDouble())
             put("supportContact", s.supportContact)
+            put("apkDownloadUrl", s.apkDownloadUrl)
             val frozenArr = JSONArray()
             s.frozenUserIds.forEach { frozenArr.put(it) }
             put("frozenUserIds", frozenArr)
@@ -636,6 +637,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 8.0).coerceIn(0.0, 100.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
+                apkDownloadUrl = o.optString("apkDownloadUrl", ""),
                 frozenUserIds = frozen
             )
         }.getOrDefault(AppMasterSettings())

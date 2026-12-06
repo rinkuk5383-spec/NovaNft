@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
@@ -291,7 +293,19 @@ fun ProfileRewardsScreen(
                         ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
                     val referCode = profile?.referralCode ?: "LUNA0000"
-                    val referDownloadLink = "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
+                    val configuredApkUrl = masterSettings.apkDownloadUrl.trim()
+                    val referDownloadLink = remember(configuredApkUrl, referCode) {
+                        if (configuredApkUrl.isNotBlank()) {
+                            if (configuredApkUrl.endsWith(".apk", ignoreCase = true)) {
+                                configuredApkUrl
+                            } else {
+                                val separator = if (configuredApkUrl.contains("?")) "&" else "?"
+                                "$configuredApkUrl${separator}ref=$referCode"
+                            }
+                        } else {
+                            "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
+                        }
+                    }
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(14.dp),
@@ -315,7 +329,7 @@ fun ProfileRewardsScreen(
                         }
                     }
 
-                    // Dedicated Shareable App Download Referral Link
+                    // Dedicated Shareable Direct APK Download & Referral Link
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(14.dp),
@@ -327,7 +341,7 @@ fun ProfileRewardsScreen(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.Link, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
-                                Text("REFER DOWNLOAD LINK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AcidMint)
+                                Text("DIRECT APK DOWNLOAD & REFER LINK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AcidMint)
                             }
                             Text(
                                 text = referDownloadLink,
@@ -340,8 +354,8 @@ fun ProfileRewardsScreen(
                                 OutlinedButton(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT Refer Link", referDownloadLink))
-                                        onNotify("Refer download link copied")
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT APK Download Link", referDownloadLink))
+                                        onNotify("Direct APK download link copied")
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -358,10 +372,10 @@ fun ProfileRewardsScreen(
                                             type = "text/plain"
                                             putExtra(
                                                 Intent.EXTRA_TEXT,
-                                                "Download LunaNFT using my referral link and earn USDT bonus!\n$referDownloadLink\nInvite Code: $referCode"
+                                                "Download LunaNFT Android APK directly (No Play Store needed) and earn USDT bonus!\n$referDownloadLink\nInvite Code: $referCode"
                                             )
                                         }
-                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Refer Link"))
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT APK Link"))
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                                     shape = RoundedCornerShape(12.dp),
@@ -371,7 +385,26 @@ fun ProfileRewardsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
                                     Spacer(modifier = Modifier.width(5.dp))
-                                    Text("Share Link", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    Text("Share APK", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                            if (configuredApkUrl.startsWith("https://", ignoreCase = true) || configuredApkUrl.startsWith("http://", ignoreCase = true)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(configuredApkUrl)))
+                                        }.onFailure {
+                                            onNotify("Unable to open APK download link")
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("direct_apk_download_button")
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Download Latest LunaNFT APK", color = AcidMint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }

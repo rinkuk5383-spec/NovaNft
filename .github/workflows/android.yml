@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
     - uses: actions/checkout@v4
@@ -51,18 +53,43 @@ jobs:
       run: chmod +x gradlew
 
     - name: Build Customer & Admin Debug APKs
-      run: ./gradlew :app:assembleDebug :admin:assembleDebug
+      run: ./gradlew :app:assembleDebug :admin:assembleDebug --no-daemon --stacktrace
+
+    - name: Prepare Public Customer APK
+      run: |
+        cp app/build/outputs/apk/debug/app-debug.apk LunaNFT-Customer.apk
+        ls -lh LunaNFT-Customer.apk
 
     - name: Upload LunaNFT Customer APK
       uses: actions/upload-artifact@v4
       with:
         name: LunaNFT-Customer-APK
-        path: app/build/outputs/apk/debug/app-debug.apk
+        path: LunaNFT-Customer.apk
         if-no-files-found: error
 
-    - name: Upload LunaNFT Admin APK
+    - name: Upload LunaNFT Admin APK (Private Artifact Only)
       uses: actions/upload-artifact@v4
       with:
         name: LunaNFT-Admin-APK
         path: admin/build/outputs/apk/debug/admin-debug.apk
         if-no-files-found: error
+
+    - name: Publish Direct Customer APK to GitHub Releases
+      if: github.event_name != 'pull_request'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        RELEASE_TAG="latest"
+        RELEASE_TITLE="LunaNFT Official Android APK"
+        RELEASE_NOTES="Direct Android APK download for customers (no Play Store required). Download LunaNFT-Customer.apk and tap Install."
+        if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          gh release upload "$RELEASE_TAG" LunaNFT-Customer.apk --clobber
+          gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --latest
+        else
+          gh release create "$RELEASE_TAG" LunaNFT-Customer.apk \
+            --title "$RELEASE_TITLE" \
+            --notes "$RELEASE_NOTES" \
+            --latest
+        fi
+        echo "Direct Customer APK Link: https://github.com/${{ github.repository }}/releases/latest/download/LunaNFT-Customer.apk"
+

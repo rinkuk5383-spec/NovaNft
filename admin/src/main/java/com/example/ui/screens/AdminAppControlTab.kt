@@ -472,8 +472,23 @@ fun AdminAppControlTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = AcidMint, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Customer Support & Security", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Direct APK Distribution & Support", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
+                    OutlinedTextField(
+                        value = draft.apkDownloadUrl,
+                        onValueChange = { draft = draft.copy(apkDownloadUrl = it.trim()) },
+                        label = { Text("Customer Direct APK Download URL (GitHub Release / Website)") },
+                        placeholder = { Text("https://github.com/<user>/<repo>/releases/latest/download/LunaNFT-Customer.apk") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_apk_download_url_input")
+                    )
+                    Text(
+                        text = "This direct APK link is shared with customers in the app (no Play Store needed).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextSecondary
+                    )
                     OutlinedTextField(
                         value = draft.supportContact,
                         onValueChange = { draft = draft.copy(supportContact = it) },

@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LunaNFT — Official Android App Download</title>
+  <meta name="description" content="Download the official LunaNFT Android APK directly. Collect, reserve, and trade digital artifacts with USDT vault security and real-time portfolio tracking." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050810;
+      --bg-soft: #0A101D;
+      --card: rgba(15, 23, 39, 0.78);
+      --card-solid: #0F1727;
+      --elevated: #162136;
+      --border: rgba(148, 179, 226, 0.16);
+      --border-strong: rgba(34, 229, 255, 0.42);
+      --cyan: #22E5FF;
+      --mint: #2CEAA3;
+      --gold: #F5C451;
+      --violet: #9B7BFF;
+      --text: #F4F8FF;
+      --muted: #98A9C7;
+      --radius-xl: 28px;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(ellipse 70% 50% at 15% -5%, rgba(34, 229, 255, 0.16), transparent 60%),
+        radial-gradient(ellipse 60% 45% at 88% 8%, rgba(155, 123, 255, 0.14), transparent 58%),
+        radial-gradient(ellipse 50% 40% at 50% 95%, rgba(44, 234, 163, 0.08), transparent 65%);
+    }
+
+    a { color: inherit; text-decoration: none; }
+    .container {
+      width: 100%;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    /* Sticky Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(5, 8, 16, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 70px;
+      gap: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.6px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(34, 229, 255, 0.24), rgba(155, 123, 255, 0.24));
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 20px rgba(34, 229, 255, 0.22);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 26px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lang-toggle {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 8px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .lang-toggle:hover { border-color: var(--cyan); }
+    .nav-cta {
+      background: linear-gradient(90deg, var(--cyan), var(--mint));
+      color: #04101A;
+      font-weight: 800;
+      font-size: 13.5px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(34, 229, 255, 0.24);
+      transition: transform 0.15s ease, filter 0.15s ease;
+      white-space: nowrap;
+    }
+    .nav-cta:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 42px;
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(34, 229, 255, 0.1);
+      border: 1px solid rgba(34, 229, 255, 0.35);
+      color: var(--cyan);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      margin-bottom: 20px;
+    }
+    .badge-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 10px var(--mint);
+    }
+    .hero h1 {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(34px, 5vw, 56px);
+      line-height: 1.08;
+      letter-spacing: -1px;
+      margin-bottom: 18px;
+    }
+    .gradient-text {
+      background: linear-gradient(95deg, #FFFFFF 10%, var(--cyan) 55%, var(--mint) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-lead {
+      font-size: 16.5px;
+      color: var(--muted);
+      max-width: 540px;
+      margin-bottom: 28px;
+    }
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: linear-gradient(90deg, var(--cyan), var(--mint));
+      color: #04101A;
+      font-weight: 800;
+      font-size: 16px;
+      padding: 16px 28px;
+      border-radius: 16px;
+      box-shadow: 0 14px 36px rgba(34, 229, 255, 0.28);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 18px 42px rgba(44, 234, 163, 0.32);
+    }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 15px;
+      padding: 16px 24px;
+      border-radius: 16px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .btn-secondary:hover {
+      border-color: var(--cyan);
+      background: rgba(22, 33, 54, 0.9);
+    }
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .meta-check { color: var(--mint); font-weight: 800; }
+
+    /* Referral Banner */
+    .ref-banner {
+      display: none;
+      margin-top: 24px;
+      background: linear-gradient(135deg, rgba(44, 234, 163, 0.14), rgba(34, 229, 255, 0.08));
+      border: 1px solid rgba(44, 234, 163, 0.45);
+      border-radius: 18px;
+      padding: 16px 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .ref-eyebrow {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.9px;
+      color: var(--mint);
+      font-weight: 800;
+    }
+    .ref-code-val {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--text);
+    }
+    .copy-ref-btn {
+      background: var(--mint);
+      color: #04101A;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    /* Luxury Phone Preview Mockup */
+    .phone-stage {
+      position: relative;
+      display: flex;
+      justify-content: center;
+    }
+    .phone-glow {
+      position: absolute;
+      width: 320px;
+      height: 320px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(34, 229, 255, 0.28), rgba(155, 123, 255, 0.16), transparent 70%);
+      filter: blur(28px);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .phone-frame {
+      position: relative;
+      width: 300px;
+      border-radius: 40px;
+      padding: 12px;
+      background: linear-gradient(155deg, #273754, #0B1220 55%, #1D2D46);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+    }
+    .phone-screen {
+      background: #070B13;
+      border-radius: 30px;
+      padding: 16px 14px 14px;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .phone-notch {
+      width: 82px;
+      height: 18px;
+      background: #030509;
+      border-radius: 999px;
+      margin: 0 auto 14px;
+    }
+    .app-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .app-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .app-chip {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--mint);
+      background: rgba(44, 234, 163, 0.14);
+      border: 1px solid rgba(44, 234, 163, 0.35);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .vault-card {
+      background: linear-gradient(135deg, #13223A, #0D1628);
+      border: 1px solid rgba(34, 229, 255, 0.35);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .vault-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
+    .vault-amount {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 24px;
+      font-weight: 700;
+      margin: 4px 0 8px;
+    }
+    .vault-amount span { color: var(--cyan); font-size: 13px; }
+    .vault-pills {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .vault-pill {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 7px 6px;
+      border-radius: 10px;
+    }
+    .pill-cyan { background: var(--cyan); color: #05101C; }
+    .pill-dark { background: rgba(255, 255, 255, 0.06); color: var(--text); border: 1px solid var(--border); }
+
+    .nft-preview-card {
+      background: #101829;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .nft-art {
+      height: 110px;
+      border-radius: 12px;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(34, 229, 255, 0.72), transparent 55%),
+        radial-gradient(circle at 75% 70%, rgba(155, 123, 255, 0.78), transparent 55%),
+        linear-gradient(135deg, #0C1A30, #1A1236);
+      position: relative;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      padding: 10px;
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .nft-tag {
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(5, 8, 16, 0.75);
+      border: 1px solid rgba(245, 196, 81, 0.55);
+      color: var(--gold);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .nft-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .nft-price { color: var(--mint); }
+    .chart-box {
+      background: #0D1424;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .chart-up { color: var(--mint); font-weight: 700; }
+    .app-bottom-nav {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+      font-size: 9.5px;
+      color: var(--muted);
+      font-weight: 700;
+    }
+    .app-bottom-nav .active { color: var(--cyan); }
+
+    /* Stats Strip */
+    .stats-strip {
+      margin: 26px 0 64px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      text-align: center;
+      backdrop-filter: blur(12px);
+    }
+    .stat-num {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+      font-weight: 600;
+    }
+
+    /* Sections */
+    .section {
+      padding: 44px 0;
+    }
+    .section-head {
+      text-align: center;
+      max-width: 660px;
+      margin: 0 auto 38px;
+    }
+    .eyebrow {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--cyan);
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+    .section-head h2 {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(26px, 3.6vw, 38px);
+      line-height: 1.18;
+      margin-bottom: 12px;
+    }
+    .section-head p {
+      color: var(--muted);
+      font-size: 15.5px;
+    }
+
+    /* Features */
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .feature-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .feature-card:hover {
+      transform: translateY(-4px);
+      border-color: var(--border-strong);
+    }
+    .feature-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: rgba(34, 229, 255, 0.12);
+      border: 1px solid rgba(34, 229, 255, 0.3);
+      margin-bottom: 16px;
+      color: var(--cyan);
+    }
+    .feature-card h3 {
+      font-size: 17.5px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .feature-card p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Install Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+    .step-card {
+      background: linear-gradient(180deg, rgba(16, 25, 42, 0.9), rgba(10, 16, 29, 0.9));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px 22px;
+      position: relative;
+    }
+    .step-num {
+      width: 42px;
+      height: 42px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, var(--cyan), var(--mint));
+      color: #04101A;
+      font-family: "Space Grotesk", sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 16px;
+    }
+    .step-card h3 {
+      font-size: 17px;
+      margin-bottom: 8px;
+    }
+    .step-card p {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .install-tip {
+      margin-top: 20px;
+      background: rgba(245, 196, 81, 0.08);
+      border: 1px solid rgba(245, 196, 81, 0.35);
+      border-radius: 16px;
+      padding: 16px 20px;
+      font-size: 13.5px;
+      color: #F7DF9F;
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+
+    /* FAQ */
+    .faq-list {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .faq-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .faq-item summary {
+      list-style: none;
+      padding: 18px 20px;
+      font-weight: 700;
+      font-size: 15.5px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-plus {
+      color: var(--cyan);
+      font-size: 20px;
+      font-weight: 700;
+      transition: transform 0.2s ease;
+    }
+    .faq-item[open] .faq-plus { transform: rotate(45deg); }
+    .faq-body {
+      padding: 0 20px 18px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    /* Bottom CTA */
+    .cta-banner {
+      margin: 34px 0 44px;
+      background: linear-gradient(135deg, rgba(34, 229, 255, 0.14), rgba(155, 123, 255, 0.14), rgba(44, 234, 163, 0.1));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      padding: 44px 28px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    }
+    .cta-banner h2 {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(26px, 4vw, 38px);
+      margin-bottom: 12px;
+    }
+    .cta-banner p {
+      color: var(--muted);
+      max-width: 560px;
+      margin: 0 auto 24px;
+      font-size: 15.5px;
+    }
+    .release-meta {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 42px;
+      color: var(--muted);
+      font-size: 13.5px;
+    }
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      font-weight: 600;
+    }
+    .footer-links a:hover { color: var(--cyan); }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .hero-grid { grid-template-columns: 1fr; text-align: center; }
+      .hero-lead { margin-left: auto; margin-right: auto; }
+      .cta-row, .meta-strip { justify-content: center; }
+      .nav-links { display: none; }
+      .features-grid, .steps-grid { grid-template-columns: repeat(2, 1fr); }
+      .stats-strip { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .hero { padding-top: 38px; }
+      .features-grid, .steps-grid { grid-template-columns: 1fr; }
+      .btn-primary, .btn-secondary { width: 100%; }
+      .ref-banner { flex-direction: column; text-align: center; }
+      .copy-ref-btn { width: 100%; }
+      .nav-cta { padding: 9px 14px; font-size: 12.5px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Sticky Glass Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a class="brand" href="#top">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2L20.5 6.8V17.2L12 22L3.5 17.2V6.8L12 2Z" stroke="#22E5FF" stroke-width="1.8"/>
+            <path d="M9 8V16H15.5" stroke="#2CEAA3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span>LUNANFT</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features" data-i18n="nav_features">Features</a>
+        <a href="#install" data-i18n="nav_install">Install Guide</a>
+        <a href="#faq" data-i18n="nav_faq">FAQ</a>
+        <a href="./privacy.html" data-i18n="nav_privacy">Privacy</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="langToggle" class="lang-toggle" type="button" aria-label="Switch Language">हिन्दी / EN</button>
+        <a class="nav-cta js-apk-link" href="./LunaNFT-Customer.apk" data-i18n="nav_download">Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="badge">
+            <span class="badge-dot"></span>
+            <span data-i18n="hero_badge">Official Android Release • Direct APK</span>
+          </div>
+          <h1>
+            <span class="gradient-text" data-i18n="hero_title">Collect, Reserve &amp; Trade Digital Artifacts on Android</span>
+          </h1>
+          <p class="hero-lead" data-i18n="hero_desc">
+            Download the official LunaNFT customer app directly — no Play Store required. Manage your USDT vault, explore live NFT markets, track real-time charts, and sync your portfolio securely in the cloud.
+          </p>
+
+          <div class="cta-row">
+            <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="btn_download">Download LunaNFT APK</span>
+            </a>
+            <a class="btn-secondary" href="#install" data-i18n="btn_how">How to Install</a>
+          </div>
+
+          <div class="meta-strip">
+            <span class="meta-item"><span class="meta-check">✓</span> <span data-i18n="meta_android">Android 7.0+ Supported</span></span>
+            <span class="meta-item"><span class="meta-check">✓</span> <span data-i18n="meta_direct">Direct APK • No Play Store</span></span>
+            <span class="meta-item"><span class="meta-check">✓</span> <span id="heroFileLabel">LunaNFT-Customer.apk</span></span>
+          </div>
+
+          <!-- Dynamic Referral Code Banner (?ref=CODE) -->
+          <div id="refBanner" class="ref-banner">
+            <div>
+              <div class="ref-eyebrow" data-i18n="ref_eyebrow">Your Friend's Invite Code</div>
+              <div id="refCodeValue" class="ref-code-val"></div>
+            </div>
+            <button id="copyRefBtn" class="copy-ref-btn" type="button" data-i18n="ref_copy">Copy Invite Code</button>
+          </div>
+        </div>
+
+        <!-- Luxury Interactive Phone Mockup -->
+        <div class="phone-stage" aria-label="LunaNFT App Preview">
+          <div class="phone-glow"></div>
+          <div class="phone-frame">
+            <div class="phone-screen">
+              <div class="phone-notch"></div>
+              <div class="app-topbar">
+                <span class="app-title">LUNANFT</span>
+                <span class="app-chip">● LIVE SYNC</span>
+              </div>
+
+              <div class="vault-card">
+                <div class="vault-label">USDT Portfolio Vault</div>
+                <div class="vault-amount">1,480.00 <span>USDT</span></div>
+                <div class="vault-pills">
+                  <div class="vault-pill pill-cyan">Deposit QR</div>
+                  <div class="vault-pill pill-dark">Withdraw</div>
+                </div>
+              </div>
+
+              <div class="nft-preview-card">
+                <div class="nft-art">
+                  <span class="nft-tag">GENESIS DROP</span>
+                  <span class="app-chip">24H RESERVE</span>
+                </div>
+                <div class="nft-row">
+                  <span>Nebula Crown #042</span>
+                  <span class="nft-price">240 USDT</span>
+                </div>
+              </div>
+
+              <div class="chart-box">
+                <div class="chart-head">
+                  <span>Floor Index (24H)</span>
+                  <span class="chart-up">+8.4% ▲</span>
+                </div>
+                <svg width="100%" height="44" viewBox="0 0 240 44" fill="none" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="lineGrad" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#22E5FF"/>
+                      <stop offset="1" stop-color="#2CEAA3"/>
+                    </linearGradient>
+                    <linearGradient id="fillGrad" x1="0" y1="0" x2="0" y2="44" gradientUnits="userSpaceOnUse">
+                      <stop stop-color="#22E5FF" stop-opacity="0.32"/>
+                      <stop offset="1" stop-color="#22E5FF" stop-opacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  <path d="M2 36 C 30 32, 42 22, 68 25 C 94 28, 110 14, 140 16 C 170 18, 195 8, 238 4 L 238 44 L 2 44 Z" fill="url(#fillGrad)"/>
+                  <path d="M2 36 C 30 32, 42 22, 68 25 C 94 28, 110 14, 140 16 C 170 18, 195 8, 238 4" stroke="url(#lineGrad)" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+              </div>
+
+              <div class="app-bottom-nav">
+                <span class="active">Home</span>
+                <span>Earn</span>
+                <span>Reserve</span>
+                <span>Assets</span>
+                <span>Profile</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Stats Strip -->
+      <div class="container">
+        <div class="stats-strip">
+          <div class="stat-card">
+            <div class="stat-num">1-Tap</div>
+            <div class="stat-label" data-i18n="stat_1">Direct APK Download</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">USDT</div>
+            <div class="stat-label" data-i18n="stat_2">TRC20 / BEP20 / ERC20</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">24/7</div>
+            <div class="stat-label" data-i18n="stat_3">Real-Time Cloud Sync</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-num">PIN + Bio</div>
+            <div class="stat-label" data-i18n="stat_4">Vault Protection</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features Section -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="feat_eyebrow">BUILT FOR COLLECTORS</div>
+          <h2 data-i18n="feat_title">Everything You Need in One Obsidian Vault</h2>
+          <p data-i18n="feat_sub">Designed with a fast, modern Android experience so you can manage digital assets, reservations, and rewards from anywhere.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M3 7H21V18C21 19.1 20.1 20 19 20H5C3.9 20 3 19.1 3 18V7Z" stroke="currentColor" stroke-width="2"/><path d="M16 13H21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M5 7L15 3L17 7" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            </div>
+            <h3 data-i18n="f1_title">USDT QR Deposit &amp; Wallet</h3>
+            <p data-i18n="f1_desc">Scan QR codes to fund your wallet across TRC20, BEP20, and ERC20 networks and track every transaction in your live ledger.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 19L10 13L14 17L20 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 9H20V14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3 data-i18n="f2_title">Live NFT Market &amp; Charts</h3>
+            <p data-i18n="f2_desc">Browse curated drops, inspect interactive price charts, and buy or list artifacts seamlessly from your mobile portfolio.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7V12L15.5 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <h3 data-i18n="f3_title">24H Reserve &amp; Vaults</h3>
+            <p data-i18n="f3_desc">Reserve featured NFT collections, track live countdown timers, and view your active staking vaults in real time.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M16 21V19C16 16.8 14.2 15 12 15H6C3.8 15 2 16.8 2 19V21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/><path d="M19 8V14M16 11H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </div>
+            <h3 data-i18n="f4_title">Invite &amp; Referral Rewards</h3>
+            <p data-i18n="f4_desc">Share your personal invite code or direct APK download link with friends and monitor your referral rewards in Profile.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><rect x="4" y="11" width="16" height="10" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 11V7C8 4.8 9.8 3 12 3C14.2 3 16 4.8 16 7V11" stroke="currentColor" stroke-width="2"/></svg>
+            </div>
+            <h3 data-i18n="f5_title">Biometric &amp; 6-Digit PIN</h3>
+            <p data-i18n="f5_desc">Protect trades and withdrawals with fingerprint/face authentication and an encrypted 6-digit transaction PIN.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6.5 19H18C20.2 19 22 17.2 22 15C22 12.9 20.4 11.2 18.3 11C17.8 7.6 14.9 5 11.5 5C7.9 5 5 7.9 5 11.5C3.3 12.1 2 13.7 2 15.6C2 17.5 3.6 19 5.5 19H6.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            </div>
+            <h3 data-i18n="f6_title">Instant Cloud Account Sync</h3>
+            <p data-i18n="f6_desc">Sign in with your Google account so your collector profile, NFTs, and complete transaction history stay backed up.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Installation Guide -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="inst_eyebrow">3 SIMPLE STEPS</div>
+          <h2 data-i18n="inst_title">How to Install LunaNFT APK</h2>
+          <p data-i18n="inst_sub">Installing directly on Android takes less than 30 seconds — no Google Play Store needed.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-num">1</div>
+            <h3 data-i18n="s1_title">Download the APK</h3>
+            <p data-i18n="s1_desc">Tap the "Download LunaNFT APK" button on this page to save <strong>LunaNFT-Customer.apk</strong> to your phone.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">2</div>
+            <h3 data-i18n="s2_title">Allow Browser Install</h3>
+            <p data-i18n="s2_desc">Open the downloaded file. If Android asks for permission, tap <strong>Settings → Allow from this source</strong>.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-num">3</div>
+            <h3 data-i18n="s3_title">Install &amp; Sign In</h3>
+            <p data-i18n="s3_desc">Tap <strong>Install</strong>, open <strong>LunaNFT</strong> from your home screen, and sign in with Google to start.</p>
+          </div>
+        </div>
+
+        <div class="install-tip">
+          <span aria-hidden="true">💡</span>
+          <span data-i18n="install_tip">If Chrome shows a standard "File might be harmful" prompt for APK downloads, tap <strong>Download anyway</strong> — this appears on all Android APKs downloaded outside the Play Store.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="faq_eyebrow">HELP &amp; ANSWERS</div>
+          <h2 data-i18n="faq_title">Frequently Asked Questions</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>
+              <span data-i18n="q1">Do I need Google Play Store to install LunaNFT?</span>
+              <span class="faq-plus">+</span>
+            </summary>
+            <div class="faq-body" data-i18n="a1">
+              No. You can download the official LunaNFT-Customer.apk directly from this website and install it on any Android 7.0+ smartphone.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="q2">How do I update to a newer version of LunaNFT?</span>
+              <span class="faq-plus">+</span>
+            </summary>
+            <div class="faq-body" data-i18n="a2">
+              Whenever a new release is published, revisit this website (or tap "Download Latest LunaNFT APK" inside your Profile tab) and install the latest APK directly over your existing app. Your cloud account data stays safe.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="q3">How do I use a friend's invite / referral code?</span>
+              <span class="faq-plus">+</span>
+            </summary>
+            <div class="faq-body" data-i18n="a3">
+              Copy the invite code shown above (or from your friend), open LunaNFT after installing, and enter it during Sign Up or inside the Profile → Referral section.
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="q4">Where can I contact official support?</span>
+              <span class="faq-plus">+</span>
+            </summary>
+            <div class="faq-body" data-i18n="a4">
+              You can reach our official support team at support@lunanft.app or check the updated support contact listed inside the LunaNFT Profile screen.
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final Download CTA -->
+    <section class="container">
+      <div class="cta-banner">
+        <h2 data-i18n="cta_title">Ready to Launch LunaNFT?</h2>
+        <p data-i18n="cta_desc">Get the latest official Android APK now and step into your obsidian NFT &amp; USDT vault.</p>
+        <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span data-i18n="btn_download">Download LunaNFT APK</span>
+        </a>
+        <div id="releaseMeta" class="release-meta">Official Direct Release • LunaNFT-Customer.apk</div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>© <span id="yearNow"></span> LunaNFT. All rights reserved.</div>
+      <div class="footer-links">
+        <a href="./privacy.html" data-i18n="footer_privacy">Privacy Policy</a>
+        <a href="./terms.html" data-i18n="footer_terms">Terms of Service</a>
+        <a href="mailto:support@lunanft.app">support@lunanft.app</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      // Set current year
+      const yearEl = document.getElementById('yearNow');
+      if (yearEl) yearEl.textContent = new Date().getFullYear();
+
+      // Auto-resolve GitHub Releases direct APK URL when hosted on GitHub Pages
+      const host = window.location.hostname || '';
+      const pathParts = (window.location.pathname || '').split('/').filter(Boolean);
+      let apkUrl = './LunaNFT-Customer.apk';
+      if (host.endsWith('.github.io') && pathParts.length >= 1) {
+        const owner = host.replace('.github.io', '');
+        const repo = pathParts[0];
+        apkUrl = 'https://github.com/' + owner + '/' + repo + '/releases/latest/download/LunaNFT-Customer.apk';
+        const releaseMeta = document.getElementById('releaseMeta');
+        if (releaseMeta) {
+          releaseMeta.textContent = 'Direct Official GitHub Release • LunaNFT-Customer.apk';
+        }
+      }
+      document.querySelectorAll('.js-apk-link').forEach(function (el) {
+        el.setAttribute('href', apkUrl);
+      });
+
+      // Dynamic referral banner if ?ref=CODE is present
+      const params = new URLSearchParams(window.location.search);
+      const refCode = (params.get('ref') || '').trim().toUpperCase();
+      if (refCode) {
+        const banner = document.getElementById('refBanner');
+        const val = document.getElementById('refCodeValue');
+        const copyBtn = document.getElementById('copyRefBtn');
+        if (banner && val) {
+          banner.style.display = 'flex';
+          val.textContent = refCode;
+        }
+        if (copyBtn) {
+          copyBtn.addEventListener('click', function () {
+            if (navigator.clipboard) {
+              navigator.clipboard.writeText(refCode).then(function () {
+                const orig = copyBtn.textContent;
+                copyBtn.textContent = currentLang === 'hi' ? 'कॉपी हो गया!' : 'Copied!';
+                setTimeout(function () { copyBtn.textContent = orig; }, 2000);
+              });
+            }
+          });
+        }
+      }
+
+      // Bilingual (English / Hindi) translations
+      const dict = {
+        en: {
+          nav_features: 'Features',
+          nav_install: 'Install Guide',
+          nav_faq: 'FAQ',
+          nav_privacy: 'Privacy',
+          nav_download: 'Download APK',
+          hero_badge: 'Official Android Release • Direct APK',
+          hero_title: 'Collect, Reserve & Trade Digital Artifacts on Android',
+          hero_desc: 'Download the official LunaNFT customer app directly — no Play Store required. Manage your USDT vault, explore live NFT markets, track real-time charts, and sync your portfolio securely in the cloud.',
+          btn_download: 'Download LunaNFT APK',
+          btn_how: 'How to Install',
+          meta_android: 'Android 7.0+ Supported',
+          meta_direct: 'Direct APK • No Play Store',
+          ref_eyebrow: "Your Friend's Invite Code",
+          ref_copy: 'Copy Invite Code',
+          stat_1: 'Direct APK Download',
+          stat_2: 'TRC20 / BEP20 / ERC20',
+          stat_3: 'Real-Time Cloud Sync',
+          stat_4: 'Vault Protection',
+          feat_eyebrow: 'BUILT FOR COLLECTORS',
+          feat_title: 'Everything You Need in One Obsidian Vault',
+          feat_sub: 'Designed with a fast, modern Android experience so you can manage digital assets, reservations, and rewards from anywhere.',
+          f1_title: 'USDT QR Deposit & Wallet',
+          f1_desc: 'Scan QR codes to fund your wallet across TRC20, BEP20, and ERC20 networks and track every transaction in your live ledger.',
+          f2_title: 'Live NFT Market & Charts',
+          f2_desc: 'Browse curated drops, inspect interactive price charts, and buy or list artifacts seamlessly from your mobile portfolio.',
+          f3_title: '24H Reserve & Vaults',
+          f3_desc: 'Reserve featured NFT collections, track live countdown timers, and view your active staking vaults in real time.',
+          f4_title: 'Invite & Referral Rewards',
+          f4_desc: 'Share your personal invite code or direct APK download link with friends and monitor your referral rewards in Profile.',
+          f5_title: 'Biometric & 6-Digit PIN',
+          f5_desc: 'Protect trades and withdrawals with fingerprint/face authentication and an encrypted 6-digit transaction PIN.',
+          f6_title: 'Instant Cloud Account Sync',
+          f6_desc: 'Sign in with your Google account so your collector profile, NFTs, and complete transaction history stay backed up.',
+          inst_eyebrow: '3 SIMPLE STEPS',
+          inst_title: 'How to Install LunaNFT APK',
+          inst_sub: 'Installing directly on Android takes less than 30 seconds — no Google Play Store needed.',
+          s1_title: 'Download the APK',
+          s1_desc: 'Tap the "Download LunaNFT APK" button on this page to save LunaNFT-Customer.apk to your phone.',
+          s2_title: 'Allow Browser Install',
+          s2_desc: 'Open the downloaded file. If Android asks for permission, tap Settings → Allow from this source.',
+          s3_title: 'Install & Sign In',
+          s3_desc: 'Tap Install, open LunaNFT from your home screen, and sign in with Google to start.',
+          install_tip: 'If Chrome shows a standard "File might be harmful" prompt for APK downloads, tap Download anyway — this appears on all Android APKs downloaded outside the Play Store.',
+          faq_eyebrow: 'HELP & ANSWERS',
+          faq_title: 'Frequently Asked Questions',
+          q1: 'Do I need Google Play Store to install LunaNFT?',
+          a1: 'No. You can download the official LunaNFT-Customer.apk directly from this website and install it on any Android 7.0+ smartphone.',
+          q2: 'How do I update to a newer version of LunaNFT?',
+          a2: 'Whenever a new release is published, revisit this website (or tap "Download Latest LunaNFT APK" inside your Profile tab) and install the latest APK directly over your existing app. Your cloud account data stays safe.',
+          q3: "How do I use a friend's invite / referral code?",
+          a3: 'Copy the invite code shown above (or from your friend), open LunaNFT after installing, and enter it during Sign Up or inside the Profile → Referral section.',
+          q4: 'Where can I contact official support?',
+          a4: 'You can reach our official support team at support@lunanft.app or check the updated support contact listed inside the LunaNFT Profile screen.',
+          cta_title: 'Ready to Launch LunaNFT?',
+          cta_desc: 'Get the latest official Android APK now and step into your obsidian NFT & USDT vault.',
+          footer_privacy: 'Privacy Policy',
+          footer_terms: 'Terms of Service'
+        },
+        hi: {
+          nav_features: 'फीचर्स',
+          nav_install: 'इंस्टॉल गाइड',
+          nav_faq: 'सवाल-जवाब',
+          nav_privacy: 'प्राइवेसी',
+          nav_download: 'APK डाउनलोड',
+          hero_badge: 'ऑफिशियल Android रिलीज़ • डायरेक्ट APK',
+          hero_title: 'LunaNFT Android ऐप सीधे डाउनलोड करें',
+          hero_desc: 'बिना Google Play Store के सीधे ऑफिशियल LunaNFT कस्टमर ऐप डाउनलोड करें। USDT वॉलेट, लाइव NFT मार्केट, रियल-टाइम चार्ट और सुरक्षित क्लाउड सिंक एक ही ऐप में।',
+          btn_download: 'LunaNFT APK डाउनलोड करें',
+          btn_how: 'इंस्टॉल कैसे करें',
+          meta_android: 'Android 7.0+ सपोर्टेड',
+          meta_direct: 'डायरेक्ट APK • Play Store की ज़रूरत नहीं',
+          ref_eyebrow: 'आपके दोस्त का रेफरल कोड',
+          ref_copy: 'कोड कॉपी करें',
+          stat_1: 'डायरेक्ट APK डाउनलोड',
+          stat_2: 'TRC20 / BEP20 / ERC20',
+          stat_3: 'रियल-टाइम क्लाउड सिंक',
+          stat_4: 'PIN व बायोमेट्रिक सुरक्षा',
+          feat_eyebrow: 'प्रीमियम अनुभव',
+          feat_title: 'हर ज़रूरी फीचर एक ही सुरक्षित ऐप में',
+          feat_sub: 'तेज़, आधुनिक और सुरक्षित Android इंटरफ़ेस के साथ अपने डिजिटल एसेट्स, रिज़र्व और रिवार्ड्स आसानी से मैनेज करें।',
+          f1_title: 'USDT QR डिपॉज़िट और वॉलेट',
+          f1_desc: 'TRC20, BEP20 और ERC20 नेटवर्क पर QR स्कैन करके डिपॉज़िट करें और हर ट्रांज़ैक्शन का पूरा लेखा-जोखा लाइव देखें।',
+          f2_title: 'लाइव NFT मार्केट और चार्ट्स',
+          f2_desc: 'क्यूरेटेड NFT ड्रॉप्स देखें, लाइव कैंडलस्टिक चार्ट ट्रैक करें और आसानी से खरीदें या बेचें।',
+          f3_title: '24H रिज़र्व और वॉल्ट्स',
+          f3_desc: 'फीचर्ड NFT कलेक्शन रिज़र्व करें, लाइव टाइमर देखें और अपने एक्टिव स्टैकिंग वॉल्ट्स मॉनिटर करें।',
+          f4_title: 'रेफरल और इनवाइट रिवार्ड्स',
+          f4_desc: 'अपना इनवाइट कोड और डायरेक्ट APK डाउनलोड लिंक दोस्तों के साथ शेयर करें और रेफरल रिवार्ड्स ट्रैक करें।',
+          f5_title: 'बायोमेट्रिक और 6-डिजिट PIN',
+          f5_desc: 'फिंगरप्रिंट/फेस लॉक और एन्क्रिप्टेड 6-डिजिट ट्रांज़ैक्शन PIN से अपने अकाउंट को सुरक्षित रखें।',
+          f6_title: 'इंस्टेंट क्लाउड अकाउंट सिंक',
+          f6_desc: 'Google अकाउंट से लॉग इन करें ताकि आपकी प्रोफाइल, NFTs और ट्रांज़ैक्शन हिस्ट्री हमेशा क्लाउड में सुरक्षित रहे।',
+          inst_eyebrow: 'सिर्फ 3 आसान स्टेप्स',
+          inst_title: 'LunaNFT APK कैसे इंस्टॉल करें',
+          inst_sub: 'Android फोन में सीधे इंस्टॉल करने में 30 सेकंड से भी कम समय लगता है।',
+          s1_title: 'APK डाउनलोड करें',
+          s1_desc: 'ऊपर दिए गए "LunaNFT APK डाउनलोड करें" बटन पर टैप करके LunaNFT-Customer.apk फाइल सेव करें।',
+          s2_title: 'इंस्टॉल की अनुमति दें',
+          s2_desc: 'डाउनलोड फाइल खोलें। अगर फोन पूछे तो Settings → Allow from this source ऑन कर दें।',
+          s3_title: 'इंस्टॉल करके लॉग इन करें',
+          s3_desc: 'Install पर टैप करें, होम स्क्रीन से LunaNFT खोलें और Google से लॉग इन करके शुरू करें।',
+          install_tip: 'अगर Chrome में "File might be harmful" का सामान्य मैसेज दिखे, तो "Download anyway" पर टैप करें — यह Play Store के बाहर से डाउनलोड होने वाली हर Android APK फाइल पर आता है।',
+          faq_eyebrow: 'मदद और जानकारी',
+          faq_title: 'अक्सर पूछे जाने वाले सवाल',
+          q1: 'क्या LunaNFT इंस्टॉल करने के लिए Play Store ज़रूरी है?',
+          a1: 'नहीं। आप सीधे इस वेबसाइट से ऑफिशियल LunaNFT-Customer.apk डाउनलोड करके किसी भी Android 7.0+ फोन में इंस्टॉल कर सकते हैं।',
+          q2: 'ऐप का नया अपडेट कैसे मिलेगा?',
+          a2: 'नया अपडेट आने पर इसी वेबसाइट से या ऐप के Profile सेक्शन में "Download Latest LunaNFT APK" पर टैप करके नया APK इंस्टॉल कर लें। आपका डेटा सुरक्षित रहेगा।',
+          q3: 'दोस्त का रेफरल कोड कहाँ डालना है?',
+          a3: 'ऊपर दिख रहा रेफरल कोड कॉपी करें, ऐप इंस्टॉल करके Sign Up करते समय या Profile → Referral सेक्शन में डालें।',
+          q4: 'ऑफिशियल सपोर्ट से कैसे संपर्क करें?',
+          a4: 'आप हमें support@lunanft.app पर ईमेल कर सकते हैं या LunaNFT ऐप के Profile पेज में दिया गया ऑफिशियल सपोर्ट कॉन्टैक्ट देख सकते हैं।',
+          cta_title: 'अभी LunaNFT शुरू करें',
+          cta_desc: 'लेटेस्ट ऑफिशियल Android APK डाउनलोड करें और अपना LunaNFT वॉलेट शुरू करें।',
+          footer_privacy: 'प्राइवेसी पॉलिसी',
+          footer_terms: 'नियम एवं शर्तें'
+        }
+      };
+
+      let currentLang = 'en';
+      const langToggle = document.getElementById('langToggle');
+
+      function applyLanguage(lang) {
+        currentLang = lang;
+        document.documentElement.lang = lang;
+        const t = dict[lang] || dict.en;
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          const key = el.getAttribute('data-i18n');
+          if (t[key]) el.textContent = t[key];
+        });
+        if (langToggle) {
+          langToggle.textContent = lang === 'en' ? 'हिन्दी में देखें' : 'View in English';
+        }
+      }
+
+      if (langToggle) {
+        langToggle.addEventListener('click', function () {
+          applyLanguage(currentLang === 'en' ? 'hi' : 'en');
+        });
+      }
+      applyLanguage('en');
+    })();
+  </script>
+</body>
+</html>

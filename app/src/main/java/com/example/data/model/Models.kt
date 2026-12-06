@@ -310,6 +310,7 @@ data class AppMasterSettings(
     val reserve24hSellProfitPercent: Double = 8.0,
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
+    val apkDownloadUrl: String = "",
     val frozenUserIds: Set<String> = emptySet()
 )
 

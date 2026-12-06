@@ -55,10 +55,16 @@ fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? = runCatching {
     if (context != null && FirebaseApp.getApps(context).isEmpty()) null else Firebase.auth
 }.getOrNull()
 
+@Suppress("DiscouragedApi")
 private fun resolveDefaultWebClientId(context: Context): String? {
-    return runCatching { context.getString(R.string.default_web_client_id) }
-        .getOrNull()
-        ?.takeIf { it.isNotBlank() }
+    return runCatching {
+        val resId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName
+        )
+        if (resId != 0) context.getString(resId) else null
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
 fun attemptAutoSignIn(
