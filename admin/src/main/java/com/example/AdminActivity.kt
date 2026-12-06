@@ -40,7 +40,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 
 /**
- * Standalone LunaNFT Admin App Activity (independent Android package com.aistudio.galaxynft.admin.kxqvmr).
+ * Standalone LunaNFT Admin App Activity (independent Android package com.novanft.marketplace.admin).
  */
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
