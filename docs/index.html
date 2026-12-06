@@ -1018,22 +1018,36 @@
       const yearEl = document.getElementById('yearNow');
       if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-      // Auto-resolve GitHub Releases direct APK URL when hosted on GitHub Pages
+      // Auto-resolve APK URL: prefer local ./LunaNFT-Customer.apk if uploaded alongside index.html,
+      // otherwise automatically use GitHub Releases latest direct APK on GitHub Pages.
       const host = window.location.hostname || '';
       const pathParts = (window.location.pathname || '').split('/').filter(Boolean);
-      let apkUrl = './LunaNFT-Customer.apk';
+      const localApkUrl = './LunaNFT-Customer.apk';
+      const setApkHref = function (url, noteText) {
+        document.querySelectorAll('.js-apk-link').forEach(function (el) {
+          el.setAttribute('href', url);
+        });
+        const releaseMeta = document.getElementById('releaseMeta');
+        if (releaseMeta && noteText) {
+          releaseMeta.textContent = noteText;
+        }
+      };
+
       if (host.endsWith('.github.io') && pathParts.length >= 1) {
         const owner = host.replace('.github.io', '');
         const repo = pathParts[0];
-        apkUrl = 'https://github.com/' + owner + '/' + repo + '/releases/latest/download/LunaNFT-Customer.apk';
-        const releaseMeta = document.getElementById('releaseMeta');
-        if (releaseMeta) {
-          releaseMeta.textContent = 'Direct Official GitHub Release • LunaNFT-Customer.apk';
-        }
+        const releaseApkUrl = 'https://github.com/' + owner + '/' + repo + '/releases/latest/download/LunaNFT-Customer.apk';
+        setApkHref(releaseApkUrl, 'Direct Official GitHub Release • LunaNFT-Customer.apk');
+        fetch(localApkUrl, { method: 'HEAD' })
+          .then(function (res) {
+            if (res.ok) {
+              setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
+            }
+          })
+          .catch(function () {});
+      } else {
+        setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
       }
-      document.querySelectorAll('.js-apk-link').forEach(function (el) {
-        el.setAttribute('href', apkUrl);
-      });
 
       // Dynamic referral banner if ?ref=CODE is present
       const params = new URLSearchParams(window.location.search);
