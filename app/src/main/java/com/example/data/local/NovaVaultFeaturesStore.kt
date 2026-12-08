@@ -600,6 +600,10 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("globalGraphBiasPercent", s.globalGraphBiasPercent.toDouble())
             put("supportContact", s.supportContact)
             put("apkDownloadUrl", s.apkDownloadUrl)
+            put("latestAppVersionCode", s.latestAppVersionCode)
+            put("latestAppVersionName", s.latestAppVersionName)
+            put("updateReleaseNotes", s.updateReleaseNotes)
+            put("forceUpdateRequired", s.forceUpdateRequired)
             val frozenArr = JSONArray()
             s.frozenUserIds.forEach { frozenArr.put(it) }
             put("frozenUserIds", frozenArr)
@@ -637,7 +641,14 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 8.0).coerceIn(0.0, 100.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
-                apkDownloadUrl = o.optString("apkDownloadUrl", ""),
+                apkDownloadUrl = o.optString("apkDownloadUrl", "https://lunanft-official.netlify.app").ifBlank { "https://lunanft-official.netlify.app" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 1).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "1.0").ifBlank { "1.0" },
+                updateReleaseNotes = o.optString(
+                    "updateReleaseNotes",
+                    "Performance improvements, faster cloud sync, and security upgrades."
+                ),
+                forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen
             )
         }.getOrDefault(AppMasterSettings())

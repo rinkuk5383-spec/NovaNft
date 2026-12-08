@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -80,11 +81,11 @@ import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianVoid
+import com.example.BuildConfig
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
-private const val APP_REFER_DOWNLOAD_BASE_URL =
-    "https://ais-pre-2ol5eebvdiii2csx6ceuq5-1021748080201.asia-east1.run.app/?ref="
+private const val APP_REFER_DOWNLOAD_BASE_URL = "https://lunanft-official.netlify.app/?ref="
 
 @Composable
 fun ProfileRewardsScreen(
@@ -547,6 +548,97 @@ fun ProfileRewardsScreen(
                                 Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy support contact", tint = NeonCyan, modifier = Modifier.size(18.dp))
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // In-App Auto-Updater & Version Status Card
+        item {
+            val hasUpdate = masterSettings.latestAppVersionCode > BuildConfig.VERSION_CODE
+            val updateUrl = masterSettings.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" }
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        if (hasUpdate) AmberGold.copy(alpha = 0.65f) else NeonCyan.copy(alpha = 0.35f),
+                        RoundedCornerShape(20.dp)
+                    )
+                    .testTag("profile_auto_updater_card")
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = if (hasUpdate) AmberGold else NeonCyan
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("App Version & Auto-Updater", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        }
+                        Surface(
+                            color = (if (hasUpdate) AmberGold else AcidMint).copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = if (hasUpdate) "v${masterSettings.latestAppVersionName} Ready" else "Up to Date",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasUpdate) AmberGold else AcidMint,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    ProfileInfoRow("Installed Version", "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
+                    ProfileInfoRow("Latest Release", "v${masterSettings.latestAppVersionName} (Build ${masterSettings.latestAppVersionCode})")
+                    if (hasUpdate && masterSettings.updateReleaseNotes.isNotBlank()) {
+                        Text(
+                            text = masterSettings.updateReleaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            if (hasUpdate) {
+                                val safeUrl = if (updateUrl.startsWith("http://", true) || updateUrl.startsWith("https://", true)) {
+                                    updateUrl
+                                } else {
+                                    "https://$updateUrl"
+                                }
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                }.onFailure {
+                                    onNotify("Unable to open update link")
+                                }
+                            } else {
+                                onNotify("LunaNFT v${BuildConfig.VERSION_NAME} is already up to date")
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (hasUpdate) AmberGold else ObsidianElevated,
+                            contentColor = if (hasUpdate) ObsidianVoid else NeonCyan
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("profile_check_update_button")
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (hasUpdate) "Download Update v${masterSettings.latestAppVersionName}" else "Check for Updates",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

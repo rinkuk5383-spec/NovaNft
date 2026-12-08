@@ -57,10 +57,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.example.ui.components.InAppUpdateDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -379,6 +382,7 @@ private fun NovaAuthenticatedShell(
     var selectedNftId by remember { mutableStateOf<String?>(null) }
     var fallbackSelectedNft by remember { mutableStateOf<NftItem?>(null) }
     var showWalletConnectSheet by remember { mutableStateOf(false) }
+    var dismissedUpdateVersionCode by rememberSaveable { mutableIntStateOf(0) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(statusMessage) {
@@ -833,6 +837,17 @@ private fun NovaAuthenticatedShell(
             biometricEnabled = profile.biometricEnabled,
             onDismiss = {},
             onPinVerifiedOrSet = { viewModel.unlockApp() }
+        )
+    }
+
+    val isUpdateAvailable = masterSettings.latestAppVersionCode > BuildConfig.VERSION_CODE
+    val shouldPromptUpdate = isUpdateAvailable &&
+        (masterSettings.forceUpdateRequired || dismissedUpdateVersionCode < masterSettings.latestAppVersionCode)
+    if (shouldPromptUpdate) {
+        InAppUpdateDialog(
+            settings = masterSettings,
+            onDismissLater = { dismissedUpdateVersionCode = masterSettings.latestAppVersionCode },
+            onDownloadFailed = { err -> scope.launch { snackbarHostState.showSnackbar(err) } }
         )
     }
 }

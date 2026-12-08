@@ -310,7 +310,11 @@ data class AppMasterSettings(
     val reserve24hSellProfitPercent: Double = 8.0,
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
-    val apkDownloadUrl: String = "",
+    val apkDownloadUrl: String = "https://lunanft-official.netlify.app",
+    val latestAppVersionCode: Int = 1,
+    val latestAppVersionName: String = "1.0",
+    val updateReleaseNotes: String = "Performance improvements, faster cloud sync, and security upgrades.",
+    val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet()
 )
 

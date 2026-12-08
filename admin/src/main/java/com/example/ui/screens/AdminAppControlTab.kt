@@ -78,6 +78,8 @@ fun AdminAppControlTab(
     var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
     var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
     var reserve24hProfitInput by remember(settings) { mutableStateOf("%.1f".format(settings.reserve24hSellProfitPercent)) }
+    var latestVersionCodeInput by remember(settings) { mutableStateOf(settings.latestAppVersionCode.toString()) }
+    var latestVersionNameInput by remember(settings) { mutableStateOf(settings.latestAppVersionName) }
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -472,20 +474,61 @@ fun AdminAppControlTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.SupportAgent, contentDescription = null, tint = AcidMint, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Direct APK Distribution & Support", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                        Text("Direct APK Distribution & Auto-Updater", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     }
                     OutlinedTextField(
                         value = draft.apkDownloadUrl,
                         onValueChange = { draft = draft.copy(apkDownloadUrl = it.trim()) },
-                        label = { Text("Customer Direct APK Download URL (GitHub Release / Website)") },
-                        placeholder = { Text("https://github.com/<user>/<repo>/releases/latest/download/LunaNFT-Customer.apk") },
+                        label = { Text("Customer Direct APK Download URL") },
+                        placeholder = { Text("https://lunanft-official.netlify.app") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("admin_apk_download_url_input")
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = latestVersionCodeInput,
+                            onValueChange = { latestVersionCodeInput = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Latest Version Code") },
+                            placeholder = { Text("1") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_latest_version_code_input")
+                        )
+                        OutlinedTextField(
+                            value = latestVersionNameInput,
+                            onValueChange = { latestVersionNameInput = it.take(16) },
+                            label = { Text("Version Name") },
+                            placeholder = { Text("1.0") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_latest_version_name_input")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = draft.updateReleaseNotes,
+                        onValueChange = { draft = draft.copy(updateReleaseNotes = it) },
+                        label = { Text("Update Release Notes (What's New)") },
+                        maxLines = 3,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_update_notes_input")
+                    )
+                    MasterSwitchRow(
+                        title = "Force Update Required",
+                        subtitle = "Prompt customers to update immediately when version code increases",
+                        checked = draft.forceUpdateRequired,
+                        accent = AmberGold,
+                        testTag = "admin_switch_force_update"
+                    ) {
+                        draft = draft.copy(forceUpdateRequired = it)
+                    }
                     Text(
-                        text = "This direct APK link is shared with customers in the app (no Play Store needed).",
+                        text = "Raise Latest Version Code above current app build (e.g. 2) to trigger In-App Auto-Updater on all Customer phones.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -521,7 +564,10 @@ fun AdminAppControlTab(
                         referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
-                        reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent
+                        reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
+                        apkDownloadUrl = draft.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" },
+                        latestAppVersionCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode).coerceAtLeast(1),
+                        latestAppVersionName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }
                     )
                     draft = updated
                     onUpdateSettings(updated)
