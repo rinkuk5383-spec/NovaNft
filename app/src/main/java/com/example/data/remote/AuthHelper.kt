@@ -52,18 +52,15 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 fun safeFirebaseAuth(context: Context? = null): FirebaseAuth? = runCatching {
-    if (context != null && FirebaseApp.getApps(context).isEmpty()) null else Firebase.auth
+    if (context != null && FirebaseApp.getApps(context).isEmpty()) {
+        FirebaseApp.initializeApp(context.applicationContext) ?: return@runCatching null
+    }
+    Firebase.auth
 }.getOrNull()
 
-@Suppress("DiscouragedApi")
 private fun resolveDefaultWebClientId(context: Context): String? {
     return runCatching {
-        val resId = context.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            context.packageName
-        )
-        if (resId != 0) context.getString(resId) else null
+        context.getString(R.string.default_web_client_id)
     }.getOrNull()?.takeIf { it.isNotBlank() }
 }
 
@@ -124,12 +121,12 @@ fun onGoogleSignInClicked(
 ) {
     val auth = safeFirebaseAuth(context)
     if (auth == null) {
-        onAuthError("Cloud Google Sign-In is unavailable in this offline build. Please use OTP login.")
+        onAuthError("Firebase config (google-services.json) is missing in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
     if (clientId == null) {
-        onAuthError("Google Sign-In configuration missing in this build. Please use OTP login.")
+        onAuthError("Google Sign-In client ID is missing in this APK build. Rebuild with google-services.json.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
