@@ -55,10 +55,16 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         synchronized(lock) {
             _reservations.value = parseReservations(prefs.getString(KEY_RESERVATIONS, null))
             _stakes.value = parseStakes(prefs.getString(KEY_STAKES, null))
-            _platformUsdtAddress.value = prefs.getString(KEY_PLATFORM_USDT_ADDRESS, null)
-                ?.takeIf { it.isNotBlank() } ?: NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS
-            _platformUsdtNetwork.value = prefs.getString(KEY_PLATFORM_USDT_NETWORK, null)
-                ?.takeIf { it.isNotBlank() } ?: NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
+            val cachedAddr = prefs.getString(KEY_PLATFORM_USDT_ADDRESS, null)
+                ?.trim()
+                ?.takeIf { it.isNotBlank() && it != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS }
+            _platformUsdtAddress.value = cachedAddr ?: NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS
+            _platformUsdtNetwork.value = if (cachedAddr == null) {
+                NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
+            } else {
+                prefs.getString(KEY_PLATFORM_USDT_NETWORK, null)
+                    ?.takeIf { it.isNotBlank() } ?: NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
+            }
             _masterSettings.value = parseMasterSettings(prefs.getString(KEY_MASTER_SETTINGS, null))
             _graphOverrides.value = parseGraphOverrides(prefs.getString(KEY_GRAPH_OVERRIDES, null))
         }
@@ -116,7 +122,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     val o = JSONObject(raw)
                     val addr = o.optString("address").trim()
                     val net = o.optString("network").trim()
-                    if (addr.length >= 10) {
+                    if (addr.length >= 10 && addr != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS) {
                         synchronized(lock) {
                             _platformUsdtAddress.value = addr
                             _platformUsdtNetwork.value = net.ifBlank { NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK }
@@ -172,6 +178,41 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         val current = _masterSettings.value
         val updatedIds = if (frozen) current.frozenUserIds + userId else current.frozenUserIds - userId
         val next = current.copy(frozenUserIds = updatedIds)
+        _masterSettings.value = next
+        val json = serializeMasterSettings(next)
+        prefs.edit().putString(KEY_MASTER_SETTINGS, json).apply()
+        pushCloudControlLocked("master_settings", json)
+        Result.success(Unit)
+    }
+
+    fun toggleDeviceBlocked(deviceId: String, blocked: Boolean): Result<Unit> = synchronized(lock) {
+        val cleanId = deviceId.trim()
+        if (cleanId.length < 4) return Result.failure(IllegalArgumentException("Invalid device ID"))
+        val current = _masterSettings.value
+        val updatedDevices = if (blocked) current.blockedDeviceIds + cleanId else current.blockedDeviceIds - cleanId
+        val next = current.copy(blockedDeviceIds = updatedDevices)
+        _masterSettings.value = next
+        val json = serializeMasterSettings(next)
+        prefs.edit().putString(KEY_MASTER_SETTINGS, json).apply()
+        pushCloudControlLocked("master_settings", json)
+        Result.success(Unit)
+    }
+
+    fun blockDeviceAndFreezeUsers(
+        deviceId: String,
+        userIds: Collection<String>,
+        blocked: Boolean
+    ): Result<Unit> = synchronized(lock) {
+        val cleanId = deviceId.trim()
+        if (cleanId.length < 4) return Result.failure(IllegalArgumentException("Invalid device ID"))
+        val current = _masterSettings.value
+        val updatedDevices = if (blocked) current.blockedDeviceIds + cleanId else current.blockedDeviceIds - cleanId
+        val cleanUsers = userIds.map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        val updatedFrozen = if (blocked) current.frozenUserIds + cleanUsers else current.frozenUserIds - cleanUsers
+        val next = current.copy(
+            blockedDeviceIds = updatedDevices,
+            frozenUserIds = updatedFrozen
+        )
         _masterSettings.value = next
         val json = serializeMasterSettings(next)
         prefs.edit().putString(KEY_MASTER_SETTINGS, json).apply()
@@ -607,6 +648,9 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             val frozenArr = JSONArray()
             s.frozenUserIds.forEach { frozenArr.put(it) }
             put("frozenUserIds", frozenArr)
+            val blockedDevArr = JSONArray()
+            s.blockedDeviceIds.forEach { blockedDevArr.put(it) }
+            put("blockedDeviceIds", blockedDevArr)
         }
         return obj.toString()
     }
@@ -620,6 +664,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             if (frozenArr != null) {
                 for (i in 0 until frozenArr.length()) {
                     frozenArr.optString(i)?.takeIf { it.isNotBlank() }?.let(frozen::add)
+                }
+            }
+            val blockedDevArr = o.optJSONArray("blockedDeviceIds")
+            val blockedDevices = mutableSetOf<String>()
+            if (blockedDevArr != null) {
+                for (i in 0 until blockedDevArr.length()) {
+                    blockedDevArr.optString(i)?.takeIf { it.isNotBlank() }?.let(blockedDevices::add)
                 }
             }
             AppMasterSettings(
@@ -649,7 +700,8 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     "Performance improvements, faster cloud sync, and security upgrades."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
-                frozenUserIds = frozen
+                frozenUserIds = frozen,
+                blockedDeviceIds = blockedDevices
             )
         }.getOrDefault(AppMasterSettings())
     }

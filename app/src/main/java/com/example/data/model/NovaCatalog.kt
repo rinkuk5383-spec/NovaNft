@@ -10,9 +10,10 @@ object NovaCatalog {
     val mintBlockchains = listOf("Polygon", "BNB Chain", "Ethereum", "Solana")
     val rarities = listOf("All", "Common", "Rare", "Epic", "Legendary")
 
-    val usdtNetworks = listOf("TRC20 (Tron)", "BEP20 (BNB)", "ERC20 (Ethereum)")
-    const val DEFAULT_PLATFORM_USDT_ADDRESS = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2"
-    const val DEFAULT_PLATFORM_USDT_NETWORK = "TRC20 (Tron)"
+    val usdtNetworks = listOf("BEP20 (BNB)", "TRC20 (Tron)", "ERC20 (Ethereum)")
+    const val DEFAULT_PLATFORM_USDT_ADDRESS = "0x6dD003C9D950707801898c5270b5736035b4A3e2"
+    const val DEFAULT_PLATFORM_USDT_NETWORK = "BEP20 (BNB)"
+    const val LEGACY_PLACEHOLDER_USDT_ADDRESS = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2"
 
     /** LunaNFT operates strictly in USDT across all chains and listings. */
     fun currencyForChain(@Suppress("UNUSED_PARAMETER") chain: String): String = "USDT"
@@ -26,12 +27,29 @@ object NovaCatalog {
         else -> 1.0
     }
 
-    fun drawableForKey(key: String): Int = when (key) {
+    val allBaseArtKeys: List<String> = listOf(
+        "img_nft_cyber_monkey",
+        "img_nft_neon_frog",
+        "img_nft_obsidian_bear",
+        "img_nft_cyber_panda",
+        "img_nft_royal_tiger",
+        "img_hero_nebula",
+        "img_nft_cyber_oni",
+        "img_nft_sonic_wave",
+        "img_nft_aurora_relic"
+    )
+
+    fun drawableForKey(key: String): Int = when (key.substringBefore("#")) {
+        "img_nft_cyber_monkey" -> R.drawable.img_nft_cyber_monkey
+        "img_nft_neon_frog" -> R.drawable.img_nft_neon_frog
+        "img_nft_obsidian_bear" -> R.drawable.img_nft_obsidian_bear
+        "img_nft_cyber_panda" -> R.drawable.img_nft_cyber_panda
+        "img_nft_royal_tiger" -> R.drawable.img_nft_royal_tiger
         "img_hero_nebula" -> R.drawable.img_hero_nebula
         "img_nft_cyber_oni" -> R.drawable.img_nft_cyber_oni
         "img_nft_sonic_wave" -> R.drawable.img_nft_sonic_wave
         "img_nft_aurora_relic" -> R.drawable.img_nft_aurora_relic
-        else -> R.drawable.img_nft_cyber_oni
+        else -> R.drawable.img_nft_cyber_monkey
     }
 
     val showcaseNfts: List<NftItem> = listOf(
@@ -203,13 +221,15 @@ object NovaCatalog {
             traits = listOf("Edition:Open", "Audio:Spatial", "Tempo:118 BPM"),
             showcaseOnly = true
         )
-    )
+    ) + NftArtVaultCatalog.featuredStarterShowcaseNfts
 
     val topCollections: List<CollectionStat> = listOf(
-        CollectionStat(1, "Genesis Nebula", "USDT Verified", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula"),
-        CollectionStat(2, "Cyber Sentinels", "USDT Verified", 340.0, 92400.0, 11.2, 5120, true, "img_nft_cyber_oni"),
-        CollectionStat(3, "Aurora Relics", "USDT Verified", 890.0, 68900.0, -3.4, 1840, true, "img_nft_aurora_relic"),
-        CollectionStat(4, "Sonic Horizon", "USDT Verified", 115.0, 54200.0, 24.9, 3290, true, "img_nft_sonic_wave")
+        CollectionStat(1, "Cyber Monkey Club", "USDT Verified", 120.0, 214500.0, 28.6, 4020, true, "img_nft_cyber_monkey"),
+        CollectionStat(2, "Neon Frog Syndicate", "USDT Verified", 75.0, 162400.0, 22.1, 3580, true, "img_nft_neon_frog"),
+        CollectionStat(3, "Obsidian Bear Clan", "USDT Verified", 240.0, 138900.0, 15.8, 2940, true, "img_nft_obsidian_bear"),
+        CollectionStat(4, "Shadow Panda Guild", "USDT Verified", 155.0, 96200.0, 19.4, 2110, true, "img_nft_cyber_panda"),
+        CollectionStat(5, "Apex Tiger Dynasty", "USDT Verified", 310.0, 88700.0, 12.9, 1890, true, "img_nft_royal_tiger"),
+        CollectionStat(6, "Genesis Nebula", "USDT Verified", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula")
     )
 
     val volume24hPoints: List<MarketPoint> = listOf(

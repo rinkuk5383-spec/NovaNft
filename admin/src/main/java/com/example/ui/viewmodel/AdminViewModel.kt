@@ -16,6 +16,7 @@ import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.model.VaultNftArtTemplate
 import com.example.data.model.WalletTransaction
 import com.example.data.remote.NovaRepository
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -266,6 +267,130 @@ class AdminViewModel(
         }
     }
 
+    fun publishVaultArt(template: VaultNftArtTemplate) {
+        createNft(
+            title = template.title,
+            description = template.description,
+            collectionName = template.collectionName,
+            category = template.category,
+            rarity = template.rarity,
+            blockchain = template.blockchain,
+            listingType = "BUY_NOW",
+            priceUsdt = template.priceUsdt,
+            royaltyPercent = template.royaltyPercent,
+            mediaResKey = template.mediaResKey,
+            localMediaUri = null,
+            verified = true,
+            featured = template.rarity == "Legendary",
+            listed = true,
+            visibility = "PUBLIC"
+        )
+    }
+
+    fun replaceOldNftWithVaultArt(oldNftId: String, newTemplate: VaultNftArtTemplate) {
+        viewModelScope.launch {
+            val delRes = if (isCloudAdmin && repository != null) {
+                repository.adminDeleteNft(oldNftId)
+            } else {
+                localStore.adminDeleteNft(oldNftId)
+            }
+            if (delRes.isFailure) {
+                _statusMessage.value = delRes.exceptionOrNull()?.localizedMessage ?: "Failed to remove old NFT"
+                return@launch
+            }
+            val addRes = if (isCloudAdmin && repository != null) {
+                repository.adminCreateNft(
+                    title = newTemplate.title,
+                    description = newTemplate.description,
+                    collectionName = newTemplate.collectionName,
+                    category = newTemplate.category,
+                    rarity = newTemplate.rarity,
+                    blockchain = newTemplate.blockchain,
+                    listingType = "BUY_NOW",
+                    priceUsdt = newTemplate.priceUsdt,
+                    royaltyPercent = newTemplate.royaltyPercent,
+                    mediaResKey = newTemplate.mediaResKey,
+                    localMediaUri = null,
+                    verified = true,
+                    featured = newTemplate.rarity == "Legendary",
+                    listed = true,
+                    visibility = "PUBLIC"
+                ).map { Unit }
+            } else {
+                localStore.adminCreateNft(
+                    adminActorId = adminActorId,
+                    title = newTemplate.title,
+                    description = newTemplate.description,
+                    collectionName = newTemplate.collectionName,
+                    category = newTemplate.category,
+                    rarity = newTemplate.rarity,
+                    blockchain = newTemplate.blockchain,
+                    listingType = "BUY_NOW",
+                    priceUsdt = newTemplate.priceUsdt,
+                    royaltyPercent = newTemplate.royaltyPercent,
+                    mediaResKey = newTemplate.mediaResKey,
+                    localMediaUri = null,
+                    verified = true,
+                    featured = newTemplate.rarity == "Legendary",
+                    listed = true,
+                    visibility = "PUBLIC"
+                ).map { Unit }
+            }
+            addRes
+                .onSuccess { _statusMessage.value = "Old NFT replaced with ${newTemplate.title}!" }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Old NFT removed, but failed to publish new NFT" }
+        }
+    }
+
+    fun batchPublishVaultArts(templates: List<VaultNftArtTemplate>) {
+        if (templates.isEmpty()) return
+        viewModelScope.launch {
+            var published = 0
+            templates.forEach { t ->
+                val res = if (isCloudAdmin && repository != null) {
+                    repository.adminCreateNft(
+                        title = t.title,
+                        description = t.description,
+                        collectionName = t.collectionName,
+                        category = t.category,
+                        rarity = t.rarity,
+                        blockchain = t.blockchain,
+                        listingType = "BUY_NOW",
+                        priceUsdt = t.priceUsdt,
+                        royaltyPercent = t.royaltyPercent,
+                        mediaResKey = t.mediaResKey,
+                        localMediaUri = null,
+                        verified = true,
+                        featured = t.rarity == "Legendary",
+                        listed = true,
+                        visibility = "PUBLIC"
+                    )
+                } else {
+                    localStore.adminCreateNft(
+                        adminActorId = adminActorId,
+                        title = t.title,
+                        description = t.description,
+                        collectionName = t.collectionName,
+                        category = t.category,
+                        rarity = t.rarity,
+                        blockchain = t.blockchain,
+                        listingType = "BUY_NOW",
+                        priceUsdt = t.priceUsdt,
+                        royaltyPercent = t.royaltyPercent,
+                        mediaResKey = t.mediaResKey,
+                        localMediaUri = null,
+                        verified = true,
+                        featured = t.rarity == "Legendary",
+                        listed = true,
+                        visibility = "PUBLIC"
+                    )
+                }
+                if (res.isSuccess) published++
+            }
+            _statusMessage.value = "Published $published new NFT arts from Vault to Customer App!"
+        }
+    }
+
     fun adjustUserPoints(targetUserId: String, newPoints: Long) {
         viewModelScope.launch {
             val res = if (isCloudAdmin && repository != null) {
@@ -337,6 +462,34 @@ class AdminViewModel(
                     _statusMessage.value = if (frozen) "Customer account frozen" else "Customer account unfrozen"
                 }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update account status" }
+        }
+    }
+
+    fun toggleDeviceBlocked(deviceId: String, blocked: Boolean) {
+        viewModelScope.launch {
+            vaultFeaturesStore.toggleDeviceBlocked(deviceId, blocked)
+                .onSuccess {
+                    _statusMessage.value = if (blocked) {
+                        "Device $deviceId BLOCKED across all profiles!"
+                    } else {
+                        "Device $deviceId unblocked"
+                    }
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update device block status" }
+        }
+    }
+
+    fun blockDeviceAndFreezeUsers(deviceId: String, userIds: List<String>, blocked: Boolean) {
+        viewModelScope.launch {
+            vaultFeaturesStore.blockDeviceAndFreezeUsers(deviceId, userIds, blocked)
+                .onSuccess {
+                    _statusMessage.value = if (blocked) {
+                        "Device $deviceId BLOCKED & ${userIds.size} linked profile(s) frozen!"
+                    } else {
+                        "Device $deviceId unblocked & linked profile(s) unfrozen"
+                    }
+                }
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update device block status" }
         }
     }
 

@@ -4,6 +4,10 @@ import android.content.Context
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,6 +63,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -98,6 +104,30 @@ fun NftArtworkImage(
     contentDescription: String,
     modifier: Modifier = Modifier
 ) {
+    val variantNum = remember(mediaResKey) {
+        mediaResKey.substringAfter("#v", "").toIntOrNull()
+    }
+    val variantFilter = remember(variantNum) {
+        if (variantNum == null || variantNum <= 1) {
+            null
+        } else {
+            val paletteIdx = (variantNum - 1) % 10
+            val matrix = when (paletteIdx) {
+                0 -> ColorMatrix() // Original studio master
+                1 -> ColorMatrix(floatArrayOf(1.12f, 0f, 0f, 0f, 8f, 0f, 1.02f, 0f, 0f, 4f, 0f, 0f, 0.85f, 0f, -6f, 0f, 0f, 0f, 1f, 0f)) // Warm Gold
+                2 -> ColorMatrix(floatArrayOf(0.86f, 0f, 0f, 0f, -4f, 0f, 1.08f, 0f, 0f, 6f, 0f, 0f, 1.18f, 0f, 10f, 0f, 0f, 0f, 1f, 0f)) // Cyber Cyan
+                3 -> ColorMatrix(floatArrayOf(1.10f, 0f, 0f, 0f, 6f, 0f, 0.88f, 0f, 0f, -4f, 0f, 0f, 1.18f, 0f, 12f, 0f, 0f, 0f, 1f, 0f)) // Electric Violet
+                4 -> ColorMatrix(floatArrayOf(0.85f, 0f, 0f, 0f, -6f, 0f, 1.16f, 0f, 0f, 10f, 0f, 0f, 0.94f, 0f, 0f, 0f, 0f, 0f, 1f, 0f)) // Acid Emerald
+                5 -> ColorMatrix(floatArrayOf(1.18f, 0f, 0f, 0f, 10f, 0f, 0.86f, 0f, 0f, -6f, 0f, 0f, 0.96f, 0f, 2f, 0f, 0f, 0f, 1f, 0f)) // Crimson Neon
+                6 -> ColorMatrix(floatArrayOf(1.06f, 0f, 0f, 0f, 6f, 0f, 1.06f, 0f, 0f, 6f, 0f, 0f, 1.12f, 0f, 10f, 0f, 0f, 0f, 1f, 0f)) // Frost Diamond
+                7 -> ColorMatrix(floatArrayOf(1.14f, 0f, 0f, 0f, 10f, 0f, 0.96f, 0f, 0f, 2f, 0f, 0f, 0.82f, 0f, -8f, 0f, 0f, 0f, 1f, 0f)) // Solar Sunset
+                8 -> ColorMatrix(floatArrayOf(0.92f, 0f, 0f, 0f, 0f, 0f, 1.04f, 0f, 0f, 4f, 0f, 0f, 1.22f, 0f, 14f, 0f, 0f, 0f, 1f, 0f)) // Deep Plasma
+                else -> ColorMatrix(floatArrayOf(1.12f, 0f, 0f, 0f, 8f, 0f, 0.92f, 0f, 0f, 0f, 0f, 0f, 1.10f, 0f, 8f, 0f, 0f, 0f, 1f, 0f)) // Rose Holo
+            }
+            ColorFilter.colorMatrix(matrix)
+        }
+    }
+
     Box(modifier = modifier.clip(RoundedCornerShape(16.dp))) {
         if (!localMediaUri.isNullOrBlank()) {
             AsyncImage(
@@ -111,8 +141,26 @@ fun NftArtworkImage(
                 painter = painterResource(id = NovaCatalog.drawableForKey(mediaResKey)),
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                colorFilter = variantFilter,
                 modifier = Modifier.fillMaxSize()
             )
+        }
+
+        if (variantNum != null && variantNum > 0) {
+            Surface(
+                color = ObsidianVoid.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(6.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+            ) {
+                Text(
+                    text = "#%03d".format(variantNum),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeonCyan,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+            }
         }
 
         if (mediaType != "Image") {
@@ -315,6 +363,18 @@ fun WalletQrCanvas(
     address: String,
     modifier: Modifier = Modifier
 ) {
+    val cleanAddress = address.trim().ifBlank { "0x6dD003C9D950707801898c5270b5736035b4A3e2" }
+    val qrMatrix = remember(cleanAddress) {
+        runCatching {
+            val hints = mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.CHARACTER_SET to "UTF-8"
+            )
+            QRCodeWriter().encode(cleanAddress, BarcodeFormat.QR_CODE, 0, 0, hints)
+        }.getOrNull()
+    }
+
     Surface(
         color = Color.White,
         shape = RoundedCornerShape(18.dp),
@@ -323,40 +383,22 @@ fun WalletQrCanvas(
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(14.dp)
+                .padding(12.dp)
         ) {
-            val grid = 21
-            val cell = size.width / grid
-            val seedBytes = address.toByteArray()
+            val matrix = qrMatrix ?: return@Canvas
+            val cols = matrix.width.coerceAtLeast(1)
+            val rows = matrix.height.coerceAtLeast(1)
+            val moduleSize = minOf(size.width / cols, size.height / rows)
+            val offsetX = (size.width - moduleSize * cols) / 2f
+            val offsetY = (size.height - moduleSize * rows) / 2f
 
-            fun isFinder(r: Int, c: Int): Boolean {
-                val topLeft = r < 7 && c < 7
-                val topRight = r < 7 && c >= grid - 7
-                val bottomLeft = r >= grid - 7 && c < 7
-                return topLeft || topRight || bottomLeft
-            }
-
-            fun finderFilled(r: Int, c: Int): Boolean {
-                val lr = if (r >= grid - 7) r - (grid - 7) else r
-                val lc = if (c >= grid - 7) c - (grid - 7) else c
-                return lr == 0 || lr == 6 || lc == 0 || lc == 6 || (lr in 2..4 && lc in 2..4)
-            }
-
-            for (r in 0 until grid) {
-                for (c in 0 until grid) {
-                    val filled = if (isFinder(r, c)) {
-                        finderFilled(r, c)
-                    } else if (r == 7 || c == 7) {
-                        false
-                    } else {
-                        val b = seedBytes[(r * 7 + c * 13) % seedBytes.size.coerceAtLeast(1)].toInt()
-                        ((b + r * 3 + c * 5) and 1) == 0
-                    }
-                    if (filled) {
+            for (y in 0 until rows) {
+                for (x in 0 until cols) {
+                    if (matrix.get(x, y)) {
                         drawRect(
-                            color = Color(0xFF070912),
-                            topLeft = Offset(c * cell, r * cell),
-                            size = Size(cell * 0.95f, cell * 0.95f)
+                            color = Color.Black,
+                            topLeft = Offset(offsetX + x * moduleSize, offsetY + y * moduleSize),
+                            size = Size(moduleSize + 0.4f, moduleSize + 0.4f)
                         )
                     }
                 }

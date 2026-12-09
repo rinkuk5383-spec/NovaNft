@@ -102,7 +102,7 @@ fun AdminCreateNftSheet(
     var rarity by remember { mutableStateOf("Legendary") }
     var blockchain by remember { mutableStateOf("USDT") }
     var listingType by remember { mutableStateOf("BUY_NOW") }
-    var selectedArtworkKey by remember { mutableStateOf(NovaCatalog.showcaseNfts.first().mediaResKey) }
+    var selectedArtworkKey by remember { mutableStateOf(NovaCatalog.allBaseArtKeys.first()) }
     var pickedPhotoUri by remember { mutableStateOf<String?>(null) }
     var verified by remember { mutableStateOf(true) }
     var featured by remember { mutableStateOf(true) }
@@ -111,7 +111,7 @@ fun AdminCreateNftSheet(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val artworkKeys = remember {
-        NovaCatalog.showcaseNfts.map { it.mediaResKey }.distinct()
+        NovaCatalog.allBaseArtKeys
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(

@@ -1,9 +1,15 @@
 package com.example
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHost
@@ -28,9 +34,11 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.model.UiState
 import com.example.data.remote.NovaRepository
 import com.example.data.remote.safeFirebaseAuth
 import com.example.data.remote.signOut
+import com.example.ui.notifications.AdminDepositNotifier
 import com.example.ui.screens.AdminAuthScreen
 import com.example.ui.screens.AdminDashboardScreen
 import com.example.ui.theme.NovaNftTheme
@@ -158,7 +166,56 @@ private fun AdminDashboardHost(
     val graphOverrides by viewModel.graphOverrides.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { /* Permission handled gracefully; in-app banner still alerts Admin even if denied */ }
+
+    LaunchedEffect(Unit) {
+        AdminDepositNotifier.ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    LaunchedEffect(transactionsState) {
+        val txs = (transactionsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        val pendingDeposits = txs.filter { it.txType == "DEPOSIT" && it.status == "PENDING" }
+        val newlyArrived = AdminDepositNotifier.notifyNewPendingDeposits(context, pendingDeposits)
+        if (newlyArrived.isNotEmpty()) {
+            val latest = newlyArrived.first()
+            snackbarHostState.showSnackbar(
+                "New USDT Deposit Alert: +${"%,.2f".format(latest.amount)} ${latest.currency.ifBlank { "USDT" }} waiting for approval!"
+            )
+        }
+    }
+
+    LaunchedEffect(installsState) {
+        val installs = (installsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        val multiDevices = installs
+            .filter { it.installId.isNotBlank() && !it.userId.isNullOrBlank() }
+            .groupBy { it.installId }
+            .mapValues { (_, list) -> list.distinctBy { it.userId } }
+            .filterValues { it.size >= 2 }
+            .toList()
+        val newlyDetected = AdminDepositNotifier.notifyMultiAccountDevices(context, multiDevices)
+        if (newlyDetected.isNotEmpty()) {
+            val first = newlyDetected.first()
+            val model = first.second.firstOrNull { it.deviceModel.isNotBlank() }?.deviceModel ?: "Phone"
+            snackbarHostState.showSnackbar(
+                "Multi-Account Alert: ${first.second.size} profiles on same $model (${first.first})!"
+            )
+        }
+    }
+
     LaunchedEffect(statusMessage) {
         val msg = statusMessage
         if (msg != null) {
@@ -189,12 +246,17 @@ private fun AdminDashboardHost(
             onUpdateUsdtConfig = viewModel::updatePlatformUsdtConfig,
             onUpdateMasterSettings = viewModel::updateMasterSettings,
             onToggleUserFrozen = viewModel::toggleUserFrozen,
+            onToggleDeviceBlocked = viewModel::toggleDeviceBlocked,
+            onBlockDeviceAndFreezeUsers = viewModel::blockDeviceAndFreezeUsers,
             onSetNftGraphTrend = viewModel::setNftGraphTrend,
             onSetGlobalGraphTrend = viewModel::setGlobalGraphTrend,
             onResetAllGraphsToAuto = viewModel::resetAllGraphsToAuto,
             onResetAllAdminSettings = viewModel::resetAllAdminSettingsToDefaults,
             onBulkAdjustAllNftPrices = viewModel::bulkAdjustAllNftPrices,
             onCreateNft = viewModel::createNft,
+            onPublishVaultArt = viewModel::publishVaultArt,
+            onReplaceOldNftWithVaultArt = viewModel::replaceOldNftWithVaultArt,
+            onBatchPublishVaultArts = viewModel::batchPublishVaultArts,
             onUpdateNftPrice = viewModel::updateNftPrice,
             onModerateNft = viewModel::moderateNft,
             onDeleteNft = viewModel::deleteNft,

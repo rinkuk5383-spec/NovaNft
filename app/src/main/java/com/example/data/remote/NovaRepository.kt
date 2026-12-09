@@ -166,7 +166,8 @@ class NovaRepository(
 
     suspend fun ensureUserProfile(
         user: FirebaseUser,
-        draft: com.example.data.model.RegistrationDraft? = null
+        draft: com.example.data.model.RegistrationDraft? = null,
+        deviceId: String? = null
     ): Result<Unit> {
         val path = "users/${user.uid}"
         return try {
@@ -237,12 +238,13 @@ class NovaRepository(
             }
             val installRef = db.collection("app_installs").document(uid)
             val installSnap = installRef.get().await()
+            val resolvedDeviceId = deviceId?.trim()?.takeIf { it.length >= 4 }?.take(120) ?: "inst_${uid.take(16)}"
             val deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }.take(120)
             val countryLocale = Locale.getDefault().country.ifBlank { "GLOBAL" }.take(64)
             if (!installSnap.exists()) {
                 installRef.set(
                     mapOf(
-                        "installId" to "inst_${uid.take(16)}",
+                        "installId" to resolvedDeviceId,
                         "userId" to uid,
                         "deviceModel" to deviceModel,
                         "countryLocale" to countryLocale,
@@ -251,6 +253,20 @@ class NovaRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            } else {
+                val existingInstallId = installSnap.getString("installId").orEmpty()
+                val existingModel = installSnap.getString("deviceModel").orEmpty()
+                if (existingInstallId != resolvedDeviceId || existingModel != deviceModel) {
+                    installRef.update(
+                        mapOf(
+                            "installId" to resolvedDeviceId,
+                            "deviceModel" to deviceModel,
+                            "countryLocale" to countryLocale,
+                            "registered" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

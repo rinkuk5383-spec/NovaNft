@@ -315,7 +315,8 @@ data class AppMasterSettings(
     val latestAppVersionName: String = "1.0",
     val updateReleaseNotes: String = "Performance improvements, faster cloud sync, and security upgrades.",
     val forceUpdateRequired: Boolean = false,
-    val frozenUserIds: Set<String> = emptySet()
+    val frozenUserIds: Set<String> = emptySet(),
+    val blockedDeviceIds: Set<String> = emptySet()
 )
 
 data class NftGraphOverride(

@@ -84,7 +84,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.material.icons.rounded.Lock
+import com.example.data.local.DeviceFingerprintUtil
 import com.example.data.local.LocalNovaStore
+import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.NftItem
 import com.example.data.model.RegistrationDraft
 import com.example.data.model.UiState
@@ -114,7 +117,6 @@ import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.WorkspacePremium
-import com.example.data.local.NovaVaultFeaturesStore
 import com.example.ui.screens.ReserveScreen
 import com.example.ui.screens.StakeScreen
 import com.example.ui.screens.TransactionHistoryScreen
@@ -241,6 +243,18 @@ fun AppNavigation(initialReferralCode: String? = null) {
     }
 
     val activeUser = firebaseUser
+    val currentDeviceId = remember(context) { DeviceFingerprintUtil.getDeviceId(context) }
+    val localVaultStore = remember(context) { NovaVaultFeaturesStore.getInstance(context) }
+    val cachedSettings by localVaultStore.masterSettings.collectAsStateWithLifecycle()
+
+    if (activeUser == null && currentDeviceId in cachedSettings.blockedDeviceIds) {
+        DeviceBlockedFullScreen(
+            deviceId = currentDeviceId,
+            supportContact = cachedSettings.supportContact,
+            onSignOut = null
+        )
+        return
+    }
 
     if (activeUser == null) {
         AuthScreen(
@@ -258,6 +272,81 @@ fun AppNavigation(initialReferralCode: String? = null) {
                 localStore = localStore,
                 initialRegistrationDraft = pendingRegistration
             )
+        }
+    }
+}
+
+@Composable
+private fun DeviceBlockedFullScreen(
+    deviceId: String,
+    supportContact: String,
+    onSignOut: (() -> Unit)?
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ObsidianVoid)
+            .statusBarsPadding()
+            .padding(24.dp)
+            .testTag("customer_device_blocked_screen")
+    ) {
+        Surface(
+            color = ObsidianSurface,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = "Device Blocked",
+                    tint = CoralCrimson,
+                    modifier = Modifier.size(52.dp)
+                )
+                Text(
+                    text = "Device Blocked",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = CoralCrimson
+                )
+                Text(
+                    text = "This device has been restricted by LunaNFT Administration due to multiple accounts or a security policy violation.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
+                Surface(
+                    color = ObsidianVoid,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Device ID: $deviceId",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = NeonCyan,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Text(
+                    text = "Support: $supportContact",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+                if (onSignOut != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    androidx.compose.material3.OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Sign Out", color = CoralCrimson)
+                    }
+                }
+            }
         }
     }
 }
@@ -290,13 +379,15 @@ private fun NovaAuthenticatedShell(
                 } else {
                     null
                 }
+                val deviceId = DeviceFingerprintUtil.getDeviceId(app)
                 NovaViewModel(
                     repository = repo,
                     localStore = localStore,
                     vaultFeaturesStore = vaultStore,
                     currentUserId = currentUserId,
                     firebaseUser = firebaseUser,
-                    initialRegistrationDraft = initialRegistrationDraft
+                    initialRegistrationDraft = initialRegistrationDraft,
+                    currentDeviceId = deviceId
                 )
             }
         }
@@ -320,7 +411,18 @@ private fun NovaAuthenticatedShell(
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
 
+    val currentDeviceId = remember(context) { DeviceFingerprintUtil.getDeviceId(context) }
+    val isDeviceBlocked = currentDeviceId in masterSettings.blockedDeviceIds
     val isAccountFrozen = currentUserId in masterSettings.frozenUserIds
+
+    if (isDeviceBlocked) {
+        DeviceBlockedFullScreen(
+            deviceId = currentDeviceId,
+            supportContact = masterSettings.supportContact,
+            onSignOut = { signOut(credentialManager, scope) }
+        )
+        return
+    }
 
     if (masterSettings.maintenanceMode) {
         Box(

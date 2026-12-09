@@ -48,7 +48,8 @@ class NovaViewModel(
     private val vaultFeaturesStore: NovaVaultFeaturesStore,
     val currentUserId: String,
     firebaseUser: FirebaseUser?,
-    initialRegistrationDraft: RegistrationDraft? = null
+    initialRegistrationDraft: RegistrationDraft? = null,
+    val currentDeviceId: String = ""
 ) : ViewModel() {
 
     val isCloudBacked: Boolean = firebaseUser != null && repository != null
@@ -68,8 +69,11 @@ class NovaViewModel(
     init {
         if (firebaseUser != null && repository != null) {
             viewModelScope.launch {
-                repository.ensureUserProfile(firebaseUser, initialRegistrationDraft)
-                    .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to initialize profile" }
+                repository.ensureUserProfile(
+                    user = firebaseUser,
+                    draft = initialRegistrationDraft,
+                    deviceId = currentDeviceId.takeIf { it.isNotBlank() }
+                ).onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to initialize profile" }
             }
         }
     }
@@ -183,6 +187,10 @@ class NovaViewModel(
 
     private fun checkAllowed(featureEnabled: Boolean, featureName: String): Boolean {
         val settings = masterSettings.value
+        if (currentDeviceId.isNotBlank() && currentDeviceId in settings.blockedDeviceIds) {
+            _statusMessage.value = "This device has been blocked by Admin. Contact ${settings.supportContact}"
+            return false
+        }
         if (currentUserId in settings.frozenUserIds) {
             _statusMessage.value = "Account frozen by Admin. Contact ${settings.supportContact}"
             return false

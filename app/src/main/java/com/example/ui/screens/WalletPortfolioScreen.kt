@@ -814,22 +814,46 @@ fun WalletPortfolioScreen(
                     }
                 }
 
-                Text("Select USDT Network", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(NovaCatalog.usdtNetworks) { net ->
-                        FilterChip(
-                            selected = selectedNetwork == net,
-                            onClick = { selectedNetwork = net },
-                            label = { Text(net) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = AcidMint.copy(alpha = 0.2f),
-                                selectedLabelColor = AcidMint
+                val activeNetworkLabel = if (platformUsdtNetwork.contains("BEP20", ignoreCase = true)) {
+                    "USDT BEP20 • BNB Smart Chain"
+                } else {
+                    "USDT • $platformUsdtNetwork"
+                }
+
+                // Active Receiving Network Indicator (locked to Admin receiving address network for safety)
+                Surface(
+                    color = AcidMint.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("ACTIVE DEPOSIT NETWORK", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(activeNetworkLabel, style = MaterialTheme.typography.titleSmall, color = AcidMint)
+                        }
+                        Surface(
+                            color = ObsidianVoid,
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = platformUsdtNetwork.substringBefore(" "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonCyan,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
-                        )
+                        }
                     }
                 }
 
-                // USDT QR Code + Copyable Platform USDT Address
+                // Real Scannable USDT QR Code + Copyable Platform USDT Address
                 Surface(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(18.dp),
@@ -844,13 +868,18 @@ fun WalletPortfolioScreen(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            "Scan USDT QR Code ($selectedNetwork)",
+                            "Scan USDT QR Code ($platformUsdtNetwork)",
                             style = MaterialTheme.typography.labelLarge,
                             color = NeonCyan
                         )
                         WalletQrCanvas(
-                            address = "$selectedNetwork:$platformUsdtAddress",
-                            modifier = Modifier.size(168.dp)
+                            address = platformUsdtAddress,
+                            modifier = Modifier.size(196.dp)
+                        )
+                        Text(
+                            text = "Scannable with Binance, Trust Wallet & MetaMask",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
                         )
                         Surface(
                             color = ObsidianVoid,
@@ -864,7 +893,7 @@ fun WalletPortfolioScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("PLATFORM USDT ADDRESS", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                                    Text("OFFICIAL USDT DEPOSIT ADDRESS ($platformUsdtNetwork)", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                     Text(
                                         text = platformUsdtAddress,
                                         style = MaterialTheme.typography.labelSmall,
@@ -896,23 +925,13 @@ fun WalletPortfolioScreen(
                         .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "Send USDT to the QR/address above, then submit your TxID & amount. Admin verifies your payment before crediting USDT to your wallet.",
+                        text = "Only send $activeNetworkLabel assets to this address. Sending on another network may result in permanent loss. After transferring, enter your TxID & amount below for admin approval.",
                         style = MaterialTheme.typography.labelSmall,
                         color = AmberGold,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
 
-                OutlinedTextField(
-                    value = senderUsdtAddress,
-                    onValueChange = { senderUsdtAddress = it },
-                    label = { Text("Your USDT Address / TxID *") },
-                    placeholder = { Text("Enter the USDT address or TxID you paid from") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("deposit_usdt_address_input")
-                )
                 OutlinedTextField(
                     value = depositAmount,
                     onValueChange = { depositAmount = it },
@@ -922,6 +941,108 @@ fun WalletPortfolioScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("deposit_amount_input")
+                )
+
+                // 1-Tap Direct Wallet Transfer (MetaMask / Trust Wallet / Binance)
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Text(
+                            text = "1-Tap Pay Directly via Wallet App",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonCyan
+                        )
+                        Text(
+                            text = "Opens your wallet with our USDT ($platformUsdtNetwork) address & amount pre-filled.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val amt = depositAmount.toDoubleOrNull() ?: 0.0
+                                    com.example.ui.components.WalletDeepLinkHelper.payWithMetaMask(
+                                        context = context,
+                                        recipientAddress = platformUsdtAddress,
+                                        networkLabel = platformUsdtNetwork,
+                                        amountUsdt = amt,
+                                        onStatus = onNotify
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonViolet.copy(alpha = 0.7f)),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("deposit_pay_metamask_button")
+                            ) {
+                                Text("MetaMask", style = MaterialTheme.typography.labelMedium, color = NeonViolet, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val amt = depositAmount.toDoubleOrNull() ?: 0.0
+                                    com.example.ui.components.WalletDeepLinkHelper.payWithTrustWallet(
+                                        context = context,
+                                        recipientAddress = platformUsdtAddress,
+                                        networkLabel = platformUsdtNetwork,
+                                        amountUsdt = amt,
+                                        onStatus = onNotify
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("deposit_pay_trustwallet_button")
+                            ) {
+                                Text("Trust Wallet", style = MaterialTheme.typography.labelMedium, color = NeonCyan, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    com.example.ui.components.WalletDeepLinkHelper.payWithBinance(
+                                        context = context,
+                                        recipientAddress = platformUsdtAddress,
+                                        networkLabel = platformUsdtNetwork,
+                                        onStatus = onNotify
+                                    )
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, AmberGold.copy(alpha = 0.75f)),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("deposit_pay_binance_button")
+                            ) {
+                                Text("Binance", style = MaterialTheme.typography.labelMedium, color = AmberGold, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = senderUsdtAddress,
+                    onValueChange = { senderUsdtAddress = it },
+                    label = { Text("Your USDT Address / TxID *") },
+                    placeholder = { Text("Paste TxID or your sender wallet address after transfer") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("deposit_usdt_address_input")
                 )
                 Button(
                     onClick = {

@@ -103,5 +103,6 @@ dependencies {
   implementation(libs.googleid)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  implementation(libs.zxing.core)
   debugImplementation(libs.androidx.compose.ui.tooling)
 }

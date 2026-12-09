@@ -90,6 +90,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
 import com.example.data.model.AppMasterSettings
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.WarningAmber
+import com.example.data.model.NftArtVaultCatalog
 import com.example.data.model.NftGraphOverride
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
@@ -98,6 +102,7 @@ import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
+import com.example.data.model.VaultNftArtTemplate
 import com.example.data.model.WalletTransaction
 import com.example.ui.components.LunaProCandlestickChart
 import com.example.ui.components.NftArtworkImage
@@ -158,6 +163,8 @@ fun AdminDashboardScreen(
     onUpdateUsdtConfig: (address: String, network: String) -> Unit = { _, _ -> },
     onUpdateMasterSettings: (AppMasterSettings) -> Unit = {},
     onToggleUserFrozen: (userId: String, frozen: Boolean) -> Unit = { _, _ -> },
+    onToggleDeviceBlocked: (deviceId: String, blocked: Boolean) -> Unit = { _, _ -> },
+    onBlockDeviceAndFreezeUsers: (deviceId: String, userIds: List<String>, blocked: Boolean) -> Unit = { _, _, _ -> },
     onSetNftGraphTrend: (assetKey: String, trendPercent: Float, manualMode: Boolean) -> Unit = { _, _, _ -> },
     onSetGlobalGraphTrend: (Float) -> Unit = {},
     onResetAllGraphsToAuto: () -> Unit = {},
@@ -180,6 +187,9 @@ fun AdminDashboardScreen(
         listed: Boolean,
         visibility: String
     ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+    onPublishVaultArt: (VaultNftArtTemplate) -> Unit = {},
+    onReplaceOldNftWithVaultArt: (oldNftId: String, newTemplate: VaultNftArtTemplate) -> Unit = { _, _ -> },
+    onBatchPublishVaultArts: (List<VaultNftArtTemplate>) -> Unit = {},
     onUpdateNftPrice: (nftId: String, newPriceUsdt: Double, listingType: String) -> Unit = { _, _, _ -> },
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit,
     onDeleteNft: (nftId: String) -> Unit,
@@ -194,7 +204,7 @@ fun AdminDashboardScreen(
     onReleaseCustomerStake: (userId: String, stakeId: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Control Center", "App Control", "Live Graph", "NFT Control", "Customers", "Reserves & Vaults", "Transactions")
+    val tabs = listOf("Control Center", "App Control", "Live Graph", "NFT Control", "Customers", "Reserves & Vaults", "Transactions", "Art Vault")
 
     val users = (usersState as? UiState.Success)?.data ?: emptyList()
     val remoteNfts = (nftsState as? UiState.Success)?.data ?: emptyList()
@@ -203,6 +213,13 @@ fun AdminDashboardScreen(
     val installs = (installsState as? UiState.Success)?.data ?: emptyList()
     val pendingDeposits = remember(transactions) {
         transactions.filter { it.txType == "DEPOSIT" && it.status == "PENDING" }
+    }
+    val multiAccountDevices = remember(installs) {
+        installs
+            .filter { it.installId.isNotBlank() && !it.userId.isNullOrBlank() }
+            .groupBy { it.installId }
+            .mapValues { (_, list) -> list.distinctBy { it.userId } }
+            .filterValues { it.size >= 2 }
     }
 
     val summary = remember(users, remoteNfts, transactions, installs, allReservations, allStakes) {
@@ -304,6 +321,114 @@ fun AdminDashboardScreen(
             }
         }
 
+        if (pendingDeposits.isNotEmpty()) {
+            val latestDeposit = pendingDeposits.first()
+            Surface(
+                color = AmberGold.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, AmberGold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
+                    .clickable { selectedTab = 6 }
+                    .testTag("admin_pending_deposit_alert_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.NotificationsActive,
+                        contentDescription = "New USDT Deposit Alert",
+                        tint = AmberGold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${pendingDeposits.size} Pending USDT Deposit Alert",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AmberGold,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Latest: +${"%,.2f".format(latestDeposit.amount)} ${latestDeposit.currency.ifBlank { "USDT" }} • Tap to verify & approve",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = AmberGold,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Review",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianVoid,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (multiAccountDevices.isNotEmpty()) {
+            val totalMultiProfiles = multiAccountDevices.values.sumOf { it.size }
+            Surface(
+                color = CoralCrimson.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, CoralCrimson.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .clickable { selectedTab = 4 }
+                    .testTag("admin_multi_account_alert_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = "Multi-Account Device Warning",
+                        tint = CoralCrimson,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Multi-Account Alert: ${multiAccountDevices.size} Phone(s)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CoralCrimson,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "$totalMultiProfiles profiles detected on same device(s) • Tap to inspect & block",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = CoralCrimson,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Block",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianVoid,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         PrimaryScrollableTabRow(
             selectedTabIndex = selectedTab,
             containerColor = ObsidianSurface,
@@ -316,6 +441,7 @@ fun AdminDashboardScreen(
                     4 -> " (${users.size})"
                     5 -> " (${allReservations.size + allStakes.size})"
                     6 -> if (pendingDeposits.isNotEmpty()) " (${pendingDeposits.size} Pending)" else " (${transactions.size})"
+                    7 -> " (${NftArtVaultCatalog.allVaultArtTemplates.size})"
                     else -> ""
                 }
                 Tab(
@@ -401,7 +527,9 @@ fun AdminDashboardScreen(
                         usersState = usersState,
                         transactions = transactions,
                         allNfts = remoteNfts,
+                        installs = installs,
                         frozenUserIds = masterSettings.frozenUserIds,
+                        blockedDeviceIds = masterSettings.blockedDeviceIds,
                         onQuickGrantPoints = { user, delta ->
                             onAdjustUserPoints(user.userId, (user.novaPoints + delta).coerceAtLeast(0L))
                         },
@@ -409,6 +537,8 @@ fun AdminDashboardScreen(
                         onEditUserUsdt = { editingUsdtUser = it },
                         onEditUserEarnings = { editingEarningsUser = it },
                         onToggleUserFrozen = onToggleUserFrozen,
+                        onToggleDeviceBlocked = onToggleDeviceBlocked,
+                        onBlockDeviceAndFreezeUsers = onBlockDeviceAndFreezeUsers,
                         onOpenFullLedger = { customer ->
                             ledgerUser = customer
                             onSelectCustomerLedger(customer.userId)
@@ -425,6 +555,12 @@ fun AdminDashboardScreen(
                         transactionsState = transactionsState,
                         users = users,
                         onReviewDeposit = onReviewDeposit
+                    )
+                    7 -> AdminNftVaultTab(
+                        liveNfts = remoteNfts,
+                        onPublishVaultArt = onPublishVaultArt,
+                        onReplaceOldNftWithVaultArt = onReplaceOldNftWithVaultArt,
+                        onBatchPublishVaultArts = onBatchPublishVaultArts
                     )
                 }
             }
@@ -1414,12 +1550,16 @@ private fun AdminUsersTab(
     usersState: UiState<List<UserProfile>>,
     transactions: List<WalletTransaction>,
     allNfts: List<NftItem>,
+    installs: List<AppInstallRecord> = emptyList(),
     frozenUserIds: Set<String> = emptySet(),
+    blockedDeviceIds: Set<String> = emptySet(),
     onQuickGrantPoints: (UserProfile, Long) -> Unit,
     onEditUserPoints: (UserProfile) -> Unit,
     onEditUserUsdt: (UserProfile) -> Unit,
     onEditUserEarnings: (UserProfile) -> Unit = {},
     onToggleUserFrozen: (userId: String, frozen: Boolean) -> Unit = { _, _ -> },
+    onToggleDeviceBlocked: (deviceId: String, blocked: Boolean) -> Unit = { _, _ -> },
+    onBlockDeviceAndFreezeUsers: (deviceId: String, userIds: List<String>, blocked: Boolean) -> Unit = { _, _, _ -> },
     onOpenFullLedger: (UserProfile) -> Unit
 ) {
     var search by remember { mutableStateOf("") }
@@ -1427,6 +1567,18 @@ private fun AdminUsersTab(
 
     val txByUser = remember(transactions) { transactions.groupBy { it.userId } }
     val nftCountByUser = remember(allNfts) { allNfts.groupingBy { it.ownerId }.eachCount() }
+    val installByUserId = remember(installs) {
+        installs.filter { !it.userId.isNullOrBlank() }.associateBy { it.userId!! }
+    }
+    val usersByDeviceId = remember(installs) {
+        installs
+            .filter { it.installId.isNotBlank() && !it.userId.isNullOrBlank() }
+            .groupBy { it.installId }
+            .mapValues { (_, list) -> list.distinctBy { it.userId } }
+    }
+    val multiAccountDevices = remember(usersByDeviceId) {
+        usersByDeviceId.filterValues { it.size >= 2 }
+    }
 
     Column(
         modifier = Modifier
@@ -1437,25 +1589,30 @@ private fun AdminUsersTab(
         AdminSearchBar(
             value = search,
             onValueChange = { search = it },
-            placeholder = "Search customer by name, email, mobile, or wallet"
+            placeholder = "Search customer by name, email, mobile, device ID, or wallet"
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("All", "Added Funds", "Withdrew", "No Deposits")) { mode ->
+            items(listOf("All", "Multi-Account", "Blocked Devices", "Added Funds", "Withdrew", "No Deposits")) { mode ->
                 val chipAccent = when (mode) {
+                    "Multi-Account", "Blocked Devices", "Withdrew" -> CoralCrimson
                     "Added Funds" -> AcidMint
-                    "Withdrew" -> CoralCrimson
                     else -> NeonCyan
+                }
+                val labelText = when (mode) {
+                    "Multi-Account" -> "Multi-Account (${multiAccountDevices.size})"
+                    "Blocked Devices" -> "Blocked Devices (${blockedDeviceIds.size})"
+                    else -> mode
                 }
                 FilterChip(
                     selected = fundFilter == mode,
                     onClick = { fundFilter = mode },
-                    label = { Text(mode) },
+                    label = { Text(labelText) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = chipAccent.copy(alpha = 0.22f),
                         selectedLabelColor = chipAccent,
                         containerColor = ObsidianCard,
-                        labelColor = if (mode == "Added Funds" || mode == "Withdrew") chipAccent.copy(alpha = 0.85f) else TextSecondary
+                        labelColor = if (mode == "Added Funds" || mode == "Withdrew" || mode == "Multi-Account" || mode == "Blocked Devices") chipAccent.copy(alpha = 0.85f) else TextSecondary
                     )
                 )
             }
@@ -1483,7 +1640,7 @@ private fun AdminUsersTab(
                         .clip(CircleShape)
                         .background(CoralCrimson)
                 )
-                Text("Red = Withdrew", style = MaterialTheme.typography.labelSmall, color = CoralCrimson)
+                Text("Red = Withdrew / Multi-Account", style = MaterialTheme.typography.labelSmall, color = CoralCrimson)
             }
         }
 
@@ -1491,20 +1648,31 @@ private fun AdminUsersTab(
             is UiState.Loading -> AdminLoadingBox()
             is UiState.Error -> AdminErrorBanner(usersState.message)
             is UiState.Success -> {
+                val allUsersMap = remember(usersState.data) {
+                    usersState.data.associateBy { it.userId }
+                }
                 val q = search.trim().lowercase()
-                val filtered = remember(usersState.data, q, fundFilter, txByUser) {
+                val filtered = remember(usersState.data, q, fundFilter, txByUser, installByUserId, usersByDeviceId, blockedDeviceIds) {
                     usersState.data.filter { u ->
                         val uTxs = txByUser[u.userId].orEmpty()
                         val hasDeposit = u.depositCount > 0L || u.totalDepositedUsd > 0.0 || uTxs.any { it.txType == "DEPOSIT" }
                         val hasWithdraw = u.withdrawalCount > 0L || u.totalWithdrawnUsd > 0.0 || uTxs.any { it.txType == "WITHDRAW" }
+                        val devId = installByUserId[u.userId]?.installId.orEmpty()
+                        val devModel = installByUserId[u.userId]?.deviceModel.orEmpty()
+                        val isMultiOnDevice = devId.isNotBlank() && (usersByDeviceId[devId]?.size ?: 0) >= 2
+                        val isDevBlocked = devId.isNotBlank() && devId in blockedDeviceIds
                         val matchesQ = q.isBlank() ||
                             u.displayName.lowercase().contains(q) ||
                             (u.username?.lowercase()?.contains(q) == true) ||
                             (u.email?.lowercase()?.contains(q) == true) ||
                             (u.phoneNumber?.contains(q) == true) ||
                             u.referralCode.lowercase().contains(q) ||
-                            u.walletAddress.lowercase().contains(q)
+                            u.walletAddress.lowercase().contains(q) ||
+                            devId.lowercase().contains(q) ||
+                            devModel.lowercase().contains(q)
                         val matchesFund = when (fundFilter) {
+                            "Multi-Account" -> isMultiOnDevice
+                            "Blocked Devices" -> isDevBlocked
                             "Added Funds" -> hasDeposit
                             "Withdrew" -> hasWithdraw
                             "No Deposits" -> !hasDeposit
@@ -1514,13 +1682,164 @@ private fun AdminUsersTab(
                     }
                 }
 
-                if (filtered.isEmpty()) {
+                if (filtered.isEmpty() && multiAccountDevices.isEmpty() && blockedDeviceIds.isEmpty()) {
                     AdminEmptyCard("No registered customers match this filter yet.")
                 } else {
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
+                        // Dedicated Multi-Account Device Detection & Block Control Panel
+                        if (multiAccountDevices.isNotEmpty() || blockedDeviceIds.isNotEmpty()) {
+                            item(key = "multi_account_devices_panel") {
+                                Surface(
+                                    color = ObsidianCard,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, CoralCrimson.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                                        .testTag("admin_multi_account_devices_panel")
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(14.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, tint = CoralCrimson)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "Multi-Account & Device Block Control",
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    color = TextPrimary,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Text(
+                                                    text = "${multiAccountDevices.size} phone(s) with 2+ profiles • ${blockedDeviceIds.size} blocked device(s)",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = CoralCrimson
+                                                )
+                                            }
+                                        }
+
+                                        val panelDeviceIds = (multiAccountDevices.keys + blockedDeviceIds).distinct()
+                                        panelDeviceIds.forEach { devId ->
+                                            val linkedRecords = usersByDeviceId[devId].orEmpty()
+                                            val linkedUserIds = linkedRecords.mapNotNull { it.userId?.takeIf { uid -> uid.isNotBlank() } }.distinct()
+                                            val model = linkedRecords.firstOrNull { it.deviceModel.isNotBlank() }?.deviceModel ?: "Android Device"
+                                            val isDevBlocked = devId in blockedDeviceIds
+                                            val profileLabels = linkedUserIds.map { uid ->
+                                                val u = allUsersMap[uid]
+                                                u?.email?.takeIf { it.isNotBlank() }
+                                                    ?: u?.displayName?.takeIf { it.isNotBlank() }
+                                                    ?: uid.take(12)
+                                            }
+
+                                            Surface(
+                                                color = ObsidianVoid,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .border(
+                                                        1.dp,
+                                                        if (isDevBlocked) CoralCrimson else AmberGold.copy(alpha = 0.5f),
+                                                        RoundedCornerShape(12.dp)
+                                                    )
+                                            ) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                                    modifier = Modifier.padding(10.dp)
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Column(modifier = Modifier.weight(1f)) {
+                                                            Text(
+                                                                text = model,
+                                                                style = MaterialTheme.typography.labelLarge,
+                                                                color = TextPrimary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = "ID: $devId • ${linkedUserIds.size} profile(s)",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = NeonCyan
+                                                            )
+                                                        }
+                                                        Surface(
+                                                            color = if (isDevBlocked) CoralCrimson.copy(alpha = 0.22f) else AmberGold.copy(alpha = 0.2f),
+                                                            shape = RoundedCornerShape(6.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = if (isDevBlocked) "BLOCKED" else "MULTI-LOGIN",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = if (isDevBlocked) CoralCrimson else AmberGold,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                            )
+                                                        }
+                                                    }
+
+                                                    if (profileLabels.isNotEmpty()) {
+                                                        Text(
+                                                            text = "Profiles on this phone: ${profileLabels.joinToString(", ")}",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = TextSecondary
+                                                        )
+                                                    }
+
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Button(
+                                                            onClick = { onToggleDeviceBlocked(devId, !isDevBlocked) },
+                                                            colors = ButtonDefaults.buttonColors(
+                                                                containerColor = if (isDevBlocked) AcidMint else CoralCrimson,
+                                                                contentColor = ObsidianVoid
+                                                            ),
+                                                            shape = RoundedCornerShape(10.dp),
+                                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .height(40.dp)
+                                                                .testTag("admin_block_device_btn_$devId")
+                                                        ) {
+                                                            Text(
+                                                                text = if (isDevBlocked) "Unblock Device" else "Block Device",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold
+                                                            )
+                                                        }
+                                                        if (linkedUserIds.isNotEmpty()) {
+                                                            OutlinedButton(
+                                                                onClick = { onBlockDeviceAndFreezeUsers(devId, linkedUserIds, !isDevBlocked) },
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                                modifier = Modifier
+                                                                    .weight(1.2f)
+                                                                    .height(40.dp)
+                                                            ) {
+                                                                Text(
+                                                                    text = if (isDevBlocked) "Unblock + Unfreeze All" else "Block + Freeze All",
+                                                                    color = if (isDevBlocked) AcidMint else CoralCrimson,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         items(filtered, key = { it.userId.ifBlank { it.id } }) { user ->
                             val uTxs = txByUser[user.userId].orEmpty()
                             val depCount = maxOf(user.depositCount.toInt(), uTxs.count { it.txType == "DEPOSIT" })
@@ -1695,6 +2014,57 @@ private fun AdminUsersTab(
                                         )
                                     }
 
+                                    val userInstall = installByUserId[user.userId]
+                                    val userDeviceId = userInstall?.installId.orEmpty()
+                                    val sameDevicePeers = if (userDeviceId.isNotBlank()) usersByDeviceId[userDeviceId].orEmpty() else emptyList()
+                                    val isMultiDeviceUser = sameDevicePeers.size >= 2
+                                    val isDeviceBlocked = userDeviceId.isNotBlank() && userDeviceId in blockedDeviceIds
+
+                                    if (userDeviceId.isNotBlank()) {
+                                        Surface(
+                                            color = if (isDeviceBlocked || isMultiDeviceUser) CoralCrimson.copy(alpha = 0.14f) else ObsidianVoid,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .border(
+                                                    1.dp,
+                                                    if (isDeviceBlocked || isMultiDeviceUser) CoralCrimson.copy(alpha = 0.65f) else ObsidianBorder,
+                                                    RoundedCornerShape(10.dp)
+                                                )
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = "${userInstall?.deviceModel?.ifBlank { "Android Phone" } ?: "Android Phone"} • $userDeviceId",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isDeviceBlocked || isMultiDeviceUser) CoralCrimson else TextSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (isMultiDeviceUser) {
+                                                        Text(
+                                                            text = "MULTI-ACCOUNT: ${sameDevicePeers.size} profiles logged in on this phone!",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = CoralCrimson,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    } else if (isDeviceBlocked) {
+                                                        Text(
+                                                            text = "DEVICE BLOCKED BY ADMIN",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = CoralCrimson,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     val isFrozen = user.userId in frozenUserIds
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1743,7 +2113,7 @@ private fun AdminUsersTab(
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                                             modifier = Modifier
-                                                .weight(1.2f)
+                                                .weight(1.1f)
                                                 .testTag("customer_freeze_button_${user.userId}")
                                         ) {
                                             Icon(
@@ -1754,18 +2124,45 @@ private fun AdminUsersTab(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = if (isFrozen) "Unfreeze Account" else "Freeze Account",
+                                                text = if (isFrozen) "Unfreeze" else "Freeze",
                                                 color = if (isFrozen) AcidMint else CoralCrimson,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 maxLines = 1
                                             )
+                                        }
+                                        if (userDeviceId.isNotBlank()) {
+                                            Button(
+                                                onClick = { onToggleDeviceBlocked(userDeviceId, !isDeviceBlocked) },
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = if (isDeviceBlocked) AcidMint else CoralCrimson,
+                                                    contentColor = ObsidianVoid
+                                                ),
+                                                shape = RoundedCornerShape(10.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1.25f)
+                                                    .testTag("customer_block_device_button_${user.userId}")
+                                            ) {
+                                                Icon(
+                                                    if (isDeviceBlocked) Icons.Rounded.CheckCircle else Icons.Rounded.PhoneAndroid,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = if (isDeviceBlocked) "Unblock Phone" else "Block Device",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                         Button(
                                             onClick = { onEditUserPoints(user) },
                                             colors = ButtonDefaults.buttonColors(containerColor = ObsidianElevated, contentColor = TextPrimary),
                                             shape = RoundedCornerShape(10.dp),
                                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(0.8f)
+                                            modifier = Modifier.weight(0.75f)
                                         ) {
                                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(13.dp))
                                             Spacer(modifier = Modifier.width(3.dp))

@@ -192,8 +192,16 @@ fun CreateMintScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text("Or select studio artwork template:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf(
+                            "img_nft_cyber_monkey" to "Monkey",
+                            "img_nft_neon_frog" to "Frog",
+                            "img_nft_obsidian_bear" to "Bear",
+                            "img_nft_cyber_panda" to "Panda",
+                            "img_nft_royal_tiger" to "Tiger",
                             "img_nft_cyber_oni" to "Cyber",
                             "img_nft_sonic_wave" to "Sonic",
                             "img_nft_aurora_relic" to "Relic",
