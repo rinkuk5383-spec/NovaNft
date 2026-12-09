@@ -90,7 +90,8 @@ fun ReserveScreen(
     nfts: List<NftItem>,
     ownedNfts: List<NftItem> = emptyList(),
     reservations: List<NftReservation>,
-    reserve24hProfitPercent: Double = 8.0,
+    reserve24hProfitPercent: Double = 3.0,
+    lastSellAtMillis: Long = 0L,
     isBusy: Boolean,
     onReserveNft: (UserProfile, NftItem, Double) -> Unit,
     onReserveOwnedNft: (UserProfile, NftItem) -> Unit = { _, _ -> },
@@ -113,6 +114,13 @@ fun ReserveScreen(
     }
 
     val activeReservationsCount = reservations.count { it.status == "RESERVED" }
+    val latestDailyReservation = reservations
+        .filter { it.status != "CANCELLED" && it.isWithin24Hours(nowMillis) }
+        .maxByOrNull { it.createdAtMillis }
+    val dailyReserveCooldownMs = latestDailyReservation?.remaining24hMillis(nowMillis) ?: 0L
+    val dailySellCooldownMs = if (lastSellAtMillis > 0L) {
+        (NftReservation.WINDOW_24H_MILLIS - (nowMillis - lastSellAtMillis)).coerceAtLeast(0L)
+    } else 0L
     val zones = listOf("All Zones", "Zone 1 ($1–$500)", "Zone 2 ($500–$2K)", "Zone 3 ($2K+)")
 
     val filteredNfts = remember(nfts, searchQuery, selectedZone) {
@@ -177,7 +185,7 @@ fun ReserveScreen(
             }
         }
 
-        // 24H Reserve-to-Sell Profit Banner
+        // Daily 1-NFT Reserve & Sell Profit Banner
         if (reserve24hProfitPercent > 0.0) {
             item {
                 Surface(
@@ -188,32 +196,75 @@ fun ReserveScreen(
                         .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
                         .testTag("reserve_24h_profit_banner")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(14.dp)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(AcidMint.copy(alpha = 0.2f))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AcidMint, modifier = Modifier.size(22.dp))
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(AcidMint.copy(alpha = 0.2f))
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AcidMint, modifier = Modifier.size(22.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "1 NFT / Day Reserve & Sell: +${"%.1f".format(reserve24hProfitPercent)}% USDT",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                                Text(
+                                    text = "Reserve 1 NFT per day and sell 1 NFT per day to earn +${"%.1f".format(reserve24hProfitPercent)}% USDT profit in Withdrawable Earnings.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextSecondary
+                                )
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "24H Reserve-to-Sell Bonus: +${"%.1f".format(reserve24hProfitPercent)}% Profit",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AcidMint
-                            )
-                            Text(
-                                text = "Reserve an NFT once per 24 hours and sell within 24H to earn an extra +${"%.1f".format(reserve24hProfitPercent)}% USDT profit in Withdrawable Earnings.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
-                            )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Surface(
+                                color = if (dailyReserveCooldownMs > 0L) AmberGold.copy(alpha = 0.15f) else ObsidianCard,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (dailyReserveCooldownMs > 0L) {
+                                        "Reserve: Used (${formatRemaining24h(dailyReserveCooldownMs)})"
+                                    } else {
+                                        "Today Reserve: 1/1 Ready"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (dailyReserveCooldownMs > 0L) AmberGold else AcidMint,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            Surface(
+                                color = if (dailySellCooldownMs > 0L) AmberGold.copy(alpha = 0.15f) else ObsidianCard,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (dailySellCooldownMs > 0L) {
+                                        "Sell: Used (${formatRemaining24h(dailySellCooldownMs)})"
+                                    } else {
+                                        "Today Sell: 1/1 Ready"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (dailySellCooldownMs > 0L) AmberGold else NeonCyan,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -324,13 +375,8 @@ fun ReserveScreen(
                         val alreadyReserved = reservations.any {
                             (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) && it.status == "RESERVED"
                         }
-                        val recent24hRes = if (!alreadyReserved) {
-                            reservations.firstOrNull {
-                                (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
-                                    it.isWithin24Hours(nowMillis)
-                            }
-                        } else null
-                        val isBlocked = alreadyReserved || recent24hRes != null
+                        val dailyReserveLocked = !alreadyReserved && dailyReserveCooldownMs > 0L
+                        val isBlocked = alreadyReserved || dailyReserveLocked
 
                         Surface(
                             color = ObsidianCard,
@@ -404,13 +450,13 @@ fun ReserveScreen(
                                         Icon(
                                             imageVector = when {
                                                 alreadyReserved -> Icons.Rounded.BookmarkAdded
-                                                recent24hRes != null -> Icons.Rounded.Timer
+                                                dailyReserveLocked -> Icons.Rounded.Timer
                                                 else -> Icons.Rounded.Gavel
                                             },
                                             contentDescription = null,
                                             tint = when {
                                                 alreadyReserved -> AcidMint
-                                                recent24hRes != null -> AmberGold
+                                                dailyReserveLocked -> AmberGold
                                                 else -> ObsidianVoid
                                             },
                                             modifier = Modifier.size(18.dp)
@@ -419,13 +465,13 @@ fun ReserveScreen(
                                         Text(
                                             text = when {
                                                 alreadyReserved -> "Reserved in My Reserves"
-                                                recent24hRes != null -> "24H Limit • Wait ${formatRemaining24h(recent24hRes.remaining24hMillis(nowMillis))}"
-                                                else -> "Reserve / Place Offer"
+                                                dailyReserveLocked -> "1/Day Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
+                                                else -> "Reserve 1 NFT Today (+${"%.1f".format(reserve24hProfitPercent)}%)"
                                             },
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = when {
                                                 alreadyReserved -> AcidMint
-                                                recent24hRes != null -> AmberGold
+                                                dailyReserveLocked -> AmberGold
                                                 else -> ObsidianVoid
                                             }
                                         )
@@ -524,8 +570,11 @@ fun ReserveScreen(
                                                 onSellReservedOwnedNft(profile, activeRes, nft)
                                             }
                                         },
-                                        enabled = !isBusy && profile != null,
-                                        colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                        enabled = !isBusy && profile != null && dailySellCooldownMs == 0L,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (dailySellCooldownMs > 0L) ObsidianElevated else AcidMint,
+                                            contentColor = if (dailySellCooldownMs > 0L) AmberGold else ObsidianVoid
+                                        ),
                                         shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -535,17 +584,17 @@ fun ReserveScreen(
                                         Icon(Icons.Rounded.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = "Sell Now & Claim +${"%.1f".format(reserve24hProfitPercent)}% Profit (+${"%,.2f".format(estBonusUsdt)} USDT)",
+                                            text = if (dailySellCooldownMs > 0L) {
+                                                "1/Day Sell Used • Wait ${formatRemaining24h(dailySellCooldownMs)}"
+                                            } else {
+                                                "Sell Now & Claim +${"%.1f".format(reserve24hProfitPercent)}% (+${"%,.2f".format(estBonusUsdt)} USDT)"
+                                            },
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
                                 } else {
-                                    val cooldownRes = reservations.firstOrNull {
-                                        (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
-                                            it.isWithin24Hours(nowMillis)
-                                    }
-                                    val onCooldown = cooldownRes != null
+                                    val onCooldown = dailyReserveCooldownMs > 0L
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
@@ -572,10 +621,10 @@ fun ReserveScreen(
                                             )
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = if (onCooldown && cooldownRes != null) {
-                                                    "24H Limit • Wait ${formatRemaining24h(cooldownRes.remaining24hMillis(nowMillis))}"
+                                                text = if (onCooldown) {
+                                                    "1/Day Reserve Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
                                                 } else {
-                                                    "Reserve for 24H Profit (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                                    "Reserve 1 NFT Today (+${"%.1f".format(reserve24hProfitPercent)}%)"
                                                 },
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                                 color = if (onCooldown) AmberGold else ObsidianVoid
@@ -717,8 +766,11 @@ fun ReserveScreen(
                                         if (res.isOwnedReserve || matchingOwned != null) {
                                             Button(
                                                 onClick = { onSellReservedOwnedNft(profile, res, matchingOwned) },
-                                                enabled = !isBusy,
-                                                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                enabled = !isBusy && dailySellCooldownMs == 0L,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = if (dailySellCooldownMs > 0L) ObsidianElevated else AcidMint,
+                                                    contentColor = if (dailySellCooldownMs > 0L) AmberGold else ObsidianVoid
+                                                ),
                                                 shape = RoundedCornerShape(22.dp),
                                                 modifier = Modifier
                                                     .weight(1.4f)
@@ -726,10 +778,10 @@ fun ReserveScreen(
                                                     .testTag("sell_reserve_now_${res.id}")
                                             ) {
                                                 Text(
-                                                    text = if (within24h && reserve24hProfitPercent > 0.0) {
-                                                        "Sell Now (+${"%.1f".format(reserve24hProfitPercent)}%)"
-                                                    } else {
-                                                        "Sell Now"
+                                                    text = when {
+                                                        dailySellCooldownMs > 0L -> "Sold Today (${formatRemaining24h(dailySellCooldownMs)})"
+                                                        within24h && reserve24hProfitPercent > 0.0 -> "Sell Now (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                                        else -> "Sell Now"
                                                     },
                                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                                                 )

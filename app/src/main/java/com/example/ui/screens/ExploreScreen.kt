@@ -154,7 +154,7 @@ fun ExploreScreen(
     onOpenRewards: () -> Unit = {},
     onOpenWallet: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
-    reserve24hProfitPercent: Double = 8.0,
+    reserve24hProfitPercent: Double = 3.0,
     isBusy: Boolean = false,
     onBulkBuy: (List<Pair<NftItem, Int>>) -> Unit = {}
 ) {
@@ -1332,12 +1332,12 @@ fun ExploreScreen(
                             color = AcidMint
                         )
                         Text(
-                            text = "• 24H NFT Reserve Limit: You can reserve each NFT once every 24 hours (+${"%.1f".format(reserve24hProfitPercent)}% USDT profit after 24H).",
+                            text = "• 1 NFT / Day Reserve & Sell: Reserve 1 NFT per day and sell 1 NFT per day for +${"%.1f".format(reserve24hProfitPercent)}% USDT profit.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                         Text(
-                            text = "• Unlimited Staking: Stake any number of times for any custom number of days in Vaults.",
+                            text = "• 30-Day Staking: Stake your NFT or USDT for 30 days to earn 5.0% USDT per day (150% in 30 days).",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )

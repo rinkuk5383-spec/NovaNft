@@ -42,7 +42,36 @@ object DeviceFingerprintUtil {
         return "dev_$hex"
     }
 
+    private const val KEY_BOUND_PRIMARY_EMAIL = "bound_primary_email"
+
     fun getDeviceModel(): String {
         return "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android Device" }.take(120)
+    }
+
+    /**
+     * Returns the single primary Gmail address bound to this phone after first registration, or null if none yet.
+     */
+    fun getBoundPrimaryEmail(context: Context): String? {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_BOUND_PRIMARY_EMAIL, null)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Locks this phone to the customer's first registered Gmail so accidentally tapping another Gmail
+     * after logout will never create a duplicate account.
+     */
+    fun bindPrimaryEmailIfUnset(context: Context, email: String?): String? {
+        val clean = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return getBoundPrimaryEmail(context)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_BOUND_PRIMARY_EMAIL, null)?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        if (existing != null) return existing
+        prefs.edit().putString(KEY_BOUND_PRIMARY_EMAIL, clean).apply()
+        return clean
+    }
+
+    fun isAllowedEmailOnThisDevice(context: Context, email: String?): Boolean {
+        val bound = getBoundPrimaryEmail(context) ?: return true
+        val candidate = email?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+        return bound.equals(candidate, ignoreCase = true)
     }
 }

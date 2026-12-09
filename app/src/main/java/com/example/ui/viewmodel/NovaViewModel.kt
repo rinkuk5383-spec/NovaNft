@@ -25,6 +25,7 @@ import com.example.data.remote.NovaRepository
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -184,6 +186,134 @@ class NovaViewModel(
     val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
     val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
     val masterSettings: StateFlow<AppMasterSettings> = vaultFeaturesStore.masterSettings
+
+    private val processingAutoSellStakeIds = mutableSetOf<String>()
+
+    init {
+        startAutoSellMaturityWatcher()
+    }
+
+    private fun startAutoSellMaturityWatcher() {
+        val maturityTicker: Flow<Long> = flow {
+            while (true) {
+                emit(System.currentTimeMillis())
+                delay(30_000L)
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                userProfileState,
+                ownedNftsState,
+                activeStakes,
+                maturityTicker
+            ) { profileUi, ownedUi, stakes, nowMillis ->
+                val profile = (profileUi as? UiState.Success)?.data
+                val owned = (ownedUi as? UiState.Success)?.data
+                if (profile != null && owned != null) {
+                    val matured = stakes.filter { it.isAutoSellNftStake() && it.isMatured(nowMillis) }
+                    Triple(profile, owned, matured)
+                } else {
+                    null
+                }
+            }.collect { payload ->
+                if (payload == null) return@collect
+                val (profile, ownedNfts, maturedStakes) = payload
+                maturedStakes.forEach { stake ->
+                    settleMaturedNftStake(profile, stake, ownedNfts)
+                }
+            }
+        }
+    }
+
+    private suspend fun settleMaturedNftStake(
+        profile: UserProfile,
+        stake: ActiveStake,
+        ownedNfts: List<NftItem>
+    ) {
+        if (stake.id in processingAutoSellStakeIds) return
+        val freshStake = vaultFeaturesStore.findActiveStake(currentUserId, stake.id) ?: return
+        val now = System.currentTimeMillis()
+        if (!freshStake.isAutoSellNftStake() || !freshStake.isMatured(now)) return
+
+        processingAutoSellStakeIds.add(freshStake.id)
+        try {
+            val unclaimedDays = freshStake.claimableDays(now)
+            val unclaimedYield = freshStake.claimableUsdt(now)
+            val targetNft = ownedNfts.firstOrNull { nft ->
+                (freshStake.nftId.isNotBlank() && nft.id == freshStake.nftId) ||
+                    freshStake.assetLabel.equals("NFT: ${nft.title}", ignoreCase = true)
+            }
+
+            if (targetNft != null) {
+                val saleResult = if (isCloudBacked) {
+                    repository!!.autoSellStakedNft(
+                        profile = profile,
+                        nft = targetNft,
+                        unclaimedYieldUsdt = unclaimedYield,
+                        unclaimedDays = unclaimedDays,
+                        poolName = freshStake.poolName,
+                        durationDays = freshStake.durationDays
+                    )
+                } else {
+                    localStore.autoSellStakedNft(
+                        uid = currentUserId,
+                        nft = targetNft,
+                        unclaimedYieldUsdt = unclaimedYield,
+                        unclaimedDays = unclaimedDays,
+                        poolName = freshStake.poolName,
+                        durationDays = freshStake.durationDays
+                    )
+                }
+                saleResult.onSuccess { (totalCredited, nftSaleAmount) ->
+                    vaultFeaturesStore.markStakeAutoSold(
+                        userId = currentUserId,
+                        stakeId = freshStake.id,
+                        autoSoldAmountUsdt = totalCredited,
+                        unclaimedDaysCredited = unclaimedDays,
+                        unclaimedUsdtCredited = unclaimedYield,
+                        nowMillis = now
+                    )
+                    _statusMessage.value =
+                        "${freshStake.durationDays}-Day Stake Complete! ${targetNft.title} auto-sold (${"%,.2f".format(nftSaleAmount)} USDT) & +${"%,.2f".format(totalCredited)} USDT credited to your wallet!"
+                }.onFailure { err ->
+                    Log.w(TAG, "Auto-sell failed for stake ${freshStake.id}: ${err.message}")
+                }
+            } else {
+                // NFT was already transferred/sold earlier; settle any remaining unclaimed yield and close stake cleanly
+                if (unclaimedYield > 0.0) {
+                    val title = "${freshStake.durationDays}D Stake Final Yield (${unclaimedDays}d)"
+                    val creditRes = if (isCloudBacked) {
+                        repository!!.creditStakingDailyReward(profile, unclaimedYield, title, freshStake.poolName)
+                    } else {
+                        localStore.creditStakingDailyReward(currentUserId, unclaimedYield, title, freshStake.poolName)
+                    }
+                    if (creditRes.isSuccess) {
+                        vaultFeaturesStore.markStakeAutoSold(
+                            userId = currentUserId,
+                            stakeId = freshStake.id,
+                            autoSoldAmountUsdt = unclaimedYield,
+                            unclaimedDaysCredited = unclaimedDays,
+                            unclaimedUsdtCredited = unclaimedYield,
+                            nowMillis = now
+                        )
+                        _statusMessage.value =
+                            "${freshStake.durationDays}-Day Stake matured! Final +${"%,.2f".format(unclaimedYield)} USDT credited to your wallet."
+                    }
+                } else {
+                    vaultFeaturesStore.markStakeAutoSold(
+                        userId = currentUserId,
+                        stakeId = freshStake.id,
+                        autoSoldAmountUsdt = 0.0,
+                        unclaimedDaysCredited = 0,
+                        unclaimedUsdtCredited = 0.0,
+                        nowMillis = now
+                    )
+                }
+            }
+        } finally {
+            processingAutoSellStakeIds.remove(freshStake.id)
+        }
+    }
 
     private fun checkAllowed(featureEnabled: Boolean, featureName: String): Boolean {
         val settings = masterSettings.value
@@ -361,8 +491,23 @@ class NovaViewModel(
         }
     }
 
+    val lastSellAtMillis: StateFlow<Long> = vaultFeaturesStore.lastSellByUser
+        .map { it[currentUserId] ?: 0L }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0L)
+
     fun sellOwnedNft(profile: UserProfile, nft: NftItem) {
         if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Sales")) return
+        if (vaultFeaturesStore.isNftActivelyStaked(currentUserId, nft.id, nft.title)) {
+            _statusMessage.value =
+                "${nft.title} is currently staked and will automatically sell to your wallet after 30 days. Unstake first to sell manually."
+            return
+        }
+        val sellCooldownMs = vaultFeaturesStore.remainingDailySellCooldownMillis(currentUserId)
+        if (sellCooldownMs > 0L) {
+            _statusMessage.value =
+                "Daily limit: You can sell only 1 NFT per day (24H). Please wait ${vaultFeaturesStore.formatCooldown(sellCooldownMs)}."
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val feePct = platformConfig.value.commissionPercent
@@ -382,6 +527,7 @@ class NovaViewModel(
                 localStore.sellOwnedNft(currentUserId, profile, nft, nft.priceCrypto, feePct, profitPct)
             }
             result.onSuccess { (totalCredited, profitBonusUsdt) ->
+                vaultFeaturesStore.recordDailyNftSale(currentUserId)
                 if (eligibleReserve != null && profitBonusUsdt > 0.0) {
                     vaultFeaturesStore.markReservationSoldWithProfit(
                         userId = currentUserId,
@@ -390,7 +536,7 @@ class NovaViewModel(
                         profitUsdt = profitBonusUsdt
                     )
                     _statusMessage.value =
-                        "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT (includes +${"%,.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% 24H Reserve Profit) added to Withdrawable Earnings!"
+                        "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT (includes +${"%,.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% Reserve Profit) added to Withdrawable Earnings!"
                 } else {
                     _statusMessage.value = "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT added to Withdrawable Earnings."
                 }
@@ -670,6 +816,11 @@ class NovaViewModel(
 
     fun reserveOwnedNft(profile: UserProfile, nft: NftItem) {
         if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
+        if (vaultFeaturesStore.isNftActivelyStaked(currentUserId, nft.id, nft.title)) {
+            _statusMessage.value =
+                "${nft.title} is currently staked and will automatically sell to your wallet after 30 days."
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val profitPct = masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
@@ -705,44 +856,138 @@ class NovaViewModel(
         assetType: String,
         assetLabel: String,
         novaAmount: Long,
-        durationDays: Int = pool.durationDays
+        durationDays: Int = pool.durationDays,
+        stakedValueUsdt: Double = 0.0,
+        nftId: String = ""
     ) {
         if (!checkAllowed(masterSettings.value.vaultsEnabled, "NFT Vaults")) return
         viewModelScope.launch {
             _isBusy.value = true
             val safeDays = durationDays.coerceAtLeast(1)
-            vaultFeaturesStore.createStake(currentUserId, pool, assetType, assetLabel, novaAmount, safeDays)
-                .onSuccess {
-                    _statusMessage.value = "Staked $assetLabel in ${pool.name} for $safeDays day(s) (Unlimited Staking)"
+            val dailyPct = if (safeDays >= 30 && stakedValueUsdt > 0.0) {
+                masterSettings.value.stake30dDailyYieldPercent.coerceIn(0.0, 50.0)
+            } else {
+                0.0
+            }
+
+            // If staking directly from USDT wallet balance, debit wallet first
+            if (assetType == "USDT" && stakedValueUsdt > 0.0) {
+                val debitResult = if (isCloudBacked) {
+                    repository!!.debitUsdtForStake(profile, stakedValueUsdt, pool.name, safeDays)
+                } else {
+                    localStore.debitUsdtForStake(currentUserId, profile, stakedValueUsdt, pool.name, safeDays)
                 }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Staking failed" }
+                if (debitResult.isFailure) {
+                    _statusMessage.value = debitResult.exceptionOrNull()?.localizedMessage ?: "Insufficient USDT balance to stake"
+                    _isBusy.value = false
+                    return@launch
+                }
+            }
+
+            vaultFeaturesStore.createStake(
+                userId = currentUserId,
+                pool = pool,
+                assetType = assetType,
+                assetLabel = assetLabel,
+                stakedNovaAmount = novaAmount,
+                customDurationDays = safeDays,
+                stakedValueUsdt = stakedValueUsdt,
+                dailyYieldPercent = dailyPct,
+                nftId = nftId
+            ).onSuccess { created ->
+                if (created.isAutoSellNftStake() && created.dailyYieldPercent > 0.0) {
+                    _statusMessage.value =
+                        "Staked $assetLabel for $safeDays days! Earning +${"%.1f".format(created.dailyYieldPercent)}%/day & auto-sells to your wallet after $safeDays days."
+                } else if (created.dailyYieldPercent > 0.0 && created.dailyYieldUsdt() > 0.0) {
+                    _statusMessage.value =
+                        "Staked $assetLabel for $safeDays days! Earning +${"%.1f".format(created.dailyYieldPercent)}%/day (+${"%,.2f".format(created.dailyYieldUsdt())} USDT/day)."
+                } else {
+                    _statusMessage.value = "Staked $assetLabel in ${pool.name} for $safeDays day(s)."
+                }
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Staking failed"
+            }
             _isBusy.value = false
         }
     }
 
     fun claimStakeLoyaltyPoints(profile: UserProfile, stakeId: String) {
         viewModelScope.launch {
-            vaultFeaturesStore.claimStakeLoyaltyReward(currentUserId, stakeId)
-                .onSuccess { bonus ->
-                    if (!isCloudBacked) {
-                        localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + bonus)
+            val stake = vaultFeaturesStore.findActiveStake(currentUserId, stakeId)
+            if (stake == null) {
+                _statusMessage.value = "Active stake not found."
+                return@launch
+            }
+            if (stake.dailyYieldPercent > 0.0 && stake.stakedValueUsdt > 0.0) {
+                val daysReady = stake.claimableDays()
+                val claimUsdt = stake.claimableUsdt()
+                if (daysReady <= 0 || claimUsdt <= 0.0) {
+                    val waitMs = stake.nextClaimRemainingMillis()
+                    _statusMessage.value = if (stake.daysClaimed >= stake.durationDays) {
+                        "All ${stake.durationDays} daily rewards already claimed!"
+                    } else {
+                        "Next ${"%.1f".format(stake.dailyYieldPercent)}% USDT reward unlocks in ${vaultFeaturesStore.formatCooldown(waitMs)}."
                     }
-                    _statusMessage.value = "Vault reward updated!"
+                    return@launch
                 }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to claim rewards" }
+                _isBusy.value = true
+                val title = "30D Stake Daily Yield (${"%.1f".format(stake.dailyYieldPercent)}%/day • ${daysReady}d)"
+                val creditRes = if (isCloudBacked) {
+                    repository!!.creditStakingDailyReward(profile, claimUsdt, title, stake.poolName)
+                } else {
+                    localStore.creditStakingDailyReward(currentUserId, claimUsdt, title, stake.poolName)
+                }
+                creditRes.onSuccess {
+                    vaultFeaturesStore.recordStakeDailyUsdtClaim(currentUserId, stakeId, daysReady, claimUsdt)
+                    _statusMessage.value =
+                        "Claimed +${"%,.2f".format(claimUsdt)} USDT (${daysReady}d × ${"%.1f".format(stake.dailyYieldPercent)}%/day) to Withdrawable Earnings!"
+                }.onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Failed to claim daily staking reward"
+                }
+                _isBusy.value = false
+            } else {
+                vaultFeaturesStore.claimStakeLoyaltyReward(currentUserId, stakeId)
+                    .onSuccess { bonus ->
+                        if (!isCloudBacked) {
+                            localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + bonus)
+                        }
+                        _statusMessage.value = "Vault reward updated!"
+                    }
+                    .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to claim rewards" }
+            }
         }
     }
 
     fun unstakeFromPool(profile: UserProfile, stakeId: String) {
         viewModelScope.launch {
+            _isBusy.value = true
+            val existing = vaultFeaturesStore.findActiveStake(currentUserId, stakeId)
+            val unclaimedUsdt = existing?.claimableUsdt() ?: 0.0
             vaultFeaturesStore.unstake(currentUserId, stakeId)
                 .onSuccess { unstaked ->
-                    if (unstaked.assetType == "NOVA" && unstaked.stakedNovaAmount > 0L && !isCloudBacked) {
-                        localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + unstaked.stakedNovaAmount)
+                    val principalReturn = if (unstaked.assetType == "USDT") unstaked.stakedValueUsdt else 0.0
+                    val totalReturn = principalReturn + unclaimedUsdt
+                    if (totalReturn > 0.0) {
+                        val returnTitle = if (principalReturn > 0.0) {
+                            "Unstaked USDT Principal + Yield (${unstaked.poolName})"
+                        } else {
+                            "Final Stake Yield (${unstaked.poolName})"
+                        }
+                        if (isCloudBacked) {
+                            repository!!.creditStakingDailyReward(profile, totalReturn, returnTitle, unstaked.poolName)
+                        } else {
+                            localStore.creditStakingDailyReward(currentUserId, totalReturn, returnTitle, unstaked.poolName)
+                        }
+                        _statusMessage.value = "Unstaked ${unstaked.assetLabel}! +${"%,.2f".format(totalReturn)} USDT credited to Withdrawable Earnings."
+                    } else {
+                        if (unstaked.assetType == "NOVA" && unstaked.stakedNovaAmount > 0L && !isCloudBacked) {
+                            localStore.adminAdjustUserPoints(currentUserId, profile.novaPoints + unstaked.stakedNovaAmount)
+                        }
+                        _statusMessage.value = "Unstaked ${unstaked.assetLabel} with zero lock fee"
                     }
-                    _statusMessage.value = "Unstaked ${unstaked.assetLabel} with zero lock fee"
                 }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Unstake failed" }
+            _isBusy.value = false
         }
     }
 

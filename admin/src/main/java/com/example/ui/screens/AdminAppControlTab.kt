@@ -78,6 +78,7 @@ fun AdminAppControlTab(
     var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
     var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
     var reserve24hProfitInput by remember(settings) { mutableStateOf("%.1f".format(settings.reserve24hSellProfitPercent)) }
+    var stake30dDailyInput by remember(settings) { mutableStateOf("%.1f".format(settings.stake30dDailyYieldPercent)) }
     var latestVersionCodeInput by remember(settings) { mutableStateOf(settings.latestAppVersionCode.toString()) }
     var latestVersionNameInput by remember(settings) { mutableStateOf(settings.latestAppVersionName) }
 
@@ -369,7 +370,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = reserve24hProfitInput,
                             onValueChange = { reserve24hProfitInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("24H Reserve Profit (%)") },
+                            label = { Text("1/Day Reserve Profit (%)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -377,8 +378,18 @@ fun AdminAppControlTab(
                                 .testTag("admin_reserve_24h_profit_input")
                         )
                     }
+                    OutlinedTextField(
+                        value = stake30dDailyInput,
+                        onValueChange = { stake30dDailyInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("30-Day Stake Daily Yield (% / Day)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_stake_30d_daily_input")
+                    )
                     Text(
-                        text = "Customers who reserve an NFT and sell it within 24 hours receive this extra % USDT profit in Withdrawable Earnings.",
+                        text = "Customers can reserve & sell 1 NFT/day for +${reserve24hProfitInput.ifBlank { "3.0" }}% USDT profit, and earn +${stake30dDailyInput.ifBlank { "5.0" }}% USDT/day on 30-day staking.",
                         style = MaterialTheme.typography.labelSmall,
                         color = AcidMint
                     )
@@ -565,6 +576,7 @@ fun AdminAppControlTab(
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
                         reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
+                        stake30dDailyYieldPercent = stake30dDailyInput.toDoubleOrNull() ?: draft.stake30dDailyYieldPercent,
                         apkDownloadUrl = draft.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" },
                         latestAppVersionCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode).coerceAtLeast(1),
                         latestAppVersionName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }

@@ -1008,7 +1008,7 @@
             <span class="earn-badge badge-cyan" data-i18n="er1_badge">01 • NFT Reserve</span>
             <h3 data-i18n="er1_title">24H NFT Reserve System</h3>
             <p class="earn-desc" data-i18n="er1_desc">Book featured NFT drops in advance using USDT and track your 24-hour reserve window live inside the Reserve tab.</p>
-            <div class="earn-highlight" data-i18n="er1_highlight">24H Reserve Cycle • Live Countdown &amp; Bonus USDT Resale Window</div>
+            <div class="earn-highlight" data-i18n="er1_highlight">1 NFT / Day Limit • +3% USDT Profit on Reserve &amp; Sell</div>
             <ul class="earn-list">
               <li><span class="earn-dot">▸</span><span data-i18n="er1_p1">Open the Reserve tab in LunaNFT and select any available featured NFT collection.</span></li>
               <li><span class="earn-dot">▸</span><span data-i18n="er1_p2">Reserve your slot with USDT balance — your reservation is recorded instantly in your live ledger.</span></li>
@@ -1019,13 +1019,13 @@
           <!-- 2. Vault & NFT Staking -->
           <article class="earn-card accent-mint">
             <span class="earn-badge badge-mint" data-i18n="er2_badge">02 • Staking Vaults</span>
-            <h3 data-i18n="er2_title">NFT &amp; Token Staking</h3>
-            <p class="earn-desc" data-i18n="er2_desc">Put your collected NFTs or vault balance to work inside flexible staking vaults with transparent reward tracking.</p>
-            <div class="earn-highlight" data-i18n="er2_highlight">Flexible Vault Plans • Real-Time Progress &amp; Easy Claim / Unstake</div>
+            <h3 data-i18n="er2_title">30-Day Staking (5% USDT / Day + Auto-Sell)</h3>
+            <p class="earn-desc" data-i18n="er2_desc">Stake your owned NFT for 30 days to earn 5% USDT every single day — after 30 days, your NFT automatically sells and its full amount is credited to your wallet.</p>
+            <div class="earn-highlight" data-i18n="er2_highlight">30-Day Lock • 5% USDT / Day + Auto-Sell to Wallet After 30 Days</div>
             <ul class="earn-list">
-              <li><span class="earn-dot">▸</span><span data-i18n="er2_p1">Go to the Earn tab to browse active NFT Staking and Vault plans with APY and lock details.</span></li>
-              <li><span class="earn-dot">▸</span><span data-i18n="er2_p2">Choose an owned NFT or eligible balance and tap Stake to activate your vault position.</span></li>
-              <li><span class="earn-dot">▸</span><span data-i18n="er2_p3">Monitor live staking rewards in Earn &amp; Profile, and claim rewards or release your stake directly into your wallet.</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er2_p1">Go to the Earn tab and choose the 30-Day 5% Daily Vault plan.</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er2_p2">Stake an owned NFT or USDT balance for 30 days to activate daily 5% USDT earnings.</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er2_p3">Claim 5% USDT every 24 hours, and after 30 days your staked NFT is automatically sold with its full USDT value credited directly to your wallet.</span></li>
             </ul>
           </article>
 
@@ -1034,7 +1034,7 @@
             <span class="earn-badge badge-gold" data-i18n="er3_badge">03 • Referral Earn</span>
             <h3 data-i18n="er3_title">Invite Friends &amp; Earn USDT</h3>
             <p class="earn-desc" data-i18n="er3_desc">Share your personal invite code or direct APK download link to build your collector network and earn affiliate USDT.</p>
-            <div class="earn-highlight" data-i18n="er3_highlight">+15 USDT Invite Bonus • +10 USDT Friend Bonus • 5% Trade Commission</div>
+            <div class="earn-highlight" data-i18n="er3_highlight">+20 USDT Referral Bonus • +20 USDT Friend Bonus • 5% Trade Commission</div>
             <ul class="earn-list">
               <li><span class="earn-dot">▸</span><span data-i18n="er3_p1">Open Profile → Referral &amp; Affiliate USDT to copy your unique invite code or tap Share APK.</span></li>
               <li><span class="earn-dot">▸</span><span data-i18n="er3_p2">When friends install LunaNFT and link your invite code, both accounts receive referral USDT bonuses plus trade commission rewards.</span></li>
@@ -1182,8 +1182,12 @@
       if (host.endsWith('.github.io') && pathParts.length >= 1) {
         const owner = host.replace('.github.io', '');
         const repo = pathParts[0];
-        const releaseApkUrl = 'https://github.com/' + owner + '/' + repo + '/releases/latest/download/LunaNFT-Customer.apk';
-        setApkHref(releaseApkUrl, 'Direct Official GitHub Release • LunaNFT-Customer.apk');
+        if (/^[a-zA-Z0-9._-]+$/.test(owner) && /^[a-zA-Z0-9._-]+$/.test(repo)) {
+          const releaseApkUrl = 'https://github.com/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/releases/latest/download/LunaNFT-Customer.apk';
+          setApkHref(releaseApkUrl, 'Direct Official GitHub Release • LunaNFT-Customer.apk');
+        } else {
+          setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
+        }
         fetch(localApkUrl, { method: 'HEAD' })
           .then(function (res) {
             if (res.ok) {
@@ -1195,9 +1199,10 @@
         setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
       }
 
-      // Dynamic referral banner if ?ref=CODE is present
+      // Dynamic referral banner if ?ref=CODE is present (strict alphanumeric allowlist)
       const params = new URLSearchParams(window.location.search);
-      const refCode = (params.get('ref') || '').trim().toUpperCase();
+      const rawRefCode = (params.get('ref') || '').trim().toUpperCase();
+      const refCode = /^[A-Z0-9_-]{4,24}$/.test(rawRefCode) ? rawRefCode : '';
       if (refCode) {
         const banner = document.getElementById('refBanner');
         const val = document.getElementById('refCodeValue');
@@ -1260,23 +1265,23 @@
           earn_title: 'NFT Reserve, Staking Vaults & Referral Earn',
           earn_sub: 'Understand how every core earning and collector module works inside the LunaNFT Android app before you start.',
           er1_badge: '01 • NFT Reserve',
-          er1_title: '24H NFT Reserve System',
-          er1_desc: 'Book featured NFT drops in advance using USDT and track your 24-hour reserve window live inside the Reserve tab.',
-          er1_highlight: '24H Reserve Cycle • Live Countdown & Bonus USDT Resale Window',
-          er1_p1: 'Open the Reserve tab in LunaNFT and select any available featured NFT collection.',
-          er1_p2: 'Reserve your slot with USDT balance — your reservation is recorded instantly in your live ledger.',
-          er1_p3: 'Track the 24-hour timer in real time and sell or settle after completion to unlock reserve bonus USDT (configured live in Marketplace Rules).',
+          er1_title: '1 NFT / Day Reserve & Sell (+3% USDT)',
+          er1_desc: 'Reserve 1 NFT per day and sell 1 NFT per day within 24 hours to earn +3% USDT profit directly into your Withdrawable Earnings.',
+          er1_highlight: '1 NFT / Day Limit • +3% USDT Profit on Reserve & Sell',
+          er1_p1: 'Open the Reserve tab in LunaNFT and reserve 1 available NFT per day (24H window).',
+          er1_p2: 'Your reservation and 24-hour live timer are tracked instantly inside My Reserves.',
+          er1_p3: 'Sell 1 reserved NFT per day to receive +3% USDT profit directly in Withdrawable Earnings.',
           er2_badge: '02 • Staking Vaults',
-          er2_title: 'NFT & Token Staking',
-          er2_desc: 'Put your collected NFTs or vault balance to work inside flexible staking vaults with transparent reward tracking.',
-          er2_highlight: 'Flexible Vault Plans • Real-Time Progress & Easy Claim / Unstake',
-          er2_p1: 'Go to the Earn tab to browse active NFT Staking and Vault plans with APY and lock details.',
-          er2_p2: 'Choose an owned NFT or eligible balance and tap Stake to activate your vault position.',
-          er2_p3: 'Monitor live staking rewards in Earn & Profile, and claim rewards or release your stake directly into your wallet.',
+          er2_title: '30-Day Staking (5% USDT / Day + Auto-Sell)',
+          er2_desc: 'Stake your owned NFT for 30 days to earn 5% USDT every single day — after 30 days, your NFT automatically sells and its full amount is credited to your wallet.',
+          er2_highlight: '30-Day Lock • 5% USDT / Day + Auto-Sell to Wallet After 30 Days',
+          er2_p1: 'Go to the Earn tab and choose the 30-Day 5% Daily Vault plan.',
+          er2_p2: 'Stake an owned NFT or USDT balance for 30 days to activate daily 5% USDT earnings.',
+          er2_p3: 'Claim 5% USDT every 24 hours, and after 30 days your staked NFT is automatically sold with its full USDT value credited directly to your wallet.',
           er3_badge: '03 • Referral Earn',
           er3_title: 'Invite Friends & Earn USDT',
           er3_desc: 'Share your personal invite code or direct APK download link to build your collector network and earn affiliate USDT.',
-          er3_highlight: '+15 USDT Invite Bonus • +10 USDT Friend Bonus • 5% Trade Commission',
+          er3_highlight: '+20 USDT Referral Bonus • +20 USDT Friend Bonus • 5% Trade Commission',
           er3_p1: 'Open Profile → Referral & Affiliate USDT to copy your unique invite code or tap Share APK.',
           er3_p2: 'When friends install LunaNFT and link your invite code, both accounts receive referral USDT bonuses plus trade commission rewards.',
           er3_p3: 'Track Referral Earnings, NFT Sales, and Withdrawable USDT live — withdraw directly to your USDT wallet once you reach the minimum threshold.',
@@ -1344,23 +1349,23 @@
           earn_title: 'NFT रिज़र्व, स्टैकिंग और रेफरल कमाई कैसे काम करती है',
           earn_sub: 'LunaNFT ऐप में NFT रिज़र्व करने, स्टेक करने और रेफरल से USDT कमाने की पूरी प्रक्रिया यहाँ समझें।',
           er1_badge: '01 • NFT रिज़र्व',
-          er1_title: '24H NFT रिज़र्व सिस्टम',
-          er1_desc: 'USDT से फीचर्ड NFT कलेक्शन पहले से रिज़र्व करें और Reserve टैब में 24 घंटे का लाइव टाइमर ट्रैक करें।',
-          er1_highlight: '24 घंटे रिज़र्व साइकिल • लाइव काउंटडाउन और बोनस USDT रीसेल विकल्प',
-          er1_p1: 'LunaNFT ऐप में Reserve टैब खोलें और अपनी पसंद का उपलब्ध NFT कलेक्शन चुनें।',
-          er1_p2: 'अपने USDT बैलेंस से स्लॉट रिज़र्व करें — आपका रिज़र्वेशन तुरंत लाइव लेजर में दर्ज हो जाता है।',
-          er1_p3: '24 घंटे का टाइमर पूरा होने के बाद अपने रिज़र्व NFT को सेल या सेटल करके रिज़र्व बोनस USDT प्राप्त करें (नियम ऐप के Marketplace Rules में दिखते हैं)।',
-          er2_badge: '02 • स्टैकिंग वॉल्ट्स',
-          er2_title: 'NFT और वॉल्ट स्टैकिंग',
-          er2_desc: 'अपने खरीदे हुए NFTs या वॉल्ट बैलेंस को Earn टैब में स्टेक करें और लाइव रिवार्ड्स ट्रैक करें।',
-          er2_highlight: 'फ्लेक्सिबल वॉल्ट प्लान्स • लाइव रिवार्ड ट्रैकिंग और आसान Claim / Unstake',
-          er2_p1: 'Earn टैब खोलकर उपलब्ध NFT स्टैकिंग और वॉल्ट प्लान्स की अवधि व रिवार्ड रेट देखें।',
-          er2_p2: 'अपना NFT या बैलेंस चुनें और Stake पर टैप करके अपनी स्टैकिंग पोज़िशन शुरू करें।',
-          er2_p3: 'Earn और Profile में लाइव रिवार्ड्स देखें, और समय पूरा होने पर सीधे अपने वॉलेट में क्लेम या अनस्टेक करें।',
+          er1_title: 'दिन में 1 NFT रिज़र्व और सेल (+3% USDT)',
+          er1_desc: 'कस्टमर दिन में एक बार 1 NFT रिज़र्व और 1 NFT सेल कर सकता है और उस पर +3% USDT प्रॉफिट सीधे Withdrawable Earnings में पा सकता है।',
+          er1_highlight: 'दिन में 1 NFT लिमिट • रिज़र्व और सेल पर +3% USDT प्रॉफिट',
+          er1_p1: 'LunaNFT ऐप में Reserve टैब खोलें और दिन में 1 NFT रिज़र्व करें।',
+          er1_p2: 'आपका रिज़र्वेशन और 24 घंटे का लाइव टाइमर तुरंत My Reserves में दिखने लगता है।',
+          er1_p3: 'दिन में 1 रिज़र्व NFT सेल करके +3% USDT प्रॉफिट सीधे Withdrawable Earnings में प्राप्त करें।',
+          er2_badge: '02 • 30-दिन स्टैकिंग',
+          er2_title: '30 दिन स्टैक पर 5% रोज़ाना + ऑटो-सेल',
+          er2_desc: 'अपने NFT को 30 दिन के लिए स्टैक करें और रोज़ 5% USDT कमाएं — 30 दिन पूरे होते ही आपका NFT ऑटोमैटिक सेल हो जाएगा और उसका अमाउंट आपके वॉलेट में आ जाएगा।',
+          er2_highlight: '30-दिन स्टैकिंग • 5% USDT रोज़ाना + 30 दिन बाद NFT ऑटो-सेल',
+          er2_p1: 'Earn टैब खोलकर 30-Day 5% Daily Vault प्लान चुनें।',
+          er2_p2: 'अपना NFT या USDT बैलेंस 30 दिन के लिए स्टैक करें।',
+          er2_p3: 'हर 24 घंटे बाद 5% USDT क्लेम करें, और 30 दिन बाद स्टेक किया गया NFT ऑटोमैटिक सेल होकर पूरा अमाउंट आपके वॉलेट में क्रेडिट हो जाएगा।',
           er3_badge: '03 • रेफरल अर्न',
           er3_title: 'दोस्तों को इनवाइट करें और USDT कमाएं',
           er3_desc: 'अपना पर्सनल इनवाइट कोड या डायरेक्ट APK लिंक शेयर करके टीम बनाएं और रेफरल व ट्रेड कमीशन कमाएं।',
-          er3_highlight: '+15 USDT इनवाइट बोनस • +10 USDT वेलकम बोनस • 5% ट्रेड कमीशन',
+          er3_highlight: '+20 USDT रेफरल बोनस • +20 USDT वेलकम बोनस • 5% ट्रेड कमीशन',
           er3_p1: 'ऐप में Profile → Referral & Affiliate USDT पर जाएं और अपना Invite Code कॉपी करें या Share APK बटन दबाएं।',
           er3_p2: 'जब आपका दोस्त LunaNFT इंस्टॉल करके आपका कोड लिंक करता है, तो दोनों को रेफरल बोनस और ट्रेड कमीशन मिलता है।',
           er3_p3: 'Profile में अपनी Referral Earnings, NFT Sales और Withdrawable USDT लाइव देखें — न्यूनतम सीमा पूरी होने पर सीधे USDT वॉलेट में विदड्रॉ करें।',

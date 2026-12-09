@@ -32,8 +32,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.AppSecurityShield
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.local.SecurityTamperBlockedScreen
 import com.example.data.model.UiState
 import com.example.data.remote.NovaRepository
 import com.example.data.remote.safeFirebaseAuth
@@ -53,10 +55,19 @@ import com.google.firebase.firestore.FirebaseFirestore
 class AdminActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppSecurityShield.applyScreenProtection(this)
         enableEdgeToEdge()
+        val integrityReport = AppSecurityShield.inspectRuntimeIntegrity(this)
         setContent {
             NovaNftTheme {
-                AdminAppRoot()
+                if (integrityReport.isCompromised) {
+                    SecurityTamperBlockedScreen(
+                        report = integrityReport,
+                        onExitApp = { finishAffinity() }
+                    )
+                } else {
+                    AdminAppRoot()
+                }
             }
         }
     }

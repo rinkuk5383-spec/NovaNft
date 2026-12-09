@@ -177,7 +177,7 @@ class NovaRepository(
             val existing = docRef.get().await()
             val cleanUsername = draft?.username?.trim()?.takeIf { it.isNotBlank() }?.take(40)
             val cleanCountry = draft?.countryCode?.trim()?.takeIf { it.isNotBlank() }?.take(64)
-            val cleanPhone = draft?.phoneNumber?.trim()?.takeIf { it.isNotBlank() }?.take(24)
+            val cleanPhone = (draft?.phoneNumber?.trim()?.takeIf { it.isNotBlank() } ?: user.phoneNumber)?.take(24)
             val cleanPassHash = draft?.passwordHash?.trim()?.takeIf { it.isNotBlank() }?.take(128)
             val cleanRef = draft?.referralCode?.trim()?.uppercase()?.takeIf { it.length in 4..24 }
 
@@ -187,12 +187,13 @@ class NovaRepository(
                     ?: user.email?.substringBefore("@")
                     ?: "Luna Collector").take(60)
                 val initialPoints = if (cleanRef != null) 1250L else 1000L
-                val initialRefUsdt = if (cleanRef != null) 10.0 else 0.0
+                val initialRefUsdt = if (cleanRef != null) 20.0 else 0.0
+                val verifiedGoogleEmail = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.take(120)
                 val payload = mapOf(
                     "userId" to uid,
                     "displayName" to safeName,
                     "username" to cleanUsername,
-                    "email" to (draft?.email?.trim()?.takeIf { it.isNotBlank() } ?: user.email)?.take(120),
+                    "email" to verifiedGoogleEmail,
                     "countryCode" to cleanCountry,
                     "phoneNumber" to cleanPhone,
                     "passwordHash" to cleanPassHash,
@@ -203,7 +204,7 @@ class NovaRepository(
                     "maticBalance" to 0.0,
                     "bnbBalance" to 0.0,
                     "solBalance" to 0.0,
-                    "usdcBalance" to 2500.0,
+                    "usdcBalance" to 0.0,
                     "novaPoints" to initialPoints,
                     "referralCode" to NovaCatalog.generateReferralCode(uid),
                     "referredByCode" to cleanRef,
@@ -223,10 +224,25 @@ class NovaRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 docRef.set(payload).await()
+                if (cleanRef != null && initialRefUsdt > 0.0) {
+                    recordTransactionInternal(
+                        uid = uid,
+                        txType = "REWARD",
+                        title = "Referral Welcome Bonus ($cleanRef)",
+                        amount = initialRefUsdt,
+                        currency = "USDT",
+                        gasFee = 0.0,
+                        chain = "BEP20 (BNB)",
+                        counterpartyAddress = cleanRef,
+                        nftId = null
+                    )
+                }
             } else if (draft != null) {
+                val verifiedGoogleEmail = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.take(120)
                 val updates = mapOf(
                     "displayName" to cleanUsername?.take(60),
                     "username" to cleanUsername,
+                    "email" to verifiedGoogleEmail,
                     "countryCode" to cleanCountry,
                     "phoneNumber" to cleanPhone,
                     "passwordHash" to cleanPassHash,
@@ -696,6 +712,82 @@ class NovaRepository(
         }
     }
 
+    suspend fun autoSellStakedNft(
+        profile: UserProfile,
+        nft: NftItem,
+        unclaimedYieldUsdt: Double,
+        unclaimedDays: Int,
+        poolName: String,
+        durationDays: Int
+    ): Result<Pair<Double, Double>> {
+        return try {
+            val uid = requireUserId()
+            require(!nft.showcaseOnly) { "Only owned NFTs can be auto-sold." }
+            val nftDocRef = db.collection("nfts").document(nft.id)
+            val snap = nftDocRef.get().await()
+            require(snap.exists()) { "Staked NFT record not found." }
+            val serverOwnerId = snap.getString("ownerId")
+            require(serverOwnerId == uid) { "NFT is no longer owned by this account." }
+            val lockedPriceUsdt = (snap.getDouble("priceCrypto") ?: nft.priceCrypto).coerceAtLeast(0.0)
+            require(lockedPriceUsdt > 0.0) { "NFT market price is invalid." }
+
+            val safeYield = unclaimedYieldUsdt.coerceAtLeast(0.0)
+            val totalCredited = lockedPriceUsdt + safeYield
+
+            // Transfer matured NFT back to marketplace liquidity pool
+            nftDocRef.update(
+                mapOf(
+                    "ownerId" to "luna_liquidity_pool",
+                    "ownerName" to "LunaNFT Marketplace",
+                    "listed" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            // Credit full NFT sale value + any unclaimed daily staking rewards directly to customer wallet earnings
+            val userRef = db.collection("users").document(uid)
+            val latestUserSnap = userRef.get().await()
+            val latestEarnings = latestUserSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
+            userRef.update(
+                mapOf(
+                    "nftSalesEarningsUsdt" to (latestEarnings + totalCredited),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "SALE",
+                title = "${durationDays}D Stake Auto-Sold: ${nft.title}".take(96),
+                amount = lockedPriceUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = nft.blockchain,
+                counterpartyAddress = "LunaNFT 30D Auto-Sell Vault",
+                nftId = nft.id
+            )
+            if (safeYield > 0.0) {
+                recordTransactionInternal(
+                    uid = uid,
+                    txType = "REWARD",
+                    title = "${durationDays}D Stake Final Yield (${unclaimedDays}d)".take(96),
+                    amount = safeYield,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = nft.blockchain,
+                    counterpartyAddress = poolName.take(80),
+                    nftId = nft.id
+                )
+            }
+            Result.success(totalCredited to lockedPriceUsdt)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "nfts/${nft.id}")
+            Result.failure(e)
+        }
+    }
+
     suspend fun sendCrypto(
         profile: UserProfile,
         recipientAddress: String,
@@ -924,7 +1016,7 @@ class NovaRepository(
         profile: UserProfile,
         code: String,
         bonusPoints: Long,
-        welcomeBonusUsdt: Double = 10.0
+        welcomeBonusUsdt: Double = 20.0
     ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
@@ -952,7 +1044,7 @@ class NovaRepository(
                 amount = referralUsdtReward,
                 currency = "USDT",
                 gasFee = 0.0,
-                chain = "TRC20 (Tron)",
+                chain = "BEP20 (BNB)",
                 counterpartyAddress = cleanCode,
                 nftId = null
             )
@@ -1527,6 +1619,82 @@ class NovaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, txPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun debitUsdtForStake(
+        profile: UserProfile,
+        amountUsdt: Double,
+        poolName: String,
+        durationDays: Int
+    ): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            require(amountUsdt > 0.0) { "Stake amount must be greater than zero." }
+            val currentBal = balanceForSymbol(profile, "USDT")
+            require(currentBal >= amountUsdt) {
+                "Insufficient USDT balance (have ${"%,.2f".format(currentBal)} USDT)."
+            }
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "usdcBalance" to (currentBal - amountUsdt).coerceAtLeast(0.0),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            recordTransactionInternal(
+                uid = uid,
+                txType = "SEND",
+                title = "Staked ${"%,.2f".format(amountUsdt)} USDT ($durationDays Days)",
+                amount = amountUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = "BEP20 (BNB)",
+                counterpartyAddress = poolName.take(80),
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun creditStakingDailyReward(
+        profile: UserProfile,
+        amountUsdt: Double,
+        title: String,
+        poolName: String
+    ): Result<Unit> {
+        val path = "users/${profile.userId}"
+        return try {
+            val uid = requireUserId()
+            require(amountUsdt > 0.0 && amountUsdt <= 100000.0) { "Invalid staking reward amount." }
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "nftSalesEarningsUsdt" to (profile.nftSalesEarningsUsdt + amountUsdt),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            recordTransactionInternal(
+                uid = uid,
+                txType = "REWARD",
+                title = title.take(96),
+                amount = amountUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = "BEP20 (BNB)",
+                counterpartyAddress = poolName.take(80),
+                nftId = null
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

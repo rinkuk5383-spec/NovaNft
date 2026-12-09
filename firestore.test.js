@@ -39,7 +39,7 @@ beforeEach(async () => {
   }
 });
 
-function buildUserProfilePayload(uid, createdDate) {
+function buildUserProfilePayload(uid, createdDate, overrides = {}) {
   return {
     userId: uid,
     displayName: "Nova Collector",
@@ -48,22 +48,29 @@ function buildUserProfilePayload(uid, createdDate) {
     countryCode: "India (+91)",
     phoneNumber: "9876543210",
     walletAddress: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
-    connectedProvider: "NovaVault",
-    ethBalance: 4.25,
-    maticBalance: 1850.0,
-    bnbBalance: 6.4,
-    solBalance: 24.5,
-    usdcBalance: 3200.0,
-    novaPoints: 1200,
+    connectedProvider: "LunaVault",
+    ethBalance: 0.0,
+    maticBalance: 0.0,
+    bnbBalance: 0.0,
+    solBalance: 0.0,
+    usdcBalance: 0.0,
+    novaPoints: 1000,
     referralCode: "NOVAALICE1",
     invitedCount: 0,
     activeTradersCount: 0,
     commissionEarnedEth: 0.0,
-    checkInStreak: 1,
-    lastCheckInDay: 20426,
+    checkInStreak: 0,
+    lastCheckInDay: 0,
     biometricEnabled: false,
+    totalDepositedUsd: 0.0,
+    depositCount: 0,
+    totalWithdrawnUsd: 0.0,
+    withdrawalCount: 0,
+    referralEarningsUsdt: 0.0,
+    nftSalesEarningsUsdt: 0.0,
     createdAt: createdDate,
     updatedAt: createdDate,
+    ...overrides,
   };
 }
 
@@ -396,27 +403,44 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
   );
   await assertSucceeds(realAdminDb.collection("announcements").doc("ann_1").delete());
 
-  // Customer deposit & withdrawal transactions + app_installs tracking
-  await assertSucceeds(
+  // Security: customer CANNOT self-credit balance or inflate deposit counters; only Admin can
+  await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
       usdcBalance: 3700.0,
       totalDepositedUsd: 500.0,
       depositCount: 1,
-      totalWithdrawnUsd: 150.0,
-      withdrawalCount: 1,
       updatedAt: new Date(Date.now() - 300),
     })
   );
+  // Admin CAN credit verified customer deposits
   await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_1").set({
+    realAdminDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 3000.0,
+      totalDepositedUsd: 500.0,
+      depositCount: 1,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  // Customer CAN spend (decrease) balance and record withdrawal counters
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 2400.0,
+      totalWithdrawnUsd: 150.0,
+      withdrawalCount: 1,
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+  // Security: customer CANNOT forge a CONFIRMED DEPOSIT transaction
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_fake_confirmed").set({
       userId: ALICE_UID,
       txType: "DEPOSIT",
-      title: "Added 500.00 USDC via UPI",
+      title: "Fake Confirmed Deposit",
       amount: 500.0,
-      currency: "USDC",
+      currency: "USDT",
       gasFee: 0.0,
-      chain: "Multi-Chain",
-      counterpartyAddress: "UPI / Bank Transfer",
+      chain: "BEP20 (BNB)",
+      counterpartyAddress: "0xFakeTxHash",
       txHash: "0xdep12345678",
       status: "CONFIRMED",
       createdAt: past,
@@ -426,12 +450,12 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_1").set({
       userId: ALICE_UID,
       txType: "WITHDRAW",
-      title: "Withdrew 150.00 USDC",
+      title: "Withdrew 150.00 USDT",
       amount: 150.0,
-      currency: "USDC",
+      currency: "USDT",
       gasFee: 0.5,
-      chain: "Multi-Chain",
-      counterpartyAddress: "user@upi",
+      chain: "BEP20 (BNB)",
+      counterpartyAddress: "0xWithdrawWallet1234",
       txHash: "0xwd12345678",
       status: "CONFIRMED",
       createdAt: past,
@@ -516,4 +540,120 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
       status: "CONFIRMED",
     })
   );
+});
+
+test("Hardened server defenses: anti-self-mint, email binding, referral lock, audit preservation, device ID lock", async () => {
+  const past = new Date(Date.now() - 5000);
+  const aliceVerifiedDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "rinkuk5383@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // 1. Self-minting inflated or old testing ($2,500) balances on registration must FAIL
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).set(
+      buildUserProfilePayload(ALICE_UID, past, {
+        email: "alice@gmail.com",
+        usdcBalance: 2500.0,
+      })
+    )
+  );
+
+  // 2. Spoofing a different email than verified Google token must FAIL
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).set(
+      buildUserProfilePayload(ALICE_UID, past, {
+        email: "victim@gmail.com",
+      })
+    )
+  );
+
+  // 3. Legitimate registration with matching Gmail succeeds
+  await assertSucceeds(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).set(
+      buildUserProfilePayload(ALICE_UID, past, {
+        email: "alice@gmail.com",
+      })
+    )
+  );
+
+  // 4. Customer cannot delete their own user audit record; Admin can
+  await assertFails(aliceVerifiedDb.collection("users").doc(ALICE_UID).delete());
+
+  // 5. Self-referral and referralCode overwrite must FAIL
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      referredByCode: "NOVAALICE1",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      referralCode: "HACKED99",
+      updatedAt: new Date(Date.now() - 350),
+    })
+  );
+
+  // 6. One-time valid $20 referral claim succeeds; second overwrite attempt fails
+  await assertSucceeds(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      referredByCode: "FRIEND2026",
+      referralEarningsUsdt: 20.0,
+      commissionEarnedEth: 20.0,
+      novaPoints: 1250,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      referredByCode: "SECOND999",
+      referralEarningsUsdt: 40.0,
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+
+  // 7. Customer cannot inflate referralEarningsUsdt without first-time referral claim
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      referralEarningsUsdt: 5000.0,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // 8. Device fingerprint lock: inst_* can upgrade to dev_* once, then dev_* is locked against customer spoofing
+  await assertSucceeds(
+    aliceVerifiedDb.collection("app_installs").doc(ALICE_UID).set({
+      installId: "inst_legacy_001",
+      userId: ALICE_UID,
+      deviceModel: "Samsung S24",
+      countryLocale: "IN",
+      registered: true,
+      installedAt: past,
+      updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceVerifiedDb.collection("app_installs").doc(ALICE_UID).update({
+      installId: "dev_abc1234567890fedcba",
+      updatedAt: new Date(Date.now() - 180),
+    })
+  );
+  await assertFails(
+    aliceVerifiedDb.collection("app_installs").doc(ALICE_UID).update({
+      installId: "dev_spoofed_new_phone_999",
+      updatedAt: new Date(Date.now() - 150),
+    })
+  );
+  // Admin can still update/delete app_installs and user accounts
+  await assertSucceeds(
+    realAdminDb.collection("app_installs").doc(ALICE_UID).update({
+      installId: "dev_admin_corrected_id",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  await assertSucceeds(realAdminDb.collection("users").doc(ALICE_UID).delete());
 });

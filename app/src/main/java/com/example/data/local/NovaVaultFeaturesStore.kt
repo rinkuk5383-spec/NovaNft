@@ -51,6 +51,9 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
     private val _graphOverrides = MutableStateFlow<Map<String, NftGraphOverride>>(emptyMap())
     val graphOverrides = _graphOverrides.asStateFlow()
 
+    private val _lastSellByUser = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val lastSellByUser = _lastSellByUser.asStateFlow()
+
     init {
         synchronized(lock) {
             _reservations.value = parseReservations(prefs.getString(KEY_RESERVATIONS, null))
@@ -67,6 +70,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             }
             _masterSettings.value = parseMasterSettings(prefs.getString(KEY_MASTER_SETTINGS, null))
             _graphOverrides.value = parseGraphOverrides(prefs.getString(KEY_GRAPH_OVERRIDES, null))
+            _lastSellByUser.value = parseLastSellMap(prefs.getString(KEY_LAST_SELL_BY_USER, null))
         }
     }
 
@@ -164,6 +168,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             referrerInviteBonusUsdt = settings.referrerInviteBonusUsdt.coerceIn(0.0, 1000.0),
             referralTradeCommissionPercent = settings.referralTradeCommissionPercent.coerceIn(0.0, 50.0),
             reserve24hSellProfitPercent = settings.reserve24hSellProfitPercent.coerceIn(0.0, 100.0),
+            stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
             globalGraphBiasPercent = settings.globalGraphBiasPercent.coerceIn(-100f, 100f),
             supportContact = settings.supportContact.trim().ifBlank { "support@lunanft.app" }.take(120)
         )
@@ -301,23 +306,38 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             list.filter { it.userId == userId }.sortedByDescending { it.startedAtMillis }
         }
 
-    fun remainingReserveCooldownMillis(
+    fun remainingDailyReserveCooldownMillis(
         userId: String,
-        nftId: String,
-        nftTitle: String = "",
         nowMillis: Long = System.currentTimeMillis()
     ): Long = synchronized(lock) {
         val latest = _reservations.value
-            .filter {
-                it.userId == userId &&
-                    (it.nftId == nftId || (nftTitle.isNotBlank() && it.nftTitle.equals(nftTitle, ignoreCase = true)))
-            }
+            .filter { it.userId == userId && it.status != "CANCELLED" }
             .maxByOrNull { it.createdAtMillis } ?: return 0L
         val elapsed = nowMillis - latest.createdAtMillis
         (NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
     }
 
-    private fun formatCooldown(ms: Long): String {
+    fun remainingDailySellCooldownMillis(
+        userId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Long = synchronized(lock) {
+        val recordedSellMs = _lastSellByUser.value[userId] ?: 0L
+        if (recordedSellMs <= 0L) return 0L
+        val elapsed = nowMillis - recordedSellMs
+        (NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
+    }
+
+    fun recordDailyNftSale(
+        userId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) = synchronized(lock) {
+        val updated = _lastSellByUser.value.toMutableMap()
+        updated[userId] = nowMillis
+        _lastSellByUser.value = updated
+        prefs.edit().putString(KEY_LAST_SELL_BY_USER, serializeLastSellMap(updated)).apply()
+    }
+
+    fun formatCooldown(ms: Long): String {
         val totalMinutes = (ms / 60_000L).coerceAtLeast(1L)
         val hours = totalMinutes / 60L
         val minutes = totalMinutes % 60L
@@ -340,11 +360,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         if (existingActive != null) {
             return Result.failure(IllegalArgumentException("You already have an active reservation on ${nft.title}"))
         }
-        val cooldownMs = remainingReserveCooldownMillis(userId, nft.id, nft.title)
-        if (cooldownMs > 0L) {
+        val dailyCooldownMs = remainingDailyReserveCooldownMillis(userId)
+        if (dailyCooldownMs > 0L) {
             return Result.failure(
                 IllegalArgumentException(
-                    "You can reserve ${nft.title} only once in 24 hours. Please wait ${formatCooldown(cooldownMs)}."
+                    "Daily limit: You can reserve only 1 NFT per day (24H). Please wait ${formatCooldown(dailyCooldownMs)}."
                 )
             )
         }
@@ -384,11 +404,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         if (existingActive != null) {
             return Result.failure(IllegalArgumentException("${nft.title} is already reserved for the 24H profit window."))
         }
-        val cooldownMs = remainingReserveCooldownMillis(userId, nft.id, nft.title)
-        if (cooldownMs > 0L) {
+        val dailyCooldownMs = remainingDailyReserveCooldownMillis(userId)
+        if (dailyCooldownMs > 0L) {
             return Result.failure(
                 IllegalArgumentException(
-                    "You can reserve ${nft.title} only once in 24 hours. Please wait ${formatCooldown(cooldownMs)}."
+                    "Daily limit: You can reserve only 1 NFT per day (24H). Please wait ${formatCooldown(dailyCooldownMs)}."
                 )
             )
         }
@@ -457,15 +477,39 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             Result.success(Unit)
         }
 
+    fun isNftActivelyStaked(userId: String, nftId: String, nftTitle: String = ""): Boolean = synchronized(lock) {
+        if (nftId.isBlank() && nftTitle.isBlank()) return false
+        _stakes.value.any { stake ->
+            stake.userId == userId &&
+                stake.status == "ACTIVE" &&
+                stake.assetType == "NFT" &&
+                (
+                    (nftId.isNotBlank() && stake.nftId == nftId) ||
+                        (nftTitle.isNotBlank() && stake.assetLabel.equals("NFT: $nftTitle", ignoreCase = true))
+                    )
+        }
+    }
+
     fun createStake(
         userId: String,
         pool: StakePool,
         assetType: String,
         assetLabel: String,
         stakedNovaAmount: Long,
-        customDurationDays: Int = pool.durationDays
+        customDurationDays: Int = pool.durationDays,
+        stakedValueUsdt: Double = 0.0,
+        dailyYieldPercent: Double = if (customDurationDays >= 30) _masterSettings.value.stake30dDailyYieldPercent else 0.0,
+        nftId: String = ""
     ): Result<ActiveStake> = synchronized(lock) {
+        if (assetType == "NFT" && nftId.isNotBlank() && isNftActivelyStaked(userId, nftId)) {
+            return Result.failure(IllegalArgumentException("This NFT is already actively staked in a vault."))
+        }
         val safeDays = customDurationDays.coerceAtLeast(1)
+        val effectiveDailyPct = if (safeDays >= 30 && stakedValueUsdt > 0.0) {
+            dailyYieldPercent.coerceIn(0.0, 50.0)
+        } else {
+            0.0
+        }
         val item = ActiveStake(
             id = "stk_${UUID.randomUUID().toString().replace("-", "").take(12)}",
             userId = userId,
@@ -480,11 +524,70 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             claimedNovaTotal = 0L,
             status = "ACTIVE",
             startedAtMillis = System.currentTimeMillis(),
-            lastClaimAtMillis = 0L
+            lastClaimAtMillis = 0L,
+            stakedValueUsdt = stakedValueUsdt.coerceAtLeast(0.0),
+            dailyYieldPercent = effectiveDailyPct,
+            claimedUsdtTotal = 0.0,
+            daysClaimed = 0,
+            nftId = nftId.trim(),
+            autoSoldAmountUsdt = 0.0,
+            settledAtMillis = 0L
         )
         _stakes.value = listOf(item) + _stakes.value
         persistLocked()
         Result.success(item)
+    }
+
+    fun findActiveStake(userId: String, stakeId: String): ActiveStake? = synchronized(lock) {
+        _stakes.value.firstOrNull { it.id == stakeId && it.userId == userId && it.status == "ACTIVE" }
+    }
+
+    fun markStakeAutoSold(
+        userId: String,
+        stakeId: String,
+        autoSoldAmountUsdt: Double,
+        unclaimedDaysCredited: Int,
+        unclaimedUsdtCredited: Double,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<ActiveStake> = synchronized(lock) {
+        val current = _stakes.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == stakeId && it.userId == userId && it.status == "ACTIVE" }
+        if (idx < 0) return Result.failure(IllegalStateException("Active stake not found"))
+        val stake = current[idx]
+        val updated = stake.copy(
+            status = "AUTO_SOLD",
+            daysClaimed = (stake.daysClaimed + unclaimedDaysCredited).coerceAtMost(stake.durationDays),
+            claimedUsdtTotal = stake.claimedUsdtTotal + unclaimedUsdtCredited.coerceAtLeast(0.0),
+            autoSoldAmountUsdt = autoSoldAmountUsdt.coerceAtLeast(0.0),
+            settledAtMillis = nowMillis,
+            lastClaimAtMillis = nowMillis
+        )
+        current[idx] = updated
+        _stakes.value = current
+        persistLocked()
+        Result.success(updated)
+    }
+
+    fun recordStakeDailyUsdtClaim(
+        userId: String,
+        stakeId: String,
+        daysToClaim: Int,
+        usdtAmount: Double,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Result<ActiveStake> = synchronized(lock) {
+        val current = _stakes.value.toMutableList()
+        val idx = current.indexOfFirst { it.id == stakeId && it.userId == userId && it.status == "ACTIVE" }
+        if (idx < 0) return Result.failure(IllegalStateException("Active stake not found"))
+        val stake = current[idx]
+        val updated = stake.copy(
+            daysClaimed = (stake.daysClaimed + daysToClaim).coerceAtMost(stake.durationDays),
+            claimedUsdtTotal = stake.claimedUsdtTotal + usdtAmount.coerceAtLeast(0.0),
+            lastClaimAtMillis = nowMillis
+        )
+        current[idx] = updated
+        _stakes.value = current
+        persistLocked()
+        Result.success(updated)
     }
 
     fun claimStakeLoyaltyReward(userId: String, stakeId: String): Result<Long> = synchronized(lock) {
@@ -589,6 +692,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 put("status", s.status)
                 put("startedAtMillis", s.startedAtMillis)
                 put("lastClaimAtMillis", s.lastClaimAtMillis)
+                put("stakedValueUsdt", s.stakedValueUsdt)
+                put("dailyYieldPercent", s.dailyYieldPercent)
+                put("claimedUsdtTotal", s.claimedUsdtTotal)
+                put("daysClaimed", s.daysClaimed)
+                put("nftId", s.nftId)
+                put("autoSoldAmountUsdt", s.autoSoldAmountUsdt)
+                put("settledAtMillis", s.settledAtMillis)
             })
         }
         return arr.toString()
@@ -605,19 +715,47 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     userId = o.optString("userId"),
                     poolId = o.optString("poolId"),
                     poolName = o.optString("poolName"),
-                    chain = o.optString("chain", "Polygon"),
-                    assetType = o.optString("assetType", "NOVA"),
+                    chain = o.optString("chain", "USDT"),
+                    assetType = o.optString("assetType", "NFT"),
                     assetLabel = o.optString("assetLabel"),
                     stakedNovaAmount = o.optLong("stakedNovaAmount", 0L),
-                    durationDays = o.optInt("durationDays", 7),
+                    durationDays = o.optInt("durationDays", 30),
                     rewardPointsPerClaim = o.optLong("rewardPointsPerClaim", 25L),
                     claimedNovaTotal = o.optLong("claimedNovaTotal", 0L),
                     status = o.optString("status", "ACTIVE"),
                     startedAtMillis = o.optLong("startedAtMillis", System.currentTimeMillis()),
-                    lastClaimAtMillis = o.optLong("lastClaimAtMillis", 0L)
+                    lastClaimAtMillis = o.optLong("lastClaimAtMillis", 0L),
+                    stakedValueUsdt = o.optDouble("stakedValueUsdt", 0.0).coerceAtLeast(0.0),
+                    dailyYieldPercent = o.optDouble("dailyYieldPercent", 0.0).coerceIn(0.0, 50.0),
+                    claimedUsdtTotal = o.optDouble("claimedUsdtTotal", 0.0).coerceAtLeast(0.0),
+                    daysClaimed = o.optInt("daysClaimed", 0).coerceAtLeast(0),
+                    nftId = o.optString("nftId", ""),
+                    autoSoldAmountUsdt = o.optDouble("autoSoldAmountUsdt", 0.0).coerceAtLeast(0.0),
+                    settledAtMillis = o.optLong("settledAtMillis", 0L).coerceAtLeast(0L)
                 )
             }
         }.getOrElse { emptyList() }
+    }
+
+    private fun serializeLastSellMap(map: Map<String, Long>): String {
+        val obj = JSONObject()
+        map.forEach { (k, v) -> obj.put(k, v) }
+        return obj.toString()
+    }
+
+    private fun parseLastSellMap(raw: String?): Map<String, Long> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = mutableMapOf<String, Long>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val ts = obj.optLong(k, 0L)
+                if (ts > 0L) result[k] = ts
+            }
+            result
+        }.getOrDefault(emptyMap())
     }
 
     private fun serializeMasterSettings(s: AppMasterSettings): String {
@@ -638,6 +776,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("referrerInviteBonusUsdt", s.referrerInviteBonusUsdt)
             put("referralTradeCommissionPercent", s.referralTradeCommissionPercent)
             put("reserve24hSellProfitPercent", s.reserve24hSellProfitPercent)
+            put("stake30dDailyYieldPercent", s.stake30dDailyYieldPercent)
             put("globalGraphBiasPercent", s.globalGraphBiasPercent.toDouble())
             put("supportContact", s.supportContact)
             put("apkDownloadUrl", s.apkDownloadUrl)
@@ -686,18 +825,19 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 referralsEnabled = o.optBoolean("referralsEnabled", true),
                 minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", 100.0).coerceAtLeast(1.0),
                 withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 1.0).coerceAtLeast(0.0),
-                referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 10.0).coerceAtLeast(0.0),
-                referrerInviteBonusUsdt = o.optDouble("referrerInviteBonusUsdt", 15.0).coerceAtLeast(0.0),
+                referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 20.0).coerceAtLeast(0.0),
+                referrerInviteBonusUsdt = o.optDouble("referrerInviteBonusUsdt", 20.0).coerceAtLeast(0.0),
                 referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),
-                reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 8.0).coerceIn(0.0, 100.0),
+                reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 3.0).coerceIn(0.0, 100.0),
+                stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
                 apkDownloadUrl = o.optString("apkDownloadUrl", "https://lunanft-official.netlify.app").ifBlank { "https://lunanft-official.netlify.app" },
-                latestAppVersionCode = o.optInt("latestAppVersionCode", 1).coerceAtLeast(1),
-                latestAppVersionName = o.optString("latestAppVersionName", "1.0").ifBlank { "1.0" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 2).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "2.0").ifBlank { "2.0" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "Performance improvements, faster cloud sync, and security upgrades."
+                    "Production v2.0: $20 USDT referral bonus, 1 NFT/day Reserve & Sell (+3% USDT), 30-Day 5%/day staking with auto-sell, and hardened server security."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,
@@ -750,6 +890,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_PLATFORM_USDT_NETWORK = "platform_usdt_deposit_network"
         private const val KEY_MASTER_SETTINGS = "app_master_settings_json"
         private const val KEY_GRAPH_OVERRIDES = "nft_graph_overrides_json"
+        private const val KEY_LAST_SELL_BY_USER = "last_nft_sell_by_user_json"
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null
@@ -762,24 +903,12 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
 
         val curatedStakePools: List<StakePool> = listOf(
             StakePool(
-                id = "pool_flex_nft",
-                name = "Flexible NFT Vault",
-                collectionTag = "Any Owned NFT • Unvault Anytime",
-                chain = "USDT",
-                durationDays = 7,
-                rewardRateLabel = "Priority Drop Access • 0% Lock Fee",
-                rewardPointsPerClaim = 25L,
-                minNovaPoints = 0L,
-                supportsNftStake = true,
-                mediaResKey = "img_nft_cyber_oni"
-            ),
-            StakePool(
                 id = "pool_creator_30d",
-                name = "Digital Art NFT Vault",
-                collectionTag = "Digital Art & Music NFTs",
+                name = "30-Day 5% Daily Vault",
+                collectionTag = "30 Days Staking • 5% USDT / Day (150% Total)",
                 chain = "USDT",
                 durationDays = 30,
-                rewardRateLabel = "VIP Collector Tier Boost",
+                rewardRateLabel = "5.0% USDT / Day • 30D Plan",
                 rewardPointsPerClaim = 60L,
                 minNovaPoints = 0L,
                 supportsNftStake = true,
@@ -787,11 +916,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             ),
             StakePool(
                 id = "pool_verified_collectibles",
-                name = "Verified Collectibles Vault",
-                collectionTag = "Verified LunaNFT Collectibles",
+                name = "60-Day Verified Vault",
+                collectionTag = "Verified NFTs & USDT • 5% USDT / Day",
                 chain = "USDT",
                 durationDays = 60,
-                rewardRateLabel = "Fee Discount & Early Access",
+                rewardRateLabel = "5.0% USDT / Day • Fee Discount",
                 rewardPointsPerClaim = 110L,
                 minNovaPoints = 0L,
                 supportsNftStake = true,
@@ -799,15 +928,27 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             ),
             StakePool(
                 id = "pool_genesis_vip",
-                name = "Genesis VIP NFT Vault",
-                collectionTag = "Exclusive Collector Perks",
+                name = "90-Day Genesis VIP Vault",
+                collectionTag = "VIP Collector Lock • 5% USDT / Day",
                 chain = "USDT",
                 durationDays = 90,
-                rewardRateLabel = "Featured Listing Priority",
+                rewardRateLabel = "5.0% USDT / Day • VIP Priority",
                 rewardPointsPerClaim = 180L,
                 minNovaPoints = 0L,
                 supportsNftStake = true,
                 mediaResKey = "img_hero_nebula"
+            ),
+            StakePool(
+                id = "pool_flex_nft",
+                name = "Flexible NFT Vault",
+                collectionTag = "Short-Term Collector Vault (30D+ for 5%/Day)",
+                chain = "USDT",
+                durationDays = 7,
+                rewardRateLabel = "Priority Drop Access • 0% Lock Fee",
+                rewardPointsPerClaim = 25L,
+                minNovaPoints = 0L,
+                supportsNftStake = true,
+                mediaResKey = "img_nft_cyber_oni"
             )
         )
 

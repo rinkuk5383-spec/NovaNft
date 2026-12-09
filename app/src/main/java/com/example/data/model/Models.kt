@@ -39,7 +39,7 @@ data class UserProfile(
     val maticBalance: Double = 0.0,
     val bnbBalance: Double = 0.0,
     val solBalance: Double = 0.0,
-    val usdcBalance: Double = 2500.0,
+    val usdcBalance: Double = 0.0,
     val novaPoints: Long = 1000L,
     val referralCode: String = "LUNA1000",
     val referredByCode: String? = null,
@@ -272,16 +272,56 @@ data class ActiveStake(
     val poolId: String,
     val poolName: String,
     val chain: String,
-    val assetType: String, // "NOVA" | "NFT"
+    val assetType: String, // "NOVA" | "NFT" | "USDT"
     val assetLabel: String,
     val stakedNovaAmount: Long,
     val durationDays: Int,
     val rewardPointsPerClaim: Long,
     val claimedNovaTotal: Long = 0L,
-    val status: String = "ACTIVE", // ACTIVE | UNSTAKED
+    val status: String = "ACTIVE", // ACTIVE | UNSTAKED | AUTO_SOLD
     val startedAtMillis: Long = System.currentTimeMillis(),
-    val lastClaimAtMillis: Long = 0L
-)
+    val lastClaimAtMillis: Long = 0L,
+    val stakedValueUsdt: Double = 0.0,
+    val dailyYieldPercent: Double = 0.0,
+    val claimedUsdtTotal: Double = 0.0,
+    val daysClaimed: Int = 0,
+    val nftId: String = "",
+    val autoSoldAmountUsdt: Double = 0.0,
+    val settledAtMillis: Long = 0L
+) {
+    fun isAutoSellNftStake(): Boolean = assetType == "NFT" && durationDays >= 30
+
+    fun maturityAtMillis(): Long = startedAtMillis + (durationDays.coerceAtLeast(1).toLong() * DAY_MILLIS)
+
+    fun isMatured(nowMillis: Long = System.currentTimeMillis()): Boolean =
+        status == "ACTIVE" && nowMillis >= maturityAtMillis()
+
+    fun remainingMaturityMillis(nowMillis: Long = System.currentTimeMillis()): Long =
+        (maturityAtMillis() - nowMillis).coerceAtLeast(0L)
+
+    fun dailyYieldUsdt(): Double = (stakedValueUsdt * (dailyYieldPercent / 100.0)).coerceAtLeast(0.0)
+
+    fun totalProjectedUsdt(): Double = dailyYieldUsdt() * durationDays.coerceAtLeast(0)
+
+    fun elapsedFullDays(nowMillis: Long = System.currentTimeMillis()): Int =
+        ((nowMillis - startedAtMillis).coerceAtLeast(0L) / DAY_MILLIS).toInt().coerceIn(0, durationDays.coerceAtLeast(0))
+
+    fun claimableDays(nowMillis: Long = System.currentTimeMillis()): Int =
+        (elapsedFullDays(nowMillis) - daysClaimed).coerceAtLeast(0)
+
+    fun claimableUsdt(nowMillis: Long = System.currentTimeMillis()): Double =
+        claimableDays(nowMillis) * dailyYieldUsdt()
+
+    fun nextClaimRemainingMillis(nowMillis: Long = System.currentTimeMillis()): Long {
+        if (daysClaimed >= durationDays || dailyYieldPercent <= 0.0) return 0L
+        val nextUnlockAt = startedAtMillis + ((daysClaimed + 1L) * DAY_MILLIS)
+        return (nextUnlockAt - nowMillis).coerceAtLeast(0L)
+    }
+
+    companion object {
+        const val DAY_MILLIS: Long = 24L * 60L * 60L * 1000L
+    }
+}
 
 data class CollectorTier(
     val level: Int,
@@ -304,16 +344,17 @@ data class AppMasterSettings(
     val referralsEnabled: Boolean = true,
     val minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     val withdrawalFeeUsdt: Double = 1.0,
-    val referralWelcomeBonusUsdt: Double = 10.0,
-    val referrerInviteBonusUsdt: Double = 15.0,
+    val referralWelcomeBonusUsdt: Double = 20.0,
+    val referrerInviteBonusUsdt: Double = 20.0,
     val referralTradeCommissionPercent: Double = 5.0,
-    val reserve24hSellProfitPercent: Double = 8.0,
+    val reserve24hSellProfitPercent: Double = 3.0,
+    val stake30dDailyYieldPercent: Double = 5.0,
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
     val apkDownloadUrl: String = "https://lunanft-official.netlify.app",
-    val latestAppVersionCode: Int = 1,
-    val latestAppVersionName: String = "1.0",
-    val updateReleaseNotes: String = "Performance improvements, faster cloud sync, and security upgrades.",
+    val latestAppVersionCode: Int = 2,
+    val latestAppVersionName: String = "2.0",
+    val updateReleaseNotes: String = "Production v2.0: $20 USDT referral bonus, 1 NFT/day Reserve & Sell (+3% USDT), 30-Day 5%/day staking with auto-sell, and hardened server security.",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()

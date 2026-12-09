@@ -100,7 +100,7 @@ fun WalletPortfolioScreen(
     ownedNftsState: UiState<List<NftItem>>,
     transactionsState: UiState<List<WalletTransaction>>,
     reservations: List<NftReservation> = emptyList(),
-    reserve24hProfitPercent: Double = 8.0,
+    reserve24hProfitPercent: Double = 3.0,
     commissionPercent: Double = 2.5,
     minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,

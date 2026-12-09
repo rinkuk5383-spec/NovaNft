@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,16 +25,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -43,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -52,7 +48,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,13 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
@@ -79,8 +69,8 @@ import com.example.R
 import com.example.data.local.LocalNovaStore
 import com.example.data.model.CountryCodes
 import com.example.data.model.RegistrationDraft
-import com.example.data.remote.GoogleSignInButton
 import com.example.data.remote.attemptAutoSignIn
+import com.example.data.remote.onGoogleSignInClicked
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
@@ -91,17 +81,24 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import kotlinx.coroutines.delay
 
 private val NovaPillGradient = Brush.horizontalGradient(
     colors = listOf(Color(0xFF7BE8FF), Color(0xFFDFF7FF), Color(0xFFFFD8C2))
 )
 
+/**
+ * Pure existing-Gmail authentication screen.
+ * No new email creation or password/SMS form — customers both register and log in
+ * exclusively using their existing Gmail account via Google Sign-In.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AuthScreen(
     localStore: LocalNovaStore,
     initialReferralCode: String? = null,
+    boundPrimaryEmail: String? = null,
+    externalAuthError: String? = null,
+    onClearExternalError: () -> Unit = {},
     onSubmitRegistration: (RegistrationDraft?) -> Unit,
     onLocalAuthSuccess: (String) -> Unit,
     onGoogleAuthSuccess: () -> Unit
@@ -110,35 +107,24 @@ fun AuthScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    var isSignUpMode by remember { mutableStateOf(!initialReferralCode.isNullOrBlank()) }
+    var showOptionalProfileFields by remember { mutableStateOf(!initialReferralCode.isNullOrBlank()) }
     var isHindi by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
-    var showForgotPasswordDialog by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isGoogleLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
-    var authNotice by remember { mutableStateOf<String?>(null) }
 
-    // Login state
-    var loginIdentifier by remember { mutableStateOf("") }
-    var loginPassword by remember { mutableStateOf("") }
-    var loginPasswordVisible by remember { mutableStateOf(false) }
-
-    // Sign Up state
-    var signUpUsername by remember { mutableStateOf("") }
-    var signUpPassword by remember { mutableStateOf("") }
-    var signUpConfirmPassword by remember { mutableStateOf("") }
-    var signUpPasswordVisible by remember { mutableStateOf(false) }
-    var signUpConfirmVisible by remember { mutableStateOf(false) }
+    // Optional registration extras attached to the customer's existing Gmail account on first login
+    var preferredUsername by remember { mutableStateOf("") }
     var selectedCountry by remember { mutableStateOf(CountryCodes.all.first()) }
     var showCountryPicker by remember { mutableStateOf(false) }
     var mobileNumber by remember { mutableStateOf("") }
-    var signUpEmail by remember { mutableStateOf("") }
-    var verificationCodeInput by remember { mutableStateOf("") }
-    var generatedOtp by remember { mutableStateOf<String?>(null) }
-    var otpCountdown by remember { mutableIntStateOf(0) }
     var referralCodeInput by remember { mutableStateOf(initialReferralCode?.trim()?.uppercase().orEmpty()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(initialReferralCode) {
+        val prefilledRef = initialReferralCode?.trim()?.uppercase()?.takeIf { it.length >= 4 }
+        if (prefilledRef != null) {
+            onSubmitRegistration(RegistrationDraft(referralCode = prefilledRef))
+        }
         attemptAutoSignIn(
             context = context,
             credentialManager = credentialManager,
@@ -148,11 +134,38 @@ fun AuthScreen(
         )
     }
 
-    LaunchedEffect(otpCountdown) {
-        if (otpCountdown > 0) {
-            delay(1000L)
-            otpCountdown -= 1
+    fun signInWithExistingGmail() {
+        authError = null
+        onClearExternalError()
+        val cleanUser = preferredUsername.trim().takeIf { it.length >= 2 }
+        val cleanPhone = mobileNumber.trim().takeIf { it.length >= 7 }?.let { "${selectedCountry.dialCode}$it" }
+        val cleanRef = referralCodeInput.trim().uppercase().takeIf { it.length >= 4 }
+        val draft = if (cleanUser != null || cleanPhone != null || cleanRef != null) {
+            RegistrationDraft(
+                username = cleanUser,
+                countryCode = selectedCountry.fullLabel,
+                phoneNumber = cleanPhone,
+                referralCode = cleanRef
+            )
+        } else {
+            null
         }
+        onSubmitRegistration(draft)
+        isGoogleLoading = true
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                isGoogleLoading = false
+                onGoogleAuthSuccess()
+            },
+            onAuthError = { msg ->
+                isGoogleLoading = false
+                authError = msg
+            },
+            scope = scope,
+            onAuthCancelled = { isGoogleLoading = false }
+        )
     }
 
     Column(
@@ -162,7 +175,7 @@ fun AuthScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header matching screenshot: NOVANFT logo + globe language icon
+        // Header: LUNANFT logo + Globe language selector
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -210,243 +223,210 @@ fun AuthScreen(
                 modifier = Modifier
                     .widthIn(max = 520.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 20.dp)
+                    .padding(horizontal = 20.dp, vertical = 24.dp)
             ) {
-                if (!isSignUpMode) {
-                    // --- CLOUD LOGIN VIEW ---
-                    Text(
-                        text = if (isHindi) "स्वागत है" else "Welcome to LunaNFT",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (isHindi) {
-                            "अपने Google खाते से लॉग इन करें ताकि आपका बैलेंस, NFTs और ट्रांजैक्शन हिस्ट्री सुरक्षित रूप से क्लाउड में सेव रहे।"
-                        } else {
-                            "Sign in with Google to access your USDT wallet, NFT vault, and live transaction history."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    AuthFeedbackBanner(error = authError, notice = authNotice)
-
-                    GoogleSignInButton(
-                        onAuthSuccess = {
-                            authError = null
-                            onSubmitRegistration(null)
-                            onGoogleAuthSuccess()
-                        },
-                        onAuthError = { msg -> authError = msg }
-                    )
-
-                    Spacer(modifier = Modifier.height(22.dp))
+                // Single-Gmail Security Trust Badge
+                Surface(
+                    color = AcidMint.copy(alpha = 0.10f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isHindi) "नया अकाउंट बनाना है? " else "New to LunaNFT? ",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = if (isHindi) "साइन अप करें" else "Sign up",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NeonCyan,
-                            modifier = Modifier
-                                .clickable {
-                                    authError = null
-                                    authNotice = null
-                                    isSignUpMode = true
-                                }
-                                .padding(4.dp)
-                                .testTag("switch_to_signup_link")
-                        )
-                    }
-                } else {
-                    // --- CLOUD SIGN UP VIEW (Saves full customer profile to Firestore via Google Sign-In) ---
-                    Text(
-                        text = if (isHindi) "नया खाता बनाएं" else "Create Account",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = if (isHindi) {
-                            "अपनी प्रोफाइल जानकारी भरें और Google से वेरिफाई करके खाता शुरू करें।"
-                        } else {
-                            "Enter your profile details below and continue with Google to register your cloud account."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    RequiredFieldLabel(
-                        text = if (isHindi) "यूज़रनेम" else "Username",
-                        prefixStar = false,
-                        starColor = CoralCrimson
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AuthOutlinedField(
-                        value = signUpUsername,
-                        onValueChange = {
-                            signUpUsername = it
-                            authError = null
-                        },
-                        placeholder = if (isHindi) "यूज़रनेम दर्ज करें" else "Please enter user name",
-                        modifier = Modifier.testTag("signup_username_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = if (isHindi) "मोबाइल नंबर" else "Mobile no.",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Surface(
-                            color = ObsidianVoid,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(54.dp)
-                                .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
-                                .clickable { showCountryPicker = true }
-                                .testTag("country_code_selector")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            ) {
-                                Text(
-                                    text = selectedCountry.shortLabel,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = TextPrimary
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = "Select country code",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-
-                        AuthOutlinedField(
-                            value = mobileNumber,
-                            onValueChange = {
-                                if (it.length <= 15) mobileNumber = it.filter { ch -> ch.isDigit() }
-                            },
-                            placeholder = if (isHindi) "मोबाइल नंबर दर्ज करें" else "Enter Mobile No.",
-                            keyboardType = KeyboardType.Phone,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("signup_mobile_input")
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = AcidMint,
+                            modifier = Modifier.size(18.dp)
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Text(
-                        text = if (isHindi) "रेफरल कोड (वैकल्पिक)" else "Referral code (Optional)",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AuthOutlinedField(
-                        value = referralCodeInput,
-                        onValueChange = { referralCodeInput = it.uppercase().take(24) },
-                        placeholder = if (isHindi) "रेफरल कोड दर्ज करें" else "Please enter your Referral Code",
-                        modifier = Modifier.testTag("signup_referral_input")
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    AuthFeedbackBanner(error = authError, notice = authNotice)
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    GradientPillButton(
-                        text = if (isHindi) "Google से साइन अप करें" else "Sign Up with Google",
-                        isLoading = isLoading,
-                        onClick = {
-                            val cleanUser = signUpUsername.trim()
-                            if (cleanUser.length < 3) {
-                                authError = if (isHindi) {
-                                    "कृपया कम से कम 3 अक्षरों का यूज़रनेम दर्ज करें।"
-                                } else {
-                                    "Please enter a username (at least 3 characters)."
-                                }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isHindi) {
+                                "केवल मौजूदा Gmail से लॉगिन व रजिस्ट्रेशन — वही ईमेल आपका सुरक्षित अकाउंट है"
                             } else {
-                                authError = null
-                                authNotice = null
-                                onSubmitRegistration(
-                                    RegistrationDraft(
-                                        username = cleanUser,
-                                        countryCode = selectedCountry.fullLabel,
-                                        phoneNumber = mobileNumber.trim().takeIf { it.isNotBlank() },
-                                        referralCode = referralCodeInput.trim().uppercase().takeIf { it.length >= 4 }
-                                    )
-                                )
-                                isLoading = true
-                                com.example.data.remote.onGoogleSignInClicked(
-                                    context = context,
-                                    credentialManager = credentialManager,
-                                    onAuthSuccess = {
-                                        isLoading = false
-                                        onGoogleAuthSuccess()
-                                    },
-                                    onAuthError = { msg ->
-                                        isLoading = false
-                                        authError = msg
-                                    },
-                                    scope = scope,
-                                    onAuthCancelled = { isLoading = false }
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("signup_submit_button")
-                    )
-
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (isHindi) "पहले से खाता है? " else "Have an account? ",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = if (isHindi) "लॉग इन करें" else "Log in",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = NeonCyan,
-                            modifier = Modifier
-                                .clickable {
-                                    authError = null
-                                    authNotice = null
-                                    isSignUpMode = false
-                                }
-                                .padding(4.dp)
-                                .testTag("switch_to_login_link")
+                                "Existing Gmail Only — Same verified Gmail is used for both registration & login"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AcidMint
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = if (isHindi) "स्वागत है" else "welcome",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = if (isHindi) {
+                        "अपने फ़ोन में मौजूद Gmail अकाउंट को चुनकर लॉग इन करें। नया यूज़र उसी Gmail से अपने आप रजिस्टर हो जाएगा और पुराना यूज़र सीधे अपने अकाउंट में लॉग इन हो जाएगा।"
+                    } else {
+                        "Sign in with your existing Gmail account. New customers are registered automatically with that exact Gmail, and returning customers log straight back in."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+
+                if (showOptionalProfileFields) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, ObsidianBorder, RoundedCornerShape(16.dp))
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(14.dp)
+                        ) {
+                            Text(
+                                text = if (isHindi) "नए यूज़र के लिए वैकल्पिक जानकारी (Gmail वही रहेगा)" else "Optional Details for New Registration",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = NeonCyan,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            AuthOutlinedField(
+                                value = preferredUsername,
+                                onValueChange = { preferredUsername = it },
+                                placeholder = if (isHindi) "प्रोफ़ाइल नाम / यूज़रनेम (वैकल्पिक)" else "Display Name / Username (Optional)",
+                                modifier = Modifier.testTag("signup_username_input")
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Surface(
+                                    color = ObsidianVoid,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(54.dp)
+                                        .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                                        .clickable { showCountryPicker = true }
+                                        .testTag("country_code_selector")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = selectedCountry.shortLabel,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextPrimary
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Select country code",
+                                            tint = TextPrimary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                AuthOutlinedField(
+                                    value = mobileNumber,
+                                    onValueChange = { if (it.length <= 15) mobileNumber = it.filter { ch -> ch.isDigit() } },
+                                    placeholder = if (isHindi) "मोबाइल नंबर (वैकल्पिक)" else "Mobile No. (Optional)",
+                                    keyboardType = KeyboardType.Phone,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("signup_mobile_input")
+                                )
+                            }
+                            AuthOutlinedField(
+                                value = referralCodeInput,
+                                onValueChange = { referralCodeInput = it.uppercase().take(24) },
+                                placeholder = if (isHindi) "रेफरल कोड (वैकल्पिक)" else "Referral Code (Optional)",
+                                modifier = Modifier.testTag("signup_referral_input")
+                            )
+                        }
+                    }
+                }
+
+                if (!boundPrimaryEmail.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Surface(
+                        color = NeonCyan.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                    ) {
+                        Text(
+                            text = if (isHindi) {
+                                "इस फ़ोन पर रजिस्टर्ड Gmail: $boundPrimaryEmail\nलॉगिन के लिए कृपया यही Gmail चुनें (किसी दूसरे Gmail से नया अकाउंट नहीं बनेगा)।"
+                            } else {
+                                "Registered Gmail on this phone: $boundPrimaryEmail\nPlease select this exact Gmail to sign in (tapping another Gmail will not create a new account)."
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = NeonCyan,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                val displayError = authError ?: externalAuthError
+                if (displayError != null) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Surface(
+                        color = CoralCrimson.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, CoralCrimson.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    ) {
+                        Text(
+                            text = displayError,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CoralCrimson,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(24.dp))
+                GradientPillButton(
+                    text = if (isHindi) "मौजूदा Gmail से लॉग इन / रजिस्टर करें" else "Continue with Gmail",
+                    isLoading = isGoogleLoading,
+                    onClick = { signInWithExistingGmail() },
+                    modifier = Modifier.testTag("google_sign_in_button")
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (showOptionalProfileFields) {
+                            if (isHindi) "रेफरल कोड छिपाएँ" else "Hide referral / profile fields"
+                        } else {
+                            if (isHindi) "रेफरल कोड है? यहाँ दर्ज करें" else "Have a Referral Code? Add before login"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = NeonCyan,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { showOptionalProfileFields = !showOptionalProfileFields }
+                            .padding(8.dp)
+                            .testTag("toggle_referral_fields_link")
+                    )
                 }
             }
         }
     }
 
+    // ---- Country Picker Sheet ----
     if (showCountryPicker) {
         var countryQuery by remember { mutableStateOf("") }
         val filteredCountries = remember(countryQuery) {
@@ -544,6 +524,7 @@ fun AuthScreen(
         }
     }
 
+    // ---- Language Dialog ----
     if (showLanguageDialog) {
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
@@ -586,138 +567,6 @@ fun AuthScreen(
             }
         )
     }
-
-    if (showForgotPasswordDialog) {
-        var resetEmail by remember { mutableStateOf(loginIdentifier) }
-        var resetCode by remember { mutableStateOf("") }
-        var newPass by remember { mutableStateOf("") }
-        var sentCode by remember { mutableStateOf<String?>(null) }
-
-        AlertDialog(
-            onDismissRequest = { showForgotPasswordDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text(if (isHindi) "पासवर्ड रीसेट करें" else "Reset Password", color = TextPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = resetEmail,
-                        onValueChange = { resetEmail = it },
-                        label = { Text("Registered Email") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = resetCode,
-                            onValueChange = { resetCode = it.take(6) },
-                            label = { Text("OTP Code") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = {
-                            val code = (100000..999999).random().toString()
-                            sentCode = code
-                        }) {
-                            Text("Get", color = NeonCyan)
-                        }
-                    }
-                    if (sentCode != null) {
-                        Text("Verification code: $sentCode", style = MaterialTheme.typography.labelSmall, color = AcidMint)
-                    }
-                    OutlinedTextField(
-                        value = newPass,
-                        onValueChange = { newPass = it },
-                        label = { Text("New Password (6+ chars)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (sentCode != null && resetCode == sentCode && newPass.length >= 6) {
-                            val resetRes = localStore.resetPasswordByIdentifier(resetEmail, newPass)
-                            resetRes.onSuccess {
-                                loginIdentifier = resetEmail
-                                loginPassword = newPass
-                                authError = null
-                                authNotice = if (isHindi) "पासवर्ड अपडेट हो गया। अब Log in दबाएं।" else "Password updated. Tap Log in to continue."
-                                showForgotPasswordDialog = false
-                            }.onFailure { fail ->
-                                authError = fail.localizedMessage
-                                showForgotPasswordDialog = false
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid)
-                ) {
-                    Text("Confirm")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showForgotPasswordDialog = false }) {
-                    Text("Cancel", color = TextSecondary)
-                }
-            }
-        )
-    }
-}
-
-private fun validateSignUp(
-    username: String,
-    pass: String,
-    confirm: String,
-    email: String,
-    otpInput: String,
-    expectedOtp: String?,
-    isHindi: Boolean
-): String? {
-    if (username.trim().length < 2) {
-        return if (isHindi) "कम से कम 2 अक्षरों का यूज़रनेम दर्ज करें।" else "Please enter a valid username (2+ characters)."
-    }
-    if (pass.length < 6) {
-        return if (isHindi) "पासवर्ड कम से कम 6 अक्षरों का होना चाहिए।" else "Password must be at least 6 characters."
-    }
-    if (pass != confirm) {
-        return if (isHindi) "दोनों पासवर्ड मेल नहीं खाते।" else "Passwords do not match."
-    }
-    if (!email.contains("@") || !email.contains(".")) {
-        return if (isHindi) "सही ईमेल पता दर्ज करें।" else "Please enter a valid email address."
-    }
-    if (expectedOtp == null) {
-        return if (isHindi) "कोड पाने के लिए 'Get' बटन दबाएं।" else "Tap 'Get' to receive your email verification code."
-    }
-    if (otpInput != expectedOtp) {
-        return if (isHindi) "ईमेल वेरिफिकेशन कोड गलत है।" else "Email verification code does not match."
-    }
-    return null
-}
-
-@Composable
-private fun RequiredFieldLabel(
-    text: String,
-    prefixStar: Boolean,
-    starColor: Color
-) {
-    Text(
-        text = buildAnnotatedString {
-            if (prefixStar) {
-                withStyle(SpanStyle(color = starColor, fontWeight = FontWeight.Bold)) {
-                    append("* ")
-                }
-                append(text)
-            } else {
-                append(text)
-                withStyle(SpanStyle(color = starColor, fontWeight = FontWeight.Bold)) {
-                    append("*")
-                }
-            }
-        },
-        style = MaterialTheme.typography.titleMedium,
-        color = TextPrimary
-    )
 }
 
 @Composable
@@ -726,10 +575,7 @@ private fun AuthOutlinedField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    isPassword: Boolean = false,
-    passwordVisible: Boolean = false,
-    onTogglePassword: (() -> Unit)? = null
+    keyboardType: KeyboardType = KeyboardType.Text
 ) {
     OutlinedTextField(
         value = value,
@@ -738,18 +584,6 @@ private fun AuthOutlinedField(
         singleLine = true,
         shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        visualTransformation = if (isPassword && !passwordVisible) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (isPassword && onTogglePassword != null) {
-            {
-                IconButton(onClick = onTogglePassword) {
-                    Icon(
-                        imageVector = if (passwordVisible) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                        contentDescription = "Toggle password visibility",
-                        tint = TextSecondary
-                    )
-                }
-            }
-        } else null,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = ObsidianVoid,
             unfocusedContainerColor = ObsidianVoid,
@@ -774,7 +608,7 @@ private fun GradientPillButton(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .height(56.dp)
             .clip(RoundedCornerShape(50))
             .background(NovaPillGradient)
             .clickable(enabled = !isLoading, onClick = onClick)
@@ -786,50 +620,21 @@ private fun GradientPillButton(
                 strokeWidth = 2.5.dp
             )
         } else {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.titleLarge,
-                color = ObsidianVoid,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-@Composable
-private fun AuthFeedbackBanner(error: String?, notice: String?) {
-    if (error != null) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Surface(
-            color = CoralCrimson.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, CoralCrimson.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-        ) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = CoralCrimson,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-    }
-    if (notice != null) {
-        Spacer(modifier = Modifier.height(10.dp))
-        Surface(
-            color = AcidMint.copy(alpha = 0.14f),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-        ) {
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.bodyMedium,
-                color = AcidMint,
-                modifier = Modifier.padding(12.dp)
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.AccountCircle,
+                    contentDescription = null,
+                    tint = ObsidianVoid,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ObsidianVoid,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

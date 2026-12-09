@@ -38,41 +38,103 @@ service cloud.firestore {
       );
     }
 
+    function matchesAuthEmailIfPresent(data) {
+      return !('email' in request.auth.token) ||
+        !('email' in data) ||
+        data.email == '' ||
+        data.email.lower() == request.auth.token.email.lower();
+    }
+
     // --- Entity Validation Helpers ---
-    function isValidUserProfile(data) {
-      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
-        (!('username' in data) || (data.username is string && data.username.size() <= 40)) &&
-        (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
-        (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 64)) &&
-        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 24)) &&
-        (!('passwordHash' in data) || (data.passwordHash is string && data.passwordHash.size() <= 128)) &&
-        (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
-        data.walletAddress is string && data.walletAddress.size() >= 8 && data.walletAddress.size() <= 64 &&
-        data.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
-        data.ethBalance is number && data.ethBalance >= 0 &&
-        data.maticBalance is number && data.maticBalance >= 0 &&
-        data.bnbBalance is number && data.bnbBalance >= 0 &&
-        data.solBalance is number && data.solBalance >= 0 &&
-        data.usdcBalance is number && data.usdcBalance >= 0 &&
-        data.novaPoints is int && data.novaPoints >= 0 &&
-        data.referralCode is string && data.referralCode.size() >= 4 && data.referralCode.size() <= 24 &&
-        (!('referredByCode' in data) || (data.referredByCode is string && data.referredByCode.size() <= 24)) &&
-        data.invitedCount is int && data.invitedCount >= 0 &&
-        data.activeTradersCount is int && data.activeTradersCount >= 0 &&
-        data.commissionEarnedEth is number && data.commissionEarnedEth >= 0 &&
-        data.checkInStreak is int && data.checkInStreak >= 0 && data.checkInStreak <= 3650 &&
-        data.lastCheckInDay is int && data.lastCheckInDay >= 0 &&
-        data.biometricEnabled is bool &&
-        (!('pinHash' in data) || (data.pinHash is string && data.pinHash.size() <= 128)) &&
-        (!('totalDepositedUsd' in data) || (data.totalDepositedUsd is number && data.totalDepositedUsd >= 0)) &&
-        (!('depositCount' in data) || (data.depositCount is int && data.depositCount >= 0)) &&
-        (!('totalWithdrawnUsd' in data) || (data.totalWithdrawnUsd is number && data.totalWithdrawnUsd >= 0)) &&
-        (!('withdrawalCount' in data) || (data.withdrawalCount is int && data.withdrawalCount >= 0)) &&
-        (!('referralEarningsUsdt' in data) || (data.referralEarningsUsdt is number && data.referralEarningsUsdt >= 0)) &&
-        (!('nftSalesEarningsUsdt' in data) || (data.nftSalesEarningsUsdt is number && data.nftSalesEarningsUsdt >= 0)) &&
-        data.createdAt is timestamp && data.createdAt <= request.time &&
-        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    function isValidUserProfile(d) {
+      return d.userId is string && d.userId.size() <= 128 &&
+        d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60 &&
+        (!('username' in d) || (d.username is string && d.username.size() <= 40)) &&
+        (!('email' in d) || (d.email is string && d.email.size() <= 120)) &&
+        (!('countryCode' in d) || (d.countryCode is string && d.countryCode.size() <= 64)) &&
+        (!('phoneNumber' in d) || (d.phoneNumber is string && d.phoneNumber.size() <= 24)) &&
+        (!('passwordHash' in d) || (d.passwordHash is string && d.passwordHash.size() <= 128)) &&
+        (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 500)) &&
+        d.walletAddress is string && d.walletAddress.size() >= 8 && d.walletAddress.size() <= 64 &&
+        d.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
+        d.ethBalance is number && d.ethBalance >= 0 && d.ethBalance <= 10000000 &&
+        d.maticBalance is number && d.maticBalance >= 0 && d.maticBalance <= 10000000 &&
+        d.bnbBalance is number && d.bnbBalance >= 0 && d.bnbBalance <= 10000000 &&
+        d.solBalance is number && d.solBalance >= 0 && d.solBalance <= 10000000 &&
+        d.usdcBalance is number && d.usdcBalance >= 0 && d.usdcBalance <= 10000000 &&
+        d.novaPoints is int && d.novaPoints >= 0 && d.novaPoints <= 100000000 &&
+        d.referralCode is string && d.referralCode.size() >= 4 && d.referralCode.size() <= 24 &&
+        (!('referredByCode' in d) || (d.referredByCode is string && d.referredByCode.size() <= 24)) &&
+        d.invitedCount is int && d.invitedCount >= 0 && d.invitedCount <= 1000000 &&
+        d.activeTradersCount is int && d.activeTradersCount >= 0 && d.activeTradersCount <= 1000000 &&
+        d.commissionEarnedEth is number && d.commissionEarnedEth >= 0 && d.commissionEarnedEth <= 10000000 &&
+        d.checkInStreak is int && d.checkInStreak >= 0 && d.checkInStreak <= 3650 &&
+        d.lastCheckInDay is int && d.lastCheckInDay >= 0 &&
+        d.biometricEnabled is bool &&
+        (!('pinHash' in d) || (d.pinHash is string && d.pinHash.size() <= 128)) &&
+        (!('totalDepositedUsd' in d) || (d.totalDepositedUsd is number && d.totalDepositedUsd >= 0 && d.totalDepositedUsd <= 100000000)) &&
+        (!('depositCount' in d) || (d.depositCount is int && d.depositCount >= 0 && d.depositCount <= 1000000)) &&
+        (!('totalWithdrawnUsd' in d) || (d.totalWithdrawnUsd is number && d.totalWithdrawnUsd >= 0 && d.totalWithdrawnUsd <= 100000000)) &&
+        (!('withdrawalCount' in d) || (d.withdrawalCount is int && d.withdrawalCount >= 0 && d.withdrawalCount <= 1000000)) &&
+        (!('referralEarningsUsdt' in d) || (d.referralEarningsUsdt is number && d.referralEarningsUsdt >= 0 && d.referralEarningsUsdt <= 10000000)) &&
+        (!('nftSalesEarningsUsdt' in d) || (d.nftSalesEarningsUsdt is number && d.nftSalesEarningsUsdt >= 0 && d.nftSalesEarningsUsdt <= 10000000)) &&
+        d.createdAt is timestamp && d.createdAt <= request.time &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time;
+    }
+
+    // Strict initial ceilings on customer self-registration (prevents self-minting fake balances)
+    function isValidInitialUserProfile(d) {
+      return d.ethBalance == 0 &&
+        d.maticBalance == 0 &&
+        d.bnbBalance == 0 &&
+        d.solBalance == 0 &&
+        d.usdcBalance == 0 &&
+        d.novaPoints <= 1500 &&
+        d.invitedCount == 0 &&
+        d.activeTradersCount == 0 &&
+        d.commissionEarnedEth <= 50 &&
+        d.checkInStreak <= 1 &&
+        d.get('totalDepositedUsd', 0) == 0 &&
+        d.get('depositCount', 0) == 0 &&
+        d.get('totalWithdrawnUsd', 0) == 0 &&
+        d.get('withdrawalCount', 0) == 0 &&
+        d.get('referralEarningsUsdt', 0) <= 50 &&
+        d.get('nftSalesEarningsUsdt', 0) == 0 &&
+        d.get('referredByCode', '') != d.referralCode;
+    }
+
+    // Strict owner update guard: customers can NEVER self-credit wallet balances, deposit counters, or alter referral codes
+    function isValidCustomerUserUpdate(inc, ext) {
+      let prevRef = ext.get('referredByCode', '');
+      let nextRef = inc.get('referredByCode', '');
+      let prevRefEarn = ext.get('referralEarningsUsdt', 0);
+      let nextRefEarn = inc.get('referralEarningsUsdt', 0);
+      let prevWdCount = ext.get('withdrawalCount', 0);
+      let nextWdCount = inc.get('withdrawalCount', 0);
+      let isFirstRef = prevRef == '' && nextRef != '' && nextRef != ext.referralCode;
+      return !inc.diff(ext).affectedKeys().hasAny([
+          'userId', 'createdAt', 'referralCode', 'invitedCount', 'activeTradersCount',
+          'totalDepositedUsd', 'depositCount'
+        ]) &&
+        matchesAuthEmailIfPresent(inc) &&
+        inc.ethBalance <= ext.ethBalance &&
+        inc.maticBalance <= ext.maticBalance &&
+        inc.bnbBalance <= ext.bnbBalance &&
+        inc.solBalance <= ext.solBalance &&
+        inc.usdcBalance <= ext.usdcBalance &&
+        (prevRef == '' || nextRef == prevRef) &&
+        nextRef != ext.referralCode &&
+        (nextRefEarn <= prevRefEarn || (isFirstRef && nextRefEarn <= prevRefEarn + 100)) &&
+        (inc.commissionEarnedEth <= ext.commissionEarnedEth || (isFirstRef && inc.commissionEarnedEth <= ext.commissionEarnedEth + 100)) &&
+        inc.novaPoints <= ext.novaPoints + 5000 &&
+        inc.get('nftSalesEarningsUsdt', 0) <= ext.get('nftSalesEarningsUsdt', 0) + 100000 &&
+        inc.get('totalWithdrawnUsd', 0) >= ext.get('totalWithdrawnUsd', 0) &&
+        nextWdCount >= prevWdCount &&
+        nextWdCount <= prevWdCount + 1;
+    }
+
+    function isValidAdminUserUpdate(inc, ext) {
+      return !inc.diff(ext).affectedKeys().hasAny(['userId', 'createdAt']);
     }
 
     function isValidAppInstall(data) {
@@ -102,9 +164,9 @@ service cloud.firestore {
         data.ipfsCid is string && data.ipfsCid.size() >= 4 && data.ipfsCid.size() <= 128 &&
         data.blockchain in ['Polygon', 'BNB Chain', 'Ethereum', 'Solana'] &&
         data.listingType in ['BUY_NOW', 'AUCTION'] &&
-        data.priceCrypto is number && data.priceCrypto >= 0 &&
+        data.priceCrypto is number && data.priceCrypto >= 0 && data.priceCrypto <= 1000000 &&
         data.currencySymbol in ['USDT', 'ETH', 'MATIC', 'BNB', 'SOL'] &&
-        data.highestBid is number && data.highestBid >= 0 &&
+        data.highestBid is number && data.highestBid >= 0 && data.highestBid <= 1000000 &&
         (!('highestBidderId' in data) || (data.highestBidderId is string && data.highestBidderId.size() <= 128)) &&
         data.royaltyPercent is int && data.royaltyPercent >= 0 && data.royaltyPercent <= 25 &&
         data.listed is bool &&
@@ -121,9 +183,9 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.txType in ['MINT', 'PURCHASE', 'SALE', 'DEPOSIT', 'WITHDRAW', 'SEND', 'BID', 'REWARD'] &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
-        data.amount is number && data.amount >= 0 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 1000000 &&
         data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 16 &&
-        data.gasFee is number && data.gasFee >= 0 &&
+        data.gasFee is number && data.gasFee >= 0 && data.gasFee <= 10000 &&
         data.chain is string && data.chain.size() >= 1 && data.chain.size() <= 32 &&
         data.counterpartyAddress is string && data.counterpartyAddress.size() >= 1 && data.counterpartyAddress.size() <= 100 &&
         data.txHash is string && data.txHash.size() >= 4 && data.txHash.size() <= 100 &&
@@ -135,7 +197,7 @@ service cloud.firestore {
     function isValidPriceAlert(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.collectionName is string && data.collectionName.size() >= 1 && data.collectionName.size() <= 80 &&
-        data.targetFloorEth is number && data.targetFloorEth > 0 &&
+        data.targetFloorEth is number && data.targetFloorEth > 0 && data.targetFloorEth <= 1000000 &&
         data.condition in ['BELOW', 'ABOVE'] &&
         data.active is bool &&
         data.createdAt is timestamp && data.createdAt <= request.time &&
@@ -146,7 +208,7 @@ service cloud.firestore {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
         data.rewardId is string && data.rewardId.size() >= 1 && data.rewardId.size() <= 64 &&
         data.rewardTitle is string && data.rewardTitle.size() >= 1 && data.rewardTitle.size() <= 100 &&
-        data.pointsSpent is int && data.pointsSpent > 0 &&
+        data.pointsSpent is int && data.pointsSpent > 0 && data.pointsSpent <= 1000000 &&
         data.voucherCode is string && data.voucherCode.size() >= 4 && data.voucherCode.size() <= 40 &&
         data.status in ['ACTIVE', 'USED'] &&
         data.createdAt is timestamp && data.createdAt <= request.time;
@@ -186,15 +248,16 @@ service cloud.firestore {
 
       allow create: if isValidId(userId) &&
         isOwner(userId) &&
-        incoming().userId == request.auth.uid &&
-        incoming().keys().hasAll([
+        request.resource.data.userId == request.auth.uid &&
+        matchesAuthEmailIfPresent(request.resource.data) &&
+        request.resource.data.keys().hasAll([
           'userId', 'displayName', 'walletAddress', 'connectedProvider',
           'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
           'novaPoints', 'referralCode', 'invitedCount', 'activeTradersCount',
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
           'biometricEnabled', 'createdAt', 'updatedAt'
         ]) &&
-        incoming().keys().hasOnly([
+        request.resource.data.keys().hasOnly([
           'userId', 'displayName', 'username', 'email', 'countryCode', 'phoneNumber', 'passwordHash',
           'photoUrl', 'walletAddress', 'connectedProvider',
           'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
@@ -205,26 +268,20 @@ service cloud.firestore {
           'referralEarningsUsdt', 'nftSalesEarningsUsdt',
           'createdAt', 'updatedAt'
         ]) &&
-        isValidUserProfile(incoming());
+        isValidUserProfile(request.resource.data) &&
+        (isValidInitialUserProfile(request.resource.data) || isAdmin());
 
       allow update: if isValidId(userId) &&
-        (isOwner(userId) || isAdmin()) &&
-        isValidUserProfile(incoming()) &&
-        incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'username', 'email', 'countryCode', 'phoneNumber', 'passwordHash',
-          'photoUrl', 'walletAddress', 'connectedProvider',
-          'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
-          'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
-          'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
-          'biometricEnabled', 'pinHash',
-          'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
-          'referralEarningsUsdt', 'nftSalesEarningsUsdt',
-          'updatedAt'
-        ]);
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidUserProfile(request.resource.data) &&
+        (
+          (isOwner(userId) && isValidCustomerUserUpdate(request.resource.data, resource.data)) ||
+          (isAdmin() && isValidAdminUserUpdate(request.resource.data, resource.data))
+        );
 
-      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      // Only Admin can delete user records; prevents customers from erasing audit history
+      allow delete: if isValidId(userId) && isAdmin();
 
       match /transactions/{txId} {
         allow get: if isValidId(txId) && (isOwner(userId) || isAdmin());
@@ -232,6 +289,8 @@ service cloud.firestore {
         allow create: if isValidId(txId) &&
           isOwner(userId) &&
           incoming().userId == request.auth.uid &&
+          // Customers can ONLY submit DEPOSIT transactions as PENDING; Admin verifies & confirms
+          (incoming().txType != 'DEPOSIT' || incoming().status == 'PENDING' || isAdmin()) &&
           incoming().keys().hasAll([
             'userId', 'txType', 'title', 'amount', 'currency',
             'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'status', 'createdAt'
@@ -405,6 +464,8 @@ service cloud.firestore {
       allow update: if isValidId(installDocId) && (isOwner(installDocId) || isAdmin()) &&
         incoming().userId == existing().userId &&
         incoming().installedAt == existing().installedAt &&
+        // Once bound to a hardware fingerprint (dev_*), customer cannot alter installId to evade device blocking
+        (isAdmin() || incoming().installId == existing().installId || (!existing().installId.matches('^dev_.*') && incoming().installId.matches('^dev_.*'))) &&
         isValidAppInstall(incoming()) &&
         incoming().diff(existing()).affectedKeys().hasOnly(['installId', 'deviceModel', 'countryLocale', 'registered', 'updatedAt']);
       allow delete: if isAdmin();

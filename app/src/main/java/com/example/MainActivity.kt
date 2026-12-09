@@ -85,9 +85,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.material.icons.rounded.Lock
+import com.example.data.local.AppSecurityShield
 import com.example.data.local.DeviceFingerprintUtil
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.local.SecurityTamperBlockedScreen
 import com.example.data.model.NftItem
 import com.example.data.model.RegistrationDraft
 import com.example.data.model.UiState
@@ -156,19 +158,30 @@ private val novaTabs = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppSecurityShield.applyScreenProtection(this)
         enableEdgeToEdge()
-        val initialReferralCode = intent?.data?.getQueryParameter("ref")?.trim()?.takeIf { it.isNotEmpty() }
+        val integrityReport = AppSecurityShield.inspectRuntimeIntegrity(this)
+        val initialReferralCode = intent?.data?.getQueryParameter("ref")?.trim()
+            ?.uppercase()
+            ?.takeIf { it.matches(Regex("^[A-Z0-9_\\-]{4,24}$")) }
         setContent {
             NovaNftTheme {
-                var showSplash by remember { mutableStateOf(true) }
-                LaunchedEffect(Unit) {
-                    delay(5000L)
-                    showSplash = false
-                }
-                if (showSplash) {
-                    LunaSplashScreen()
+                if (integrityReport.isCompromised) {
+                    SecurityTamperBlockedScreen(
+                        report = integrityReport,
+                        onExitApp = { finishAffinity() }
+                    )
                 } else {
-                    AppNavigation(initialReferralCode = initialReferralCode)
+                    var showSplash by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) {
+                        delay(5000L)
+                        showSplash = false
+                    }
+                    if (showSplash) {
+                        LunaSplashScreen()
+                    } else {
+                        AppNavigation(initialReferralCode = initialReferralCode)
+                    }
                 }
             }
         }
@@ -246,6 +259,31 @@ fun AppNavigation(initialReferralCode: String? = null) {
     val currentDeviceId = remember(context) { DeviceFingerprintUtil.getDeviceId(context) }
     val localVaultStore = remember(context) { NovaVaultFeaturesStore.getInstance(context) }
     val cachedSettings by localVaultStore.masterSettings.collectAsStateWithLifecycle()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val authScope = rememberCoroutineScope()
+    var boundPrimaryEmail by remember(context) { mutableStateOf(DeviceFingerprintUtil.getBoundPrimaryEmail(context)) }
+    var wrongGmailAlert by remember { mutableStateOf<String?>(null) }
+
+    val signedInEmail = activeUser?.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+    val isWrongGmailOnThisPhone = activeUser != null &&
+        boundPrimaryEmail != null &&
+        signedInEmail != null &&
+        !boundPrimaryEmail.equals(signedInEmail, ignoreCase = true)
+
+    LaunchedEffect(activeUser?.uid, isWrongGmailOnThisPhone) {
+        if (activeUser != null) {
+            if (isWrongGmailOnThisPhone) {
+                val expected = boundPrimaryEmail ?: ""
+                wrongGmailAlert = "गलत Gmail चुना गया ($signedInEmail)। इस फ़ोन पर पहले से $expected रजिस्टर है, इसलिए नया अकाउंट नहीं बनाया गया। कृपया $expected से ही लॉग इन करें।\n\nWrong Gmail selected ($signedInEmail). This phone is bound to $expected — no new account was created. Please sign in with $expected."
+                signOut(credentialManager, authScope) {
+                    firebaseUser = null
+                }
+            } else if (signedInEmail != null) {
+                wrongGmailAlert = null
+                boundPrimaryEmail = DeviceFingerprintUtil.bindPrimaryEmailIfUnset(context, signedInEmail)
+            }
+        }
+    }
 
     if (activeUser == null && currentDeviceId in cachedSettings.blockedDeviceIds) {
         DeviceBlockedFullScreen(
@@ -256,10 +294,13 @@ fun AppNavigation(initialReferralCode: String? = null) {
         return
     }
 
-    if (activeUser == null) {
+    if (activeUser == null || isWrongGmailOnThisPhone) {
         AuthScreen(
             localStore = localStore,
             initialReferralCode = initialReferralCode,
+            boundPrimaryEmail = boundPrimaryEmail,
+            externalAuthError = wrongGmailAlert,
+            onClearExternalError = { wrongGmailAlert = null },
             onSubmitRegistration = { draft -> pendingRegistration = draft },
             onLocalAuthSuccess = {},
             onGoogleAuthSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser }
@@ -404,6 +445,7 @@ private fun NovaAuthenticatedShell(
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val activeStakes by viewModel.activeStakes.collectAsStateWithLifecycle()
+    val lastSellAtMillis by viewModel.lastSellAtMillis.collectAsStateWithLifecycle()
     val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
     val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
     val masterSettings by viewModel.masterSettings.collectAsStateWithLifecycle()
@@ -743,9 +785,10 @@ private fun NovaAuthenticatedShell(
                                     profile = profile,
                                     ownedNfts = ownedNfts,
                                     stakes = activeStakes,
+                                    stake30dDailyYieldPercent = masterSettings.stake30dDailyYieldPercent,
                                     isBusy = isBusy,
-                                    onStakeInPool = { p, pool, type, label, pts, days ->
-                                        viewModel.stakeInPool(p, pool, type, label, pts, days)
+                                    onStakeInPool = { p, pool, type, label, pts, days, valueUsdt, nftId ->
+                                        viewModel.stakeInPool(p, pool, type, label, pts, days, valueUsdt, nftId)
                                     },
                                     onClaimRewards = viewModel::claimStakeLoyaltyPoints,
                                     onUnstake = viewModel::unstakeFromPool
@@ -757,6 +800,7 @@ private fun NovaAuthenticatedShell(
                                     nfts = allNfts,
                                     ownedNfts = ownedNfts,
                                     reservations = reservations,
+                                    lastSellAtMillis = lastSellAtMillis,
                                     reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     isBusy = isBusy,
                                     onReserveNft = viewModel::reserveNft,
