@@ -24,7 +24,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
@@ -204,7 +206,31 @@ fun AdminDashboardScreen(
     onReleaseCustomerStake: (userId: String, stakeId: String) -> Unit = { _, _ -> }
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var tabBackStack by remember { mutableStateOf<List<Int>>(emptyList()) }
     val tabs = listOf("Control Center", "App Control", "Live Graph", "NFT Control", "Customers", "Reserves & Vaults", "Transactions", "Art Vault")
+
+    fun navigateToTab(targetTab: Int) {
+        if (targetTab == selectedTab) return
+        tabBackStack = if (targetTab == 0) {
+            emptyList()
+        } else {
+            (tabBackStack + selectedTab).takeLast(12)
+        }
+        selectedTab = targetTab
+    }
+
+    fun goBackTab() {
+        if (tabBackStack.isNotEmpty()) {
+            selectedTab = tabBackStack.last()
+            tabBackStack = tabBackStack.dropLast(1)
+        } else if (selectedTab != 0) {
+            selectedTab = 0
+        }
+    }
+
+    BackHandler(enabled = selectedTab != 0) {
+        goBackTab()
+    }
 
     val users = (usersState as? UiState.Success)?.data ?: emptyList()
     val remoteNfts = (nftsState as? UiState.Success)?.data ?: emptyList()
@@ -289,12 +315,46 @@ fun AdminDashboardScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AdminPanelSettings, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(28.dp))
-                Spacer(modifier = Modifier.width(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                if (selectedTab != 0) {
+                    IconButton(
+                        onClick = { goBackTab() },
+                        modifier = Modifier.testTag("admin_topbar_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = NeonCyan
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(4.dp))
+                } else {
+                    Icon(
+                        Icons.Rounded.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = NeonCyan,
+                        modifier = Modifier.size(28.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                }
                 Column {
-                    Text("LunaNFT Admin", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                    Text("USDT Marketplace • $modeBadge", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                    Text(
+                        text = if (selectedTab == 0) "LunaNFT Admin" else tabs[selectedTab],
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (selectedTab == 0) "USDT Marketplace • $modeBadge" else "LunaNFT Admin • $modeBadge",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NeonCyan,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -330,7 +390,7 @@ fun AdminDashboardScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .border(1.dp, AmberGold.copy(alpha = 0.65f), RoundedCornerShape(14.dp))
-                    .clickable { selectedTab = 6 }
+                    .clickable { navigateToTab(6) }
                     .testTag("admin_pending_deposit_alert_banner")
             ) {
                 Row(
@@ -384,7 +444,7 @@ fun AdminDashboardScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .border(1.dp, CoralCrimson.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-                    .clickable { selectedTab = 4 }
+                    .clickable { navigateToTab(4) }
                     .testTag("admin_multi_account_alert_banner")
             ) {
                 Row(
@@ -446,7 +506,7 @@ fun AdminDashboardScreen(
                 }
                 Tab(
                     selected = selectedTab == index,
-                    onClick = { selectedTab = index },
+                    onClick = { navigateToTab(index) },
                     text = {
                         Text(
                             text = "$title$badgeCount",
@@ -487,7 +547,7 @@ fun AdminDashboardScreen(
                         },
                         onReviewDeposit = onReviewDeposit,
                         onOpenCreateNft = { showCreateNftSheet = true },
-                        onJumpToTab = { selectedTab = it },
+                        onJumpToTab = { navigateToTab(it) },
                         onUpdateConfig = onUpdateConfig,
                         onUpdateUsdtConfig = onUpdateUsdtConfig,
                         onPublishAnnouncement = onPublishAnnouncement,
@@ -2389,17 +2449,15 @@ private fun AdminNftsTab(
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text("Live Graph", color = NeonCyan, style = MaterialTheme.typography.labelMedium)
                                         }
-                                        if (!nft.showcaseOnly) {
-                                            OutlinedButton(
-                                                onClick = { onEditNftPrice(nft) },
-                                                shape = RoundedCornerShape(10.dp),
-                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = AcidMint, modifier = Modifier.size(15.dp))
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Edit USDT", color = AcidMint, style = MaterialTheme.typography.labelMedium)
-                                            }
+                                        OutlinedButton(
+                                            onClick = { onEditNftPrice(nft) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = AcidMint, modifier = Modifier.size(15.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Edit USDT", color = AcidMint, style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
 

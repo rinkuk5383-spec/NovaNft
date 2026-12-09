@@ -1319,9 +1319,15 @@ class NovaRepository(
         verified: Boolean,
         featured: Boolean,
         listed: Boolean,
-        visibility: String
+        visibility: String,
+        customDocId: String? = null
     ): Result<String> {
-        val docRef = db.collection("nfts").document()
+        val cleanDocId = customDocId?.trim()?.takeIf { it.matches(Regex("^[a-zA-Z0-9_\\-]{1,128}$")) }
+        val docRef = if (cleanDocId != null) {
+            db.collection("nfts").document(cleanDocId)
+        } else {
+            db.collection("nfts").document()
+        }
         return try {
             val uid = requireUserId()
             val cleanTitle = title.trim()
@@ -1396,6 +1402,45 @@ class NovaRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpsertCatalogNftPrice(
+        nft: NftItem,
+        newPriceUsdt: Double,
+        listingType: String
+    ): Result<Unit> {
+        return try {
+            requireUserId()
+            require(newPriceUsdt > 0.0) { "USDT price must be greater than zero." }
+            val existing = db.collection("nfts").document(nft.id).get().await()
+            if (existing.exists()) {
+                adminUpdateNftPrice(nft.id, newPriceUsdt, listingType)
+            } else {
+                adminCreateNft(
+                    title = nft.title,
+                    description = nft.description,
+                    collectionName = nft.collectionName,
+                    category = nft.category,
+                    rarity = nft.rarity,
+                    blockchain = nft.blockchain,
+                    listingType = listingType,
+                    priceUsdt = newPriceUsdt,
+                    royaltyPercent = nft.royaltyPercent.toInt(),
+                    mediaResKey = nft.mediaResKey,
+                    localMediaUri = nft.localMediaUri,
+                    verified = true,
+                    featured = nft.featured,
+                    listed = true,
+                    visibility = "PUBLIC",
+                    customDocId = nft.id
+                ).map { Unit }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "nfts/${nft.id}")
             Result.failure(e)
         }
     }

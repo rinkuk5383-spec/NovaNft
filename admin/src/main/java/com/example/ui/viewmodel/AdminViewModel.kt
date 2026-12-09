@@ -227,13 +227,30 @@ class AdminViewModel(
 
     fun updateNftPrice(nftId: String, newPriceUsdt: Double, listingType: String) {
         viewModelScope.launch {
-            val res = if (isCloudAdmin && repository != null) {
-                repository.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+            val liveNfts = (nftsState.value as? UiState.Success)?.data.orEmpty()
+            val isAlreadyLive = liveNfts.any { it.id == nftId && !it.showcaseOnly }
+            val catalogNft = if (!isAlreadyLive) {
+                NovaCatalog.showcaseNfts.firstOrNull { it.id == nftId }
+            } else null
+
+            val res = if (catalogNft != null) {
+                if (isCloudAdmin && repository != null) {
+                    repository.adminUpsertCatalogNftPrice(catalogNft, newPriceUsdt, listingType)
+                } else {
+                    localStore.adminUpsertCatalogNftPrice(adminActorId, catalogNft, newPriceUsdt, listingType)
+                }
             } else {
-                localStore.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+                if (isCloudAdmin && repository != null) {
+                    repository.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+                } else {
+                    localStore.adminUpdateNftPrice(nftId, newPriceUsdt, listingType)
+                }
             }
-            res.onSuccess { _statusMessage.value = "NFT price updated to ${"%,.2f".format(newPriceUsdt)} USDT" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Only admin-listed NFTs can have price edited" }
+            res.onSuccess {
+                _statusMessage.value = "NFT price updated live to ${"%,.2f".format(newPriceUsdt)} USDT!"
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to update NFT price"
+            }
         }
     }
 

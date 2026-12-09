@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
@@ -30,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -347,7 +349,7 @@ fun AdminMarketGraphTab(
 
                     // Apply to real USDT Price + Apply Global Trend buttons
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        if (selectedNft != null && !selectedNft.showcaseOnly) {
+                        if (selectedNft != null) {
                             val projectedPrice = (selectedNft.priceCrypto * (1.0 + trendSlider / 100.0)).coerceAtLeast(1.0)
                             Button(
                                 onClick = {
@@ -437,16 +439,14 @@ fun AdminMarketGraphTab(
                                 color = TextMuted
                             )
                         }
-                        if (!selectedNft.showcaseOnly) {
-                            OutlinedButton(
-                                onClick = { onEditNftPrice(selectedNft) },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = AcidMint, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Edit USDT", color = AcidMint, style = MaterialTheme.typography.labelMedium)
-                            }
+                        OutlinedButton(
+                            onClick = { onEditNftPrice(selectedNft) },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = AcidMint, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit USDT", color = AcidMint, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -520,12 +520,29 @@ fun AdminNftGraphSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text(
-                text = "${nft.title} — Live Market Graph",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("admin_graph_sheet_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Back",
+                        tint = NeonCyan
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "${nft.title} — Live Market Graph",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Text(
                 text = "Owner: ${nft.ownerName} • Listed: ${if (nft.listed) "YES" else "NO"} • ${"%,.2f".format(nft.priceCrypto)} USDT",
                 style = MaterialTheme.typography.labelMedium,

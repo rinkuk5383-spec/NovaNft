@@ -1325,6 +1325,37 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
+    fun adminUpsertCatalogNftPrice(
+        adminActorId: String,
+        nft: NftItem,
+        newPriceUsdt: Double,
+        listingType: String
+    ): Result<Unit> = synchronized(lock) {
+        if (newPriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("Price must be greater than zero."))
+        val exists = _nfts.value.any { it.id == nft.id }
+        if (exists) {
+            return adminUpdateNftPrice(nft.id, newPriceUsdt, listingType)
+        }
+        val now = Timestamp.now()
+        val liveCopy = nft.copy(
+            creatorId = adminActorId,
+            ownerId = adminActorId,
+            ownerName = "LunaNFT Marketplace",
+            priceCrypto = newPriceUsdt,
+            currencySymbol = "USDT",
+            listingType = if (listingType == "AUCTION") "AUCTION" else "BUY_NOW",
+            listed = true,
+            verified = true,
+            visibility = "PUBLIC",
+            showcaseOnly = false,
+            createdAt = now,
+            updatedAt = now
+        )
+        _nfts.value = listOf(liveCopy) + _nfts.value
+        persistLocked()
+        Result.success(Unit)
+    }
+
     fun adminModerateNft(nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String): Result<Unit> = synchronized(lock) {
         _nfts.value = _nfts.value.map {
             if (it.id == nftId) it.copy(
