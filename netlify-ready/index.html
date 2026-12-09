@@ -798,7 +798,7 @@
 
       <div class="nav-actions">
         <button id="langToggle" class="lang-toggle" type="button" aria-label="Switch Language">हिन्दी / EN</button>
-        <a class="nav-cta js-apk-link" href="./LunaNFT-Customer.apk" download="LunaNFT.apk" data-i18n="nav_download">Download APK</a>
+        <a class="nav-cta js-apk-link" href="https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" rel="noopener noreferrer" data-i18n="nav_download">Download APK</a>
       </div>
     </div>
   </header>
@@ -820,7 +820,7 @@
           </p>
 
           <div class="cta-row">
-            <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk" download="LunaNFT.apk">
+            <a class="btn-primary js-apk-link" href="https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" rel="noopener noreferrer">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
@@ -1136,13 +1136,13 @@
       <div class="cta-banner">
         <h2 data-i18n="cta_title">Ready to Launch LunaNFT?</h2>
         <p data-i18n="cta_desc">Get the latest official Android APK now and step into your obsidian NFT &amp; USDT vault.</p>
-        <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk" download="LunaNFT.apk">
+        <a class="btn-primary js-apk-link" href="https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" rel="noopener noreferrer">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           <span data-i18n="btn_download">Download LunaNFT APK</span>
         </a>
-        <div id="releaseMeta" class="release-meta">Official Direct Release • LunaNFT-Customer.apk</div>
+        <div id="releaseMeta" class="release-meta">Official Direct GitHub Release • LunaNFT-Customer.apk (Auto-Synced)</div>
       </div>
     </section>
   </main>
@@ -1164,40 +1164,19 @@
       const yearEl = document.getElementById('yearNow');
       if (yearEl) yearEl.textContent = new Date().getFullYear();
 
-      // Auto-resolve APK URL: prefer local ./LunaNFT-Customer.apk if uploaded alongside index.html,
-      // otherwise automatically use GitHub Releases latest direct APK on GitHub Pages.
-      const host = window.location.hostname || '';
-      const pathParts = (window.location.pathname || '').split('/').filter(Boolean);
-      const localApkUrl = './LunaNFT-Customer.apk';
+      // Always point download buttons directly to the latest official GitHub Release APK
+      const officialReleaseApkUrl = 'https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk';
       const setApkHref = function (url, noteText) {
         document.querySelectorAll('.js-apk-link').forEach(function (el) {
           el.setAttribute('href', url);
+          el.setAttribute('rel', 'noopener noreferrer');
         });
         const releaseMeta = document.getElementById('releaseMeta');
         if (releaseMeta && noteText) {
           releaseMeta.textContent = noteText;
         }
       };
-
-      if (host.endsWith('.github.io') && pathParts.length >= 1) {
-        const owner = host.replace('.github.io', '');
-        const repo = pathParts[0];
-        if (/^[a-zA-Z0-9._-]+$/.test(owner) && /^[a-zA-Z0-9._-]+$/.test(repo)) {
-          const releaseApkUrl = 'https://github.com/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + '/releases/latest/download/LunaNFT-Customer.apk';
-          setApkHref(releaseApkUrl, 'Direct Official GitHub Release • LunaNFT-Customer.apk');
-        } else {
-          setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
-        }
-        fetch(localApkUrl, { method: 'HEAD' })
-          .then(function (res) {
-            if (res.ok) {
-              setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
-            }
-          })
-          .catch(function () {});
-      } else {
-        setApkHref(localApkUrl, 'Official Direct Download • LunaNFT-Customer.apk');
-      }
+      setApkHref(officialReleaseApkUrl, 'Official Direct GitHub Release • LunaNFT-Customer.apk (Auto-Synced)');
 
       // Dynamic referral banner if ?ref=CODE is present (strict alphanumeric allowlist)
       const params = new URLSearchParams(window.location.search);
