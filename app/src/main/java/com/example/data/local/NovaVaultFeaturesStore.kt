@@ -824,7 +824,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 reservesEnabled = o.optBoolean("reservesEnabled", true),
                 referralsEnabled = o.optBoolean("referralsEnabled", true),
                 minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", 100.0).coerceAtLeast(1.0),
-                withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 1.0).coerceAtLeast(0.0),
+                withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 0.0).coerceAtLeast(0.0),
                 referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 20.0).coerceAtLeast(0.0),
                 referrerInviteBonusUsdt = o.optDouble("referrerInviteBonusUsdt", 20.0).coerceAtLeast(0.0),
                 referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),

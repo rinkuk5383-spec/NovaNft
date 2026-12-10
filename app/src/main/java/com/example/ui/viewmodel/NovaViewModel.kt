@@ -510,7 +510,6 @@ class NovaViewModel(
         }
         viewModelScope.launch {
             _isBusy.value = true
-            val feePct = platformConfig.value.commissionPercent
             val eligibleReserve = vaultFeaturesStore.findEligible24hReservation(
                 userId = currentUserId,
                 nftId = nft.id,
@@ -521,6 +520,7 @@ class NovaViewModel(
             } else {
                 0.0
             }
+            val feePct = if (eligibleReserve != null) 0.0 else platformConfig.value.commissionPercent
             val result = if (isCloudBacked) {
                 repository!!.sellOwnedNft(profile, nft, nft.priceCrypto, feePct, profitPct)
             } else {
@@ -615,7 +615,7 @@ class NovaViewModel(
                     destination = destination,
                     chain = chain,
                     minWithdrawalUsdt = cfg.minWithdrawalUsdt,
-                    withdrawalFeeUsdt = cfg.withdrawalFeeUsdt
+                    withdrawalFeeUsdt = 0.0
                 )
             } else {
                 localStore.withdrawFunds(
@@ -626,7 +626,7 @@ class NovaViewModel(
                     destination = destination,
                     chain = chain,
                     minWithdrawalUsdt = cfg.minWithdrawalUsdt,
-                    withdrawalFeeUsdt = cfg.withdrawalFeeUsdt
+                    withdrawalFeeUsdt = 0.0
                 )
             }
             result.onSuccess {

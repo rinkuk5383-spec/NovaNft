@@ -540,10 +540,10 @@ class LocalNovaStore private constructor(context: Context) {
         val lockedPriceUsdt = authoritativeNft.priceCrypto
         if (lockedPriceUsdt <= 0.0) return Result.failure(IllegalArgumentException("NFT market price is invalid."))
         val now = Timestamp.now()
-        val feePct = commissionPercent.coerceIn(0.0, 20.0)
+        val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
+        val feePct = if (clampedProfitPct > 0.0) 0.0 else commissionPercent.coerceIn(0.0, 20.0)
         val fee = lockedPriceUsdt * (feePct / 100.0)
         val netProceeds = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
-        val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
         val profitBonusUsdt = if (clampedProfitPct > 0.0) (lockedPriceUsdt * (clampedProfitPct / 100.0)) else 0.0
         val totalCredited = netProceeds + profitBonusUsdt
         _nfts.value = _nfts.value.map {
@@ -993,7 +993,7 @@ class LocalNovaStore private constructor(context: Context) {
         destination: String,
         chain: String,
         minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
-        withdrawalFeeUsdt: Double = 1.0
+        @Suppress("UNUSED_PARAMETER") withdrawalFeeUsdt: Double = 0.0
     ): Result<Unit> = synchronized(lock) {
         val cleanDest = destination.trim()
         if (cleanDest.length < 10) return Result.failure(IllegalArgumentException("Enter a valid USDT withdrawal address."))
@@ -1035,7 +1035,7 @@ class LocalNovaStore private constructor(context: Context) {
             title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
             amount = amount,
             currency = "USDT",
-            gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
+            gasFee = 0.0,
             chain = chain,
             counterparty = cleanDest,
             nftId = null,
@@ -1852,7 +1852,7 @@ class LocalNovaStore private constructor(context: Context) {
             PlatformConfig(
                 id = "marketplace",
                 publicConfig = true,
-                commissionPercent = o.optDouble("commissionPercent", 2.5),
+                commissionPercent = o.optDouble("commissionPercent", 0.0),
                 referralBonusPoints = o.optLong("referralBonusPoints", 250L),
                 dailyCheckInPoints = o.optLong("dailyCheckInPoints", 50L),
                 featuredBannerTitle = o.optString("featuredBannerTitle", "Genesis Nebula Drop")

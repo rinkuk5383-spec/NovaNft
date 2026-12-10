@@ -165,7 +165,7 @@ data class RewardRedemption(
 data class PlatformConfig(
     @DocumentId val id: String = "marketplace",
     val publicConfig: Boolean = true,
-    val commissionPercent: Double = 2.5,
+    val commissionPercent: Double = 0.0,
     val referralBonusPoints: Long = 250L,
     val dailyCheckInPoints: Long = 50L,
     val featuredBannerTitle: String = "Genesis Nebula Drop",
@@ -343,7 +343,7 @@ data class AppMasterSettings(
     val reservesEnabled: Boolean = true,
     val referralsEnabled: Boolean = true,
     val minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
-    val withdrawalFeeUsdt: Double = 1.0,
+    val withdrawalFeeUsdt: Double = 0.0,
     val referralWelcomeBonusUsdt: Double = 20.0,
     val referrerInviteBonusUsdt: Double = 20.0,
     val referralTradeCommissionPercent: Double = 5.0,

@@ -652,10 +652,10 @@ class NovaRepository(
             val lockedPriceUsdt = snap.getDouble("priceCrypto") ?: nft.priceCrypto
             require(lockedPriceUsdt > 0.0) { "NFT market price is invalid." }
 
-            val feePct = commissionPercent.coerceIn(0.0, 20.0)
+            val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
+            val feePct = if (clampedProfitPct > 0.0) 0.0 else commissionPercent.coerceIn(0.0, 20.0)
             val fee = lockedPriceUsdt * (feePct / 100.0)
             val netProceeds = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
-            val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
             val profitBonusUsdt = if (clampedProfitPct > 0.0) (lockedPriceUsdt * (clampedProfitPct / 100.0)) else 0.0
             val totalCredited = netProceeds + profitBonusUsdt
 
@@ -874,7 +874,7 @@ class NovaRepository(
         destination: String,
         chain: String,
         minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
-        withdrawalFeeUsdt: Double = 1.0
+        @Suppress("UNUSED_PARAMETER") withdrawalFeeUsdt: Double = 0.0
     ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
@@ -912,7 +912,7 @@ class NovaRepository(
                 title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
                 amount = amount,
                 currency = "USDT",
-                gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
+                gasFee = 0.0,
                 chain = chain,
                 counterpartyAddress = cleanDest,
                 nftId = null,

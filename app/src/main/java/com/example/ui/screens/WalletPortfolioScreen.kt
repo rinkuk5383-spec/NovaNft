@@ -101,7 +101,7 @@ fun WalletPortfolioScreen(
     transactionsState: UiState<List<WalletTransaction>>,
     reservations: List<NftReservation> = emptyList(),
     reserve24hProfitPercent: Double = 3.0,
-    commissionPercent: Double = 2.5,
+    commissionPercent: Double = 0.0,
     minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
     platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
@@ -1136,6 +1136,10 @@ fun WalletPortfolioScreen(
                             Text("NFT Sales Earnings", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text("${"%,.2f".format(profile.nftSalesEarningsUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = AcidMint)
                         }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Withdrawal Fee", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("0.00 USDT (Zero Fee)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AcidMint)
+                        }
                         if (availEarnings < minReq) {
                             Text(
                                 text = "Minimum ${"%,.2f".format(minReq)} USDT earnings required. Earn ${"%,.2f".format(minReq - availEarnings)} more USDT from Referrals or NFT Sales to withdraw.",
@@ -1218,7 +1222,6 @@ fun WalletPortfolioScreen(
     // Locked Market Price Instant Sell Dialog (Price is strictly Admin/Marketplace controlled — never customer editable)
     sellTarget?.let { nft ->
         val officialPrice = nft.priceCrypto
-        val feeUsdt = officialPrice * (commissionPercent / 100.0)
         val active24hReserve = reservations.firstOrNull {
             (it.nftId == nft.id || it.nftTitle.equals(nft.title, ignoreCase = true)) &&
                 (it.status == "RESERVED" || it.status == "COMPLETED") &&
@@ -1229,6 +1232,8 @@ fun WalletPortfolioScreen(
         } else {
             0.0
         }
+        val effectiveFeePct = if (active24hReserve != null && reserve24hProfitPercent > 0.0) 0.0 else commissionPercent
+        val feeUsdt = officialPrice * (effectiveFeePct / 100.0)
         val netPayoutUsdt = (officialPrice - feeUsdt).coerceAtLeast(0.0) + bonus24hUsdt
 
         AlertDialog(
@@ -1255,8 +1260,17 @@ fun WalletPortfolioScreen(
                                 )
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Marketplace Fee (${"%.1f".format(commissionPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                                Text("-${"%,.2f".format(feeUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = CoralCrimson)
+                                Text(
+                                    if (effectiveFeePct <= 0.0) "Marketplace Fee (0%)" else "Marketplace Fee (${"%.1f".format(effectiveFeePct)}%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    if (feeUsdt <= 0.0) "0.00 USDT (Zero Fee)" else "-${"%,.2f".format(feeUsdt)} USDT",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (feeUsdt <= 0.0) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (feeUsdt <= 0.0) AcidMint else CoralCrimson
+                                )
                             }
                             if (active24hReserve != null && bonus24hUsdt > 0.0) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
