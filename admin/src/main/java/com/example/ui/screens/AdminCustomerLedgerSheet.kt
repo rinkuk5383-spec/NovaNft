@@ -279,7 +279,7 @@ fun AdminCustomerLedgerSheet(
                     LedgerMetaRow("Trading USDT", "${"%,.2f".format(usdtBalance)} USDT")
                     LedgerMetaRow("Referral Earnings", "${"%,.2f".format(customer.referralEarningsUsdt)} USDT")
                     LedgerMetaRow("NFT Sales Earnings", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
-                    LedgerMetaRow("Withdrawable Earnings", "${"%,.2f".format(customer.totalWithdrawableEarningsUsdt)} USDT (Min 100)")
+                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h 1,000)")
                 }
             }
 

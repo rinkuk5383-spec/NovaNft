@@ -986,34 +986,60 @@ class LocalNovaStore private constructor(context: Context) {
         val cleanDest = destination.trim()
         if (cleanDest.length < 10) return Result.failure(IllegalArgumentException("Enter a valid USDT withdrawal address."))
         val latest = _users.value.firstOrNull { it.userId == uid } ?: profile
-        val availableEarnings = latest.totalWithdrawableEarningsUsdt
-        val safeMin = minWithdrawalUsdt.coerceAtLeast(1.0)
-        if (availableEarnings < safeMin) {
+        val nowMillis = System.currentTimeMillis()
+        val todayKey = UserProfile.currentLocalDayKey(nowMillis)
+        val nonRejectedTxs = _transactions.value.filter { it.userId == uid && it.txType == "WITHDRAW" && it.status != "REJECTED" }
+        val latestTxMs = nonRejectedTxs.mapNotNull { it.createdAt?.toDate()?.time }.maxOrNull() ?: 0L
+        val remainingCooldownMs = latest.withdrawalCooldownRemainingMs(nowMillis, latestTxMs)
+        if (remainingCooldownMs > 0L) {
+            val remHrs = remainingCooldownMs / 3_600_000L
+            val remMins = (remainingCooldownMs % 3_600_000L) / 60_000L
+            return Result.failure(
+                IllegalArgumentException("24-hour cooldown active. Next withdrawal (up to 1,000 USDT) unlocks in ${remHrs}h ${remMins}m.")
+            )
+        }
+        val hasPriorWithdrawal = latest.hasPriorWithdrawal(nonRejectedTxs.size)
+        val maxAllowedUsdt = latest.currentMaxWithdrawalLimitUsdt(nonRejectedTxs.size)
+        val totalAvailable = latest.totalWithdrawableUsdt
+        val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+        if (amount < safeMin) {
+            return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."))
+        }
+        if (amount > maxAllowedUsdt + 0.0001) {
             return Result.failure(
                 IllegalArgumentException(
-                    "Minimum ${"%.0f".format(safeMin)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
+                    if (hasPriorWithdrawal) {
+                        "Maximum withdrawal limit is 1,000.00 USDT every 24 hours."
+                    } else {
+                        "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 1,000.00 USDT each time."
+                    }
                 )
             )
         }
-        if (amount < safeMin) {
-            return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.0f".format(safeMin)} USDT."))
-        }
-        if (amount > availableEarnings) {
+        if (amount > totalAvailable + 0.0001) {
             return Result.failure(
                 IllegalArgumentException(
-                    "Only Referral & NFT Sales earnings (${"%.2f".format(availableEarnings)} USDT) can be withdrawn."
+                    "Insufficient withdrawable USDT (available ${"%.2f".format(totalAvailable)} USDT from Deposit + Earnings)."
                 )
             )
         }
         val deductFromSales = minOf(latest.nftSalesEarningsUsdt, amount)
-        val remaining = (amount - deductFromSales).coerceAtLeast(0.0)
+        val remAfterSales = (amount - deductFromSales).coerceAtLeast(0.0)
+        val deductFromReferral = minOf(latest.referralEarningsUsdt, remAfterSales)
+        val remAfterReferral = (remAfterSales - deductFromReferral).coerceAtLeast(0.0)
+        val deductFromDeposit = minOf(latest.usdcBalance, remAfterReferral)
+
         val newSalesEarnings = (latest.nftSalesEarningsUsdt - deductFromSales).coerceAtLeast(0.0)
-        val newReferralEarnings = (latest.referralEarningsUsdt - remaining).coerceAtLeast(0.0)
+        val newReferralEarnings = (latest.referralEarningsUsdt - deductFromReferral).coerceAtLeast(0.0)
+        val newUsdcBalance = (latest.usdcBalance - deductFromDeposit).coerceAtLeast(0.0)
         val now = Timestamp.now()
         updateUserLocked(uid) { user ->
             user.copy(
+                usdcBalance = newUsdcBalance,
                 nftSalesEarningsUsdt = newSalesEarnings,
                 referralEarningsUsdt = newReferralEarnings,
+                lastWithdrawalDay = todayKey,
+                lastWithdrawalAtMillis = nowMillis,
                 updatedAt = now
             )
         }
@@ -1048,9 +1074,13 @@ class LocalNovaStore private constructor(context: Context) {
             if (it.id == txId) it.copy(status = normalizedTarget) else it
         }
         updateUserLocked(tx.userId) { user ->
+            var nextUsdc = user.usdcBalance
             var nextSales = user.nftSalesEarningsUsdt
+            var nextRef = user.referralEarningsUsdt
             var nextWithdrawnUsd = user.totalWithdrawnUsd
             var nextWithdrawCount = user.withdrawalCount
+            var nextLastWithdrawDay = user.lastWithdrawalDay
+            var nextLastWithdrawAtMs = user.lastWithdrawalAtMillis
 
             if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED") {
                 nextWithdrawnUsd += tx.amount
@@ -1061,15 +1091,28 @@ class LocalNovaStore private constructor(context: Context) {
             }
 
             if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
-                nextSales += tx.amount
+                nextUsdc += tx.amount
+                nextLastWithdrawDay = 0L
+                nextLastWithdrawAtMs = 0L
             } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
-                nextSales = (nextSales - tx.amount).coerceAtLeast(0.0)
+                val d1 = minOf(nextUsdc, tx.amount)
+                val r1 = (tx.amount - d1).coerceAtLeast(0.0)
+                val d2 = minOf(nextSales, r1)
+                val r2 = (r1 - d2).coerceAtLeast(0.0)
+                val d3 = minOf(nextRef, r2)
+                nextUsdc = (nextUsdc - d1).coerceAtLeast(0.0)
+                nextSales = (nextSales - d2).coerceAtLeast(0.0)
+                nextRef = (nextRef - d3).coerceAtLeast(0.0)
             }
 
             user.copy(
+                usdcBalance = nextUsdc,
                 nftSalesEarningsUsdt = nextSales,
+                referralEarningsUsdt = nextRef,
                 totalWithdrawnUsd = nextWithdrawnUsd,
                 withdrawalCount = nextWithdrawCount,
+                lastWithdrawalDay = nextLastWithdrawDay,
+                lastWithdrawalAtMillis = nextLastWithdrawAtMs,
                 updatedAt = now
             )
         }
@@ -1573,6 +1616,8 @@ class LocalNovaStore private constructor(context: Context) {
                 put("withdrawalCount", u.withdrawalCount)
                 put("referralEarningsUsdt", u.referralEarningsUsdt)
                 put("nftSalesEarningsUsdt", u.nftSalesEarningsUsdt)
+                put("lastWithdrawalDay", u.lastWithdrawalDay)
+                put("lastWithdrawalAtMillis", u.lastWithdrawalAtMillis)
                 put("createdAtSec", u.createdAt?.seconds ?: 0L)
             })
         }
@@ -1619,6 +1664,8 @@ class LocalNovaStore private constructor(context: Context) {
                     withdrawalCount = o.optLong("withdrawalCount", 0L),
                     referralEarningsUsdt = o.optDouble("referralEarningsUsdt", 0.0),
                     nftSalesEarningsUsdt = o.optDouble("nftSalesEarningsUsdt", 0.0),
+                    lastWithdrawalDay = o.optLong("lastWithdrawalDay", 0L),
+                    lastWithdrawalAtMillis = o.optLong("lastWithdrawalAtMillis", 0L),
                     createdAt = ts,
                     updatedAt = ts
                 )

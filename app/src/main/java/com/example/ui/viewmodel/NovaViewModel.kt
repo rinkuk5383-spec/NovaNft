@@ -606,7 +606,6 @@ class NovaViewModel(
         if (!checkAllowed(masterSettings.value.withdrawalsEnabled, "USDT Withdrawals")) return
         viewModelScope.launch {
             _isBusy.value = true
-            val cfg = masterSettings.value
             val result = if (isCloudBacked) {
                 repository!!.withdrawFunds(
                     profile = profile,
@@ -614,7 +613,7 @@ class NovaViewModel(
                     amount = amount,
                     destination = destination,
                     chain = chain,
-                    minWithdrawalUsdt = cfg.minWithdrawalUsdt,
+                    minWithdrawalUsdt = 1.0,
                     withdrawalFeeUsdt = 0.0
                 )
             } else {
@@ -625,7 +624,7 @@ class NovaViewModel(
                     amount = amount,
                     destination = destination,
                     chain = chain,
-                    minWithdrawalUsdt = cfg.minWithdrawalUsdt,
+                    minWithdrawalUsdt = 1.0,
                     withdrawalFeeUsdt = 0.0
                 )
             }

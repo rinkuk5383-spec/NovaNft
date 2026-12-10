@@ -284,21 +284,30 @@ fun ProfileRewardsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(
-                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw once earnings reach ${"%.0f".format(masterSettings.minWithdrawalUsdt)} USDT.",
+                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 1,000 USDT every 24h (0 fee).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ReferralStatTile("Referral", "${"%.2f".format(profile?.referralEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                         ReferralStatTile("NFT Sales", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
-                        ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
+                        ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
                     val referCode = profile?.referralCode ?: "LUNA0000"
                     val configuredApkUrl = masterSettings.apkDownloadUrl.trim()
                     val referDownloadLink = remember(configuredApkUrl, referCode) {
                         if (configuredApkUrl.isNotBlank() && !configuredApkUrl.endsWith(".apk", ignoreCase = true)) {
-                            val separator = if (configuredApkUrl.contains("?")) "&" else "?"
-                            "$configuredApkUrl${separator}ref=$referCode"
+                            val parsed = runCatching { Uri.parse(configuredApkUrl) }.getOrNull()
+                            if (parsed != null && !parsed.scheme.isNullOrBlank() && !parsed.host.isNullOrBlank()) {
+                                val normalizedBase = if (parsed.path.isNullOrEmpty()) {
+                                    parsed.buildUpon().path("/").appendQueryParameter("ref", referCode).build().toString()
+                                } else {
+                                    parsed.buildUpon().appendQueryParameter("ref", referCode).build().toString()
+                                }
+                                normalizedBase
+                            } else {
+                                "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
+                            }
                         } else {
                             "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
                         }
@@ -515,7 +524,7 @@ fun ProfileRewardsScreen(
                     ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
                     ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
                     ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
-                    ProfileInfoRow("Min Earnings Withdrawal", "${"%.0f".format(masterSettings.minWithdrawalUsdt)} USDT")
+                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • Next: 1,000 USDT / 24H (0 Fee)")
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(12.dp),

@@ -28,6 +28,8 @@
         "commissionEarnedEth": { "type": "number" },
         "checkInStreak": { "type": "integer" },
         "lastCheckInDay": { "type": "integer" },
+        "lastWithdrawalDay": { "type": "integer", "description": "Local YYYYMMDD day key of last withdrawal." },
+        "lastWithdrawalAtMillis": { "type": "integer", "description": "Epoch milliseconds of last withdrawal for 24-hour cooldown enforcement." },
         "biometricEnabled": { "type": "boolean" },
         "pinHash": { "type": "string", "description": "SHA-256 hash of 6-digit transaction PIN." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },

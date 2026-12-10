@@ -56,6 +56,8 @@ data class UserProfile(
     val withdrawalCount: Long = 0L,
     val referralEarningsUsdt: Double = 0.0,
     val nftSalesEarningsUsdt: Double = 0.0,
+    val lastWithdrawalDay: Long = 0L,
+    val lastWithdrawalAtMillis: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -63,8 +65,39 @@ data class UserProfile(
     val totalWithdrawableEarningsUsdt: Double
         get() = (referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
 
+    @get:com.google.firebase.firestore.Exclude
+    val totalWithdrawableUsdt: Double
+        get() = (usdcBalance + referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
+
+    fun hasPriorWithdrawal(nonRejectedWithdrawCount: Int = 0): Boolean =
+        withdrawalCount > 0L || lastWithdrawalAtMillis > 0L || nonRejectedWithdrawCount > 0
+
+    fun currentMaxWithdrawalLimitUsdt(nonRejectedWithdrawCount: Int = 0): Double =
+        if (hasPriorWithdrawal(nonRejectedWithdrawCount)) REPEAT_WITHDRAWAL_MAX_USDT else FIRST_WITHDRAWAL_MAX_USDT
+
+    fun withdrawalCooldownRemainingMs(
+        nowMillis: Long = System.currentTimeMillis(),
+        latestNonRejectedTxMillis: Long = 0L
+    ): Long {
+        val lastMs = maxOf(lastWithdrawalAtMillis, latestNonRejectedTxMillis)
+        if (lastMs <= 0L) return 0L
+        return (lastMs + WITHDRAWAL_COOLDOWN_MS - nowMillis).coerceAtLeast(0L)
+    }
+
     companion object {
-        const val MIN_EARNINGS_WITHDRAW_USDT: Double = 100.0
+        const val MIN_EARNINGS_WITHDRAW_USDT: Double = 1.0
+        const val FIRST_WITHDRAWAL_MAX_USDT: Double = 100.0
+        const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 1000.0
+        const val WITHDRAWAL_COOLDOWN_MS: Long = 24L * 60L * 60L * 1000L
+        const val MAX_WITHDRAWALS_PER_DAY: Int = 1
+
+        fun currentLocalDayKey(nowMillis: Long = System.currentTimeMillis()): Long {
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
+            val year = cal.get(java.util.Calendar.YEAR).toLong()
+            val month = (cal.get(java.util.Calendar.MONTH) + 1).toLong()
+            val day = cal.get(java.util.Calendar.DAY_OF_MONTH).toLong()
+            return year * 10000L + month * 100L + day
+        }
     }
 }
 

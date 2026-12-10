@@ -220,6 +220,8 @@ class NovaRepository(
                     "withdrawalCount" to 0L,
                     "referralEarningsUsdt" to initialRefUsdt,
                     "nftSalesEarningsUsdt" to 0.0,
+                    "lastWithdrawalDay" to 0L,
+                    "lastWithdrawalAtMillis" to 0L,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
@@ -881,27 +883,71 @@ class NovaRepository(
             val uid = requireUserId()
             val cleanDest = destination.trim().take(100)
             require(cleanDest.length >= 10) { "Enter a valid USDT withdrawal address." }
-            val availableEarnings = profile.totalWithdrawableEarningsUsdt
-            val safeMin = minWithdrawalUsdt.coerceAtLeast(1.0)
-            require(availableEarnings >= safeMin) {
-                "Minimum ${"%.0f".format(safeMin)} USDT in Referral & NFT Sales earnings required to withdraw (currently ${"%.2f".format(availableEarnings)} USDT)."
+
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.get().await()
+            val nowMillis = System.currentTimeMillis()
+            val todayKey = UserProfile.currentLocalDayKey(nowMillis)
+            val lastWithdrawAtMs = userSnap.getLong("lastWithdrawalAtMillis") ?: profile.lastWithdrawalAtMillis
+            val curWithdrawCount = userSnap.getLong("withdrawalCount") ?: profile.withdrawalCount
+
+            val remainingCooldownMs = if (lastWithdrawAtMs > 0L) {
+                (lastWithdrawAtMs + UserProfile.WITHDRAWAL_COOLDOWN_MS - nowMillis).coerceAtLeast(0L)
+            } else {
+                0L
             }
+            if (remainingCooldownMs > 0L) {
+                val remHrs = remainingCooldownMs / 3_600_000L
+                val remMins = (remainingCooldownMs % 3_600_000L) / 60_000L
+                throw IllegalArgumentException(
+                    "24-hour cooldown active. Next withdrawal (up to 1,000 USDT) unlocks in ${remHrs}h ${remMins}m."
+                )
+            }
+
+            val hasPriorWithdrawal = curWithdrawCount > 0L || lastWithdrawAtMs > 0L
+            val maxAllowedUsdt = if (hasPriorWithdrawal) {
+                UserProfile.REPEAT_WITHDRAWAL_MAX_USDT
+            } else {
+                UserProfile.FIRST_WITHDRAWAL_MAX_USDT
+            }
+
+            val curUsdc = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
+            val curSales = userSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
+            val curReferral = userSnap.getDouble("referralEarningsUsdt") ?: profile.referralEarningsUsdt
+            val totalAvailable = (curUsdc + curSales + curReferral).coerceAtLeast(0.0)
+            val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+
             require(amount >= safeMin) {
-                "Minimum withdrawal amount is ${"%.0f".format(safeMin)} USDT."
+                "Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."
             }
-            require(amount <= availableEarnings) {
-                "Only Referral & NFT Sales earnings (${"%.2f".format(availableEarnings)} USDT) can be withdrawn."
+            require(amount <= maxAllowedUsdt + 0.0001) {
+                if (hasPriorWithdrawal) {
+                    "Maximum withdrawal limit is 1,000.00 USDT every 24 hours."
+                } else {
+                    "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 1,000.00 USDT each time."
+                }
+            }
+            require(amount <= totalAvailable + 0.0001) {
+                "Insufficient withdrawable USDT (available ${"%.2f".format(totalAvailable)} USDT from Deposit + Earnings)."
             }
 
-            val deductFromSales = minOf(profile.nftSalesEarningsUsdt, amount)
-            val remaining = (amount - deductFromSales).coerceAtLeast(0.0)
-            val newSalesEarnings = (profile.nftSalesEarningsUsdt - deductFromSales).coerceAtLeast(0.0)
-            val newReferralEarnings = (profile.referralEarningsUsdt - remaining).coerceAtLeast(0.0)
+            val deductFromSales = minOf(curSales, amount)
+            val remAfterSales = (amount - deductFromSales).coerceAtLeast(0.0)
+            val deductFromReferral = minOf(curReferral, remAfterSales)
+            val remAfterReferral = (remAfterSales - deductFromReferral).coerceAtLeast(0.0)
+            val deductFromDeposit = minOf(curUsdc, remAfterReferral)
 
-            db.collection("users").document(uid).update(
+            val newSalesEarnings = (curSales - deductFromSales).coerceAtLeast(0.0)
+            val newReferralEarnings = (curReferral - deductFromReferral).coerceAtLeast(0.0)
+            val newUsdcBalance = (curUsdc - deductFromDeposit).coerceAtLeast(0.0)
+
+            userRef.update(
                 mapOf(
+                    "usdcBalance" to newUsdcBalance,
                     "nftSalesEarningsUsdt" to newSalesEarnings,
                     "referralEarningsUsdt" to newReferralEarnings,
+                    "lastWithdrawalDay" to todayKey,
+                    "lastWithdrawalAtMillis" to nowMillis,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -1697,13 +1743,21 @@ class NovaRepository(
 
             val userRef = db.collection("users").document(tx.userId)
             val userSnap = userRef.get().await()
+            val curUsdc = userSnap.getDouble("usdcBalance") ?: 0.0
             val curSalesEarnings = userSnap.getDouble("nftSalesEarningsUsdt") ?: 0.0
+            val curReferralEarnings = userSnap.getDouble("referralEarningsUsdt") ?: 0.0
             val curWithdrawnUsd = userSnap.getDouble("totalWithdrawnUsd") ?: 0.0
             val curWithdrawCount = userSnap.getLong("withdrawalCount") ?: 0L
+            val curLastWithdrawDay = userSnap.getLong("lastWithdrawalDay") ?: 0L
+            val curLastWithdrawAtMs = userSnap.getLong("lastWithdrawalAtMillis") ?: 0L
 
+            var nextUsdc = curUsdc
             var nextSalesEarnings = curSalesEarnings
+            var nextReferralEarnings = curReferralEarnings
             var nextWithdrawnUsd = curWithdrawnUsd
             var nextWithdrawCount = curWithdrawCount
+            var nextLastWithdrawDay = curLastWithdrawDay
+            var nextLastWithdrawAtMs = curLastWithdrawAtMs
 
             // Adjust withdrawn stats when moving into/out of CONFIRMED
             if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED") {
@@ -1714,18 +1768,32 @@ class NovaRepository(
                 nextWithdrawCount = (curWithdrawCount - 1L).coerceAtLeast(0L)
             }
 
-            // Refund held earnings on REJECTED, or re-hold if re-opening a REJECTED withdrawal
+            // Refund held USDT to wallet balance on REJECTED (and release 24h cooldown lock),
+            // or re-hold if moving out of REJECTED
             if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
-                nextSalesEarnings = curSalesEarnings + tx.amount
+                nextUsdc = curUsdc + tx.amount
+                nextLastWithdrawDay = 0L
+                nextLastWithdrawAtMs = 0L
             } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
-                nextSalesEarnings = (curSalesEarnings - tx.amount).coerceAtLeast(0.0)
+                val deductUsdc = minOf(curUsdc, tx.amount)
+                val rem1 = (tx.amount - deductUsdc).coerceAtLeast(0.0)
+                val deductSales = minOf(curSalesEarnings, rem1)
+                val rem2 = (rem1 - deductSales).coerceAtLeast(0.0)
+                val deductRef = minOf(curReferralEarnings, rem2)
+                nextUsdc = (curUsdc - deductUsdc).coerceAtLeast(0.0)
+                nextSalesEarnings = (curSalesEarnings - deductSales).coerceAtLeast(0.0)
+                nextReferralEarnings = (curReferralEarnings - deductRef).coerceAtLeast(0.0)
             }
 
             userRef.update(
                 mapOf(
+                    "usdcBalance" to nextUsdc,
                     "nftSalesEarningsUsdt" to nextSalesEarnings,
+                    "referralEarningsUsdt" to nextReferralEarnings,
                     "totalWithdrawnUsd" to nextWithdrawnUsd,
                     "withdrawalCount" to nextWithdrawCount,
+                    "lastWithdrawalDay" to nextLastWithdrawDay,
+                    "lastWithdrawalAtMillis" to nextLastWithdrawAtMs,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

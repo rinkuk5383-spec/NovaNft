@@ -68,6 +68,8 @@ function buildUserProfilePayload(uid, createdDate, overrides = {}) {
     withdrawalCount: 0,
     referralEarningsUsdt: 0.0,
     nftSalesEarningsUsdt: 0.0,
+    lastWithdrawalDay: 0,
+    lastWithdrawalAtMillis: 0,
     createdAt: createdDate,
     updatedAt: createdDate,
     ...overrides,
@@ -421,16 +423,28 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
       updatedAt: new Date(Date.now() - 300),
     })
   );
-  // Customer CAN spend (decrease) balance and record withdrawal counters
+  // Customer CAN withdraw from deposit + earnings and set lastWithdrawalAtMillis, but CANNOT roll it back
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       usdcBalance: 2400.0,
-      totalWithdrawnUsd: 150.0,
-      withdrawalCount: 1,
+      lastWithdrawalDay: 20261210,
+      lastWithdrawalAtMillis: 1765350000000,
       updatedAt: new Date(Date.now() - 250),
     })
   );
-  // Security: customer CANNOT forge a CONFIRMED DEPOSIT transaction
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      lastWithdrawalDay: 0,
+      updatedAt: new Date(Date.now() - 240),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      lastWithdrawalAtMillis: 0,
+      updatedAt: new Date(Date.now() - 235),
+    })
+  );
+  // Security: customer CANNOT forge a CONFIRMED DEPOSIT or CONFIRMED WITHDRAW transaction
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_dep_fake_confirmed").set({
       userId: ALICE_UID,
@@ -446,19 +460,43 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
       createdAt: past,
     })
   );
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_1").set({
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_fake_confirmed").set({
       userId: ALICE_UID,
       txType: "WITHDRAW",
-      title: "Withdrew 150.00 USDT",
-      amount: 150.0,
+      title: "Fake Confirmed Withdraw",
+      amount: 100.0,
       currency: "USDT",
-      gasFee: 0.5,
+      gasFee: 0.0,
       chain: "BEP20 (BNB)",
       counterpartyAddress: "0xWithdrawWallet1234",
       txHash: "0xwd12345678",
       status: "CONFIRMED",
       createdAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_1").set({
+      userId: ALICE_UID,
+      txType: "WITHDRAW",
+      title: "Withdrawal Request: 100.00 USDT",
+      amount: 100.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "BEP20 (BNB)",
+      counterpartyAddress: "0xWithdrawWallet1234",
+      txHash: "0xwd12345678",
+      status: "PENDING",
+      createdAt: past,
+    })
+  );
+  // Admin CAN refund balance and reset 24h withdrawal cooldown when rejecting a withdrawal
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 2500.0,
+      lastWithdrawalDay: 0,
+      lastWithdrawalAtMillis: 0,
+      updatedAt: new Date(Date.now() - 220),
     })
   );
   await assertSucceeds(

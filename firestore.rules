@@ -49,35 +49,34 @@ service cloud.firestore {
     function isValidUserProfile(d) {
       return d.userId is string && d.userId.size() <= 128 &&
         d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60 &&
-        (!('username' in d) || (d.username is string && d.username.size() <= 40)) &&
-        (!('email' in d) || (d.email is string && d.email.size() <= 120)) &&
-        (!('countryCode' in d) || (d.countryCode is string && d.countryCode.size() <= 64)) &&
-        (!('phoneNumber' in d) || (d.phoneNumber is string && d.phoneNumber.size() <= 24)) &&
-        (!('passwordHash' in d) || (d.passwordHash is string && d.passwordHash.size() <= 128)) &&
-        (!('photoUrl' in d) || (d.photoUrl is string && d.photoUrl.size() <= 500)) &&
+        d.get('username', '').size() <= 40 &&
+        d.get('email', '').size() <= 120 &&
+        d.get('countryCode', '').size() <= 64 &&
+        d.get('phoneNumber', '').size() <= 24 &&
+        d.get('passwordHash', '').size() <= 128 &&
+        d.get('photoUrl', '').size() <= 500 &&
         d.walletAddress is string && d.walletAddress.size() >= 8 && d.walletAddress.size() <= 64 &&
         d.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
-        d.ethBalance is number && d.ethBalance >= 0 && d.ethBalance <= 10000000 &&
-        d.maticBalance is number && d.maticBalance >= 0 && d.maticBalance <= 10000000 &&
-        d.bnbBalance is number && d.bnbBalance >= 0 && d.bnbBalance <= 10000000 &&
-        d.solBalance is number && d.solBalance >= 0 && d.solBalance <= 10000000 &&
-        d.usdcBalance is number && d.usdcBalance >= 0 && d.usdcBalance <= 10000000 &&
+        d.ethBalance >= 0 && d.maticBalance >= 0 && d.bnbBalance >= 0 && d.solBalance >= 0 &&
+        d.usdcBalance >= 0 && d.usdcBalance <= 10000000 &&
         d.novaPoints is int && d.novaPoints >= 0 && d.novaPoints <= 100000000 &&
         d.referralCode is string && d.referralCode.size() >= 4 && d.referralCode.size() <= 24 &&
-        (!('referredByCode' in d) || (d.referredByCode is string && d.referredByCode.size() <= 24)) &&
-        d.invitedCount is int && d.invitedCount >= 0 && d.invitedCount <= 1000000 &&
-        d.activeTradersCount is int && d.activeTradersCount >= 0 && d.activeTradersCount <= 1000000 &&
-        d.commissionEarnedEth is number && d.commissionEarnedEth >= 0 && d.commissionEarnedEth <= 10000000 &&
+        d.get('referredByCode', '').size() <= 24 &&
+        d.invitedCount is int && d.invitedCount >= 0 &&
+        d.activeTradersCount is int && d.activeTradersCount >= 0 &&
+        d.commissionEarnedEth >= 0 &&
         d.checkInStreak is int && d.checkInStreak >= 0 && d.checkInStreak <= 3650 &&
         d.lastCheckInDay is int && d.lastCheckInDay >= 0 &&
         d.biometricEnabled is bool &&
-        (!('pinHash' in d) || (d.pinHash is string && d.pinHash.size() <= 128)) &&
-        (!('totalDepositedUsd' in d) || (d.totalDepositedUsd is number && d.totalDepositedUsd >= 0 && d.totalDepositedUsd <= 100000000)) &&
-        (!('depositCount' in d) || (d.depositCount is int && d.depositCount >= 0 && d.depositCount <= 1000000)) &&
-        (!('totalWithdrawnUsd' in d) || (d.totalWithdrawnUsd is number && d.totalWithdrawnUsd >= 0 && d.totalWithdrawnUsd <= 100000000)) &&
-        (!('withdrawalCount' in d) || (d.withdrawalCount is int && d.withdrawalCount >= 0 && d.withdrawalCount <= 1000000)) &&
-        (!('referralEarningsUsdt' in d) || (d.referralEarningsUsdt is number && d.referralEarningsUsdt >= 0 && d.referralEarningsUsdt <= 10000000)) &&
-        (!('nftSalesEarningsUsdt' in d) || (d.nftSalesEarningsUsdt is number && d.nftSalesEarningsUsdt >= 0 && d.nftSalesEarningsUsdt <= 10000000)) &&
+        d.get('pinHash', '').size() <= 128 &&
+        d.get('totalDepositedUsd', 0) >= 0 &&
+        d.get('depositCount', 0) >= 0 &&
+        d.get('totalWithdrawnUsd', 0) >= 0 &&
+        d.get('withdrawalCount', 0) >= 0 &&
+        d.get('referralEarningsUsdt', 0) >= 0 &&
+        d.get('nftSalesEarningsUsdt', 0) >= 0 &&
+        d.get('lastWithdrawalDay', 0) >= 0 &&
+        d.get('lastWithdrawalAtMillis', 0) >= 0 &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
         d.updatedAt is timestamp && d.updatedAt <= request.time;
     }
@@ -100,6 +99,8 @@ service cloud.firestore {
         d.get('withdrawalCount', 0) == 0 &&
         d.get('referralEarningsUsdt', 0) <= 50 &&
         d.get('nftSalesEarningsUsdt', 0) == 0 &&
+        d.get('lastWithdrawalDay', 0) == 0 &&
+        d.get('lastWithdrawalAtMillis', 0) == 0 &&
         d.get('referredByCode', '') != d.referralCode;
     }
 
@@ -112,10 +113,11 @@ service cloud.firestore {
       let prevWdCount = ext.get('withdrawalCount', 0);
       let nextWdCount = inc.get('withdrawalCount', 0);
       let isFirstRef = prevRef == '' && nextRef != '' && nextRef != ext.referralCode;
-      return !inc.diff(ext).affectedKeys().hasAny([
-          'userId', 'createdAt', 'referralCode', 'invitedCount', 'activeTradersCount',
-          'totalDepositedUsd', 'depositCount'
-        ]) &&
+      return inc.referralCode == ext.referralCode &&
+        inc.invitedCount == ext.invitedCount &&
+        inc.activeTradersCount == ext.activeTradersCount &&
+        inc.get('totalDepositedUsd', 0) == ext.get('totalDepositedUsd', 0) &&
+        inc.get('depositCount', 0) == ext.get('depositCount', 0) &&
         matchesAuthEmailIfPresent(inc) &&
         inc.ethBalance <= ext.ethBalance &&
         inc.maticBalance <= ext.maticBalance &&
@@ -129,12 +131,14 @@ service cloud.firestore {
         inc.novaPoints <= ext.novaPoints + 5000 &&
         inc.get('nftSalesEarningsUsdt', 0) <= ext.get('nftSalesEarningsUsdt', 0) + 100000 &&
         inc.get('totalWithdrawnUsd', 0) >= ext.get('totalWithdrawnUsd', 0) &&
+        inc.get('lastWithdrawalDay', 0) >= ext.get('lastWithdrawalDay', 0) &&
+        inc.get('lastWithdrawalAtMillis', 0) >= ext.get('lastWithdrawalAtMillis', 0) &&
         nextWdCount >= prevWdCount &&
         nextWdCount <= prevWdCount + 1;
     }
 
     function isValidAdminUserUpdate(inc, ext) {
-      return !inc.diff(ext).affectedKeys().hasAny(['userId', 'createdAt']);
+      return inc.userId == ext.userId && inc.createdAt == ext.createdAt;
     }
 
     function isValidAppInstall(data) {
@@ -265,7 +269,7 @@ service cloud.firestore {
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
           'biometricEnabled', 'pinHash',
           'totalDepositedUsd', 'depositCount', 'totalWithdrawnUsd', 'withdrawalCount',
-          'referralEarningsUsdt', 'nftSalesEarningsUsdt',
+          'referralEarningsUsdt', 'nftSalesEarningsUsdt', 'lastWithdrawalDay', 'lastWithdrawalAtMillis',
           'createdAt', 'updatedAt'
         ]) &&
         isValidUserProfile(request.resource.data) &&
@@ -289,8 +293,9 @@ service cloud.firestore {
         allow create: if isValidId(txId) &&
           isOwner(userId) &&
           incoming().userId == request.auth.uid &&
-          // Customers can ONLY submit DEPOSIT transactions as PENDING; Admin verifies & confirms
+          // Customers can ONLY submit DEPOSIT and WITHDRAW transactions as PENDING; Admin verifies & approves
           (incoming().txType != 'DEPOSIT' || incoming().status == 'PENDING' || isAdmin()) &&
+          (incoming().txType != 'WITHDRAW' || incoming().status == 'PENDING' || isAdmin()) &&
           incoming().keys().hasAll([
             'userId', 'txType', 'title', 'amount', 'currency',
             'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'status', 'createdAt'
