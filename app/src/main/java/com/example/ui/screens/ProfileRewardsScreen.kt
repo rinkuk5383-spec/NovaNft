@@ -296,13 +296,9 @@ fun ProfileRewardsScreen(
                     val referCode = profile?.referralCode ?: "LUNA0000"
                     val configuredApkUrl = masterSettings.apkDownloadUrl.trim()
                     val referDownloadLink = remember(configuredApkUrl, referCode) {
-                        if (configuredApkUrl.isNotBlank()) {
-                            if (configuredApkUrl.endsWith(".apk", ignoreCase = true)) {
-                                configuredApkUrl
-                            } else {
-                                val separator = if (configuredApkUrl.contains("?")) "&" else "?"
-                                "$configuredApkUrl${separator}ref=$referCode"
-                            }
+                        if (configuredApkUrl.isNotBlank() && !configuredApkUrl.endsWith(".apk", ignoreCase = true)) {
+                            val separator = if (configuredApkUrl.contains("?")) "&" else "?"
+                            "$configuredApkUrl${separator}ref=$referCode"
                         } else {
                             "$APP_REFER_DOWNLOAD_BASE_URL$referCode"
                         }
@@ -556,7 +552,7 @@ fun ProfileRewardsScreen(
         // In-App Auto-Updater & Version Status Card
         item {
             val hasUpdate = masterSettings.latestAppVersionCode > BuildConfig.VERSION_CODE
-            val updateUrl = masterSettings.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" }
+            val updateUrl = masterSettings.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
             Surface(
                 color = ObsidianCard,
                 shape = RoundedCornerShape(20.dp),

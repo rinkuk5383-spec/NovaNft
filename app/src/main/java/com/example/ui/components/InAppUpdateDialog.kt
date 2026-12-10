@@ -50,7 +50,7 @@ fun InAppUpdateDialog(
     onDownloadFailed: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val downloadUrl = settings.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" }
+    val downloadUrl = settings.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
     val isMandatory = settings.forceUpdateRequired
 
     AlertDialog(

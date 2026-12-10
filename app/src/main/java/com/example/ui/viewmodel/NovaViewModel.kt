@@ -704,16 +704,15 @@ class NovaViewModel(
     fun applyReferralCode(profile: UserProfile, code: String) {
         if (!checkAllowed(masterSettings.value.referralsEnabled, "Referral Program")) return
         viewModelScope.launch {
-            val bonus = platformConfig.value.referralBonusPoints
             val cfg = masterSettings.value
             val result = if (isCloudBacked) {
-                repository!!.applyReferralCode(profile, code, bonus, cfg.referralWelcomeBonusUsdt)
+                repository!!.applyReferralCode(profile, code, 0L, cfg.referralWelcomeBonusUsdt)
             } else {
                 localStore.applyReferralCode(
                     uid = currentUserId,
                     profile = profile,
                     code = code,
-                    bonusPoints = bonus,
+                    bonusPoints = 0L,
                     welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
                     referrerBonusUsdt = cfg.referrerInviteBonusUsdt
                 )

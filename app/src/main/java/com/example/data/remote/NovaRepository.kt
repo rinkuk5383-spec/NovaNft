@@ -186,7 +186,7 @@ class NovaRepository(
                     ?: user.displayName?.takeIf { it.isNotBlank() }
                     ?: user.email?.substringBefore("@")
                     ?: "Luna Collector").take(60)
-                val initialPoints = if (cleanRef != null) 1250L else 1000L
+                val initialPoints = 0L
                 val initialRefUsdt = if (cleanRef != null) 20.0 else 0.0
                 val verifiedGoogleEmail = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.take(120)
                 val payload = mapOf(
@@ -1014,7 +1014,7 @@ class NovaRepository(
     suspend fun applyReferralCode(
         profile: UserProfile,
         code: String,
-        bonusPoints: Long,
+        @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
         welcomeBonusUsdt: Double = 20.0
     ): Result<Unit> {
         val path = "users/${profile.userId}"
@@ -1029,7 +1029,6 @@ class NovaRepository(
             db.collection("users").document(uid).update(
                 mapOf(
                     "referredByCode" to cleanCode,
-                    "novaPoints" to FieldValue.increment(bonusPoints),
                     "referralEarningsUsdt" to (profile.referralEarningsUsdt + referralUsdtReward),
                     "commissionEarnedEth" to (profile.commissionEarnedEth + referralUsdtReward),
                     "updatedAt" to FieldValue.serverTimestamp()

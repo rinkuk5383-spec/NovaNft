@@ -577,7 +577,7 @@ fun AdminAppControlTab(
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
                         reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
                         stake30dDailyYieldPercent = stake30dDailyInput.toDoubleOrNull() ?: draft.stake30dDailyYieldPercent,
-                        apkDownloadUrl = draft.apkDownloadUrl.trim().ifBlank { "https://lunanft-official.netlify.app" },
+                        apkDownloadUrl = draft.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
                         latestAppVersionCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode).coerceAtLeast(1),
                         latestAppVersionName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }
                     )

@@ -1592,8 +1592,8 @@ private fun AdminOverviewAndRulesTab(
                     Button(
                         onClick = {
                             onUpdateConfig(
-                                commissionText.toDoubleOrNull() ?: 2.5,
-                                referralBonusText.toLongOrNull() ?: 250L,
+                                commissionText.toDoubleOrNull() ?: 0.0,
+                                referralBonusText.toLongOrNull() ?: 0L,
                                 checkInText.toLongOrNull() ?: 50L,
                                 bannerText
                             )

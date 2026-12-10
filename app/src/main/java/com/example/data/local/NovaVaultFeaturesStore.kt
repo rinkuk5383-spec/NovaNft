@@ -832,12 +832,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
-                apkDownloadUrl = o.optString("apkDownloadUrl", "https://lunanft-official.netlify.app").ifBlank { "https://lunanft-official.netlify.app" },
-                latestAppVersionCode = o.optInt("latestAppVersionCode", 2).coerceAtLeast(1),
-                latestAppVersionName = o.optString("latestAppVersionName", "2.0").ifBlank { "2.0" },
+                apkDownloadUrl = o.optString("apkDownloadUrl", "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk")
+                    .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 3).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "2.1").ifBlank { "2.1" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "Production v2.0: $20 USDT referral bonus, 1 NFT/day Reserve & Sell (+3% USDT), 30-Day 5%/day staking with auto-sell, and hardened server security."
+                    "v2.1 Update: Zero fee on NFT Reserve & Sell (full profit), zero USDT withdrawal fee, USDT-only referral bonus, and instant deposit/withdrawal approval tracking."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,

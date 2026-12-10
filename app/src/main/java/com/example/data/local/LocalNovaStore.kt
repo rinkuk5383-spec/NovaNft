@@ -162,7 +162,6 @@ class LocalNovaStore private constructor(context: Context) {
 
         val uid = "otp_${shortHash("$cleanEmail:${System.currentTimeMillis()}")}"
         val now = Timestamp.now()
-        val bonusPoints = if (cleanRef != null) _platformConfig.value.referralBonusPoints else 0L
         val profile = UserProfile(
             id = uid,
             userId = uid,
@@ -179,7 +178,7 @@ class LocalNovaStore private constructor(context: Context) {
             bnbBalance = 0.0,
             solBalance = 0.0,
             usdcBalance = 0.0,
-            novaPoints = 1000L + bonusPoints,
+            novaPoints = 0L,
             referralCode = NovaCatalog.generateReferralCode(uid),
             referredByCode = cleanRef,
             invitedCount = 0L,
@@ -194,17 +193,6 @@ class LocalNovaStore private constructor(context: Context) {
         )
 
         val updatedUsers = _users.value.toMutableList()
-        if (cleanRef != null) {
-            val inviterIdx = updatedUsers.indexOfFirst { it.referralCode.equals(cleanRef, ignoreCase = true) }
-            if (inviterIdx >= 0) {
-                val inviter = updatedUsers[inviterIdx]
-                updatedUsers[inviterIdx] = inviter.copy(
-                    invitedCount = inviter.invitedCount + 1L,
-                    novaPoints = inviter.novaPoints + _platformConfig.value.referralBonusPoints,
-                    updatedAt = now
-                )
-            }
-        }
         updatedUsers.add(0, profile)
         _users.value = updatedUsers
         _activeLocalUserId.value = uid
@@ -241,7 +229,7 @@ class LocalNovaStore private constructor(context: Context) {
         }
         _installs.value = installsList
 
-        if (bonusPoints > 0L) {
+        if (cleanRef != null) {
             val welcomeReferralUsdt = 20.0
             updateUserLocked(uid) {
                 it.copy(
@@ -1149,7 +1137,7 @@ class LocalNovaStore private constructor(context: Context) {
         uid: String,
         profile: UserProfile,
         code: String,
-        bonusPoints: Long,
+        @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
         welcomeBonusUsdt: Double = 20.0,
         referrerBonusUsdt: Double = 20.0
     ): Result<Unit> = synchronized(lock) {
@@ -1162,7 +1150,6 @@ class LocalNovaStore private constructor(context: Context) {
         updateUserLocked(uid) {
             it.copy(
                 referredByCode = cleanCode,
-                novaPoints = it.novaPoints + bonusPoints,
                 referralEarningsUsdt = it.referralEarningsUsdt + referralUsdtReward,
                 commissionEarnedEth = it.commissionEarnedEth + referralUsdtReward,
                 updatedAt = now
@@ -1616,7 +1603,7 @@ class LocalNovaStore private constructor(context: Context) {
                     bnbBalance = o.optDouble("bnbBalance", 0.0),
                     solBalance = o.optDouble("solBalance", 0.0),
                     usdcBalance = o.optDouble("usdcBalance", 0.0),
-                    novaPoints = o.optLong("novaPoints", 1000L),
+                    novaPoints = o.optLong("novaPoints", 0L),
                     referralCode = o.optString("referralCode", "LUNA1000"),
                     referredByCode = o.optString("referredByCode").takeIf { it.isNotBlank() },
                     invitedCount = o.optLong("invitedCount", 0L),
@@ -1853,7 +1840,7 @@ class LocalNovaStore private constructor(context: Context) {
                 id = "marketplace",
                 publicConfig = true,
                 commissionPercent = o.optDouble("commissionPercent", 0.0),
-                referralBonusPoints = o.optLong("referralBonusPoints", 250L),
+                referralBonusPoints = o.optLong("referralBonusPoints", 0L),
                 dailyCheckInPoints = o.optLong("dailyCheckInPoints", 50L),
                 featuredBannerTitle = o.optString("featuredBannerTitle", "Genesis Nebula Drop")
             )
