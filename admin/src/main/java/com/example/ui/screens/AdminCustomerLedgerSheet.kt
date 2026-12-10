@@ -19,12 +19,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,8 +118,11 @@ fun AdminCustomerLedgerSheet(
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit = { _, _, _, _, _ -> },
     onInspectNftGraph: (NftItem) -> Unit = {},
     onDeleteNft: (NftItem) -> Unit = {},
+    onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     val directTxs = (directTransactionsState as? com.example.data.model.UiState.Success)?.data.orEmpty()
     val customerTxs = remember(customer.userId, allTransactions, directTxs) {
         (directTxs + allTransactions.filter { it.userId == customer.userId })
@@ -435,51 +445,164 @@ fun AdminCustomerLedgerSheet(
                             "BID" -> AmberGold
                             else -> NeonCyan
                         }
+                        val statusColor = when (tx.status.uppercase()) {
+                            "PENDING" -> AmberGold
+                            "REJECTED" -> CoralCrimson
+                            else -> AcidMint
+                        }
                         val timeStr = tx.createdAt?.toDate()?.let { dateFormatter.format(it) } ?: ""
                         Surface(
                             color = ObsidianVoid,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, ObsidianBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                                .border(
+                                    width = if (tx.status == "PENDING" || tx.txType == "WITHDRAW") 1.25.dp else 1.dp,
+                                    color = if (tx.status == "PENDING") AmberGold.copy(alpha = 0.75f) else ObsidianBorder.copy(alpha = 0.7f),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.padding(10.dp)
                             ) {
-                                Surface(
-                                    color = accent.copy(alpha = 0.16f),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = tx.txType,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = accent,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
-                                    )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(
+                                        color = accent.copy(alpha = 0.16f),
+                                        shape = RoundedCornerShape(6.dp)
+                                    ) {
+                                        Text(
+                                            text = tx.txType,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = accent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            tx.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "${tx.counterpartyAddress.take(24)} • $timeStr",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            "${"%.2f".format(tx.amount)} ${tx.currency}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = accent
+                                        )
+                                        Text(
+                                            tx.status,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = statusColor
+                                        )
+                                    }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tx.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        "${tx.counterpartyAddress.take(24)} • $timeStr",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = TextMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                if (tx.txType == "DEPOSIT") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                        if (tx.status != "CONFIRMED") {
+                                            Button(
+                                                onClick = { onReviewDeposit(tx, "CONFIRMED") },
+                                                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_approve_deposit_${tx.id}")
+                                            ) {
+                                                Text("Approve", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "PENDING") {
+                                            OutlinedButton(
+                                                onClick = { onReviewDeposit(tx, "PENDING") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_pending_deposit_${tx.id}")
+                                            ) {
+                                                Text("Pending", color = AmberGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "REJECTED") {
+                                            OutlinedButton(
+                                                onClick = { onReviewDeposit(tx, "REJECTED") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(0.85f)
+                                                    .testTag("ledger_reject_deposit_${tx.id}")
+                                            ) {
+                                                Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
                                 }
-                                Text(
-                                    "${"%.2f".format(tx.amount)} ${tx.currency}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = accent
-                                )
+                                if (tx.txType == "WITHDRAW") {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("USDT Address", tx.counterpartyAddress))
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy withdrawal address", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                        }
+                                        if (tx.status != "CONFIRMED") {
+                                            Button(
+                                                onClick = { onReviewWithdrawal(tx, "CONFIRMED") },
+                                                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_approve_withdraw_${tx.id}")
+                                            ) {
+                                                Text("Approve", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "PENDING") {
+                                            OutlinedButton(
+                                                onClick = { onReviewWithdrawal(tx, "PENDING") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_pending_withdraw_${tx.id}")
+                                            ) {
+                                                Text("Pending", color = AmberGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "REJECTED") {
+                                            OutlinedButton(
+                                                onClick = { onReviewWithdrawal(tx, "REJECTED") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(0.95f)
+                                                    .testTag("ledger_reject_withdraw_${tx.id}")
+                                            ) {
+                                                Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

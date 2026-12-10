@@ -630,7 +630,7 @@ class NovaViewModel(
                 )
             }
             result.onSuccess {
-                _statusMessage.value = "USDT withdrawal processed: ${"%,.2f".format(amount)} USDT to ${destination.take(14)}"
+                _statusMessage.value = "Withdrawal request submitted (${"%,.2f".format(amount)} USDT to ${destination.take(14)}). Waiting for Admin approval."
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false

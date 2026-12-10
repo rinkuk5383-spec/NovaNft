@@ -200,11 +200,19 @@ private fun AdminDashboardHost(
     LaunchedEffect(transactionsState) {
         val txs = (transactionsState as? UiState.Success)?.data ?: return@LaunchedEffect
         val pendingDeposits = txs.filter { it.txType == "DEPOSIT" && it.status == "PENDING" }
-        val newlyArrived = AdminDepositNotifier.notifyNewPendingDeposits(context, pendingDeposits)
-        if (newlyArrived.isNotEmpty()) {
-            val latest = newlyArrived.first()
+        val newlyArrivedDeposits = AdminDepositNotifier.notifyNewPendingDeposits(context, pendingDeposits)
+        if (newlyArrivedDeposits.isNotEmpty()) {
+            val latest = newlyArrivedDeposits.first()
             snackbarHostState.showSnackbar(
                 "New USDT Deposit Alert: +${"%,.2f".format(latest.amount)} ${latest.currency.ifBlank { "USDT" }} waiting for approval!"
+            )
+        }
+        val pendingWithdrawals = txs.filter { it.txType == "WITHDRAW" && it.status == "PENDING" }
+        val newlyArrivedWithdrawals = AdminDepositNotifier.notifyNewPendingWithdrawals(context, pendingWithdrawals)
+        if (newlyArrivedWithdrawals.isNotEmpty()) {
+            val latest = newlyArrivedWithdrawals.first()
+            snackbarHostState.showSnackbar(
+                "New USDT Withdrawal Request: ${"%,.2f".format(latest.amount)} ${latest.currency.ifBlank { "USDT" }} waiting for approval!"
             )
         }
     }
@@ -275,6 +283,7 @@ private fun AdminDashboardHost(
             onAdjustUserUsdt = viewModel::adjustUserUsdt,
             onAdjustUserEarnings = viewModel::adjustUserEarnings,
             onReviewDeposit = viewModel::reviewDeposit,
+            onReviewWithdrawal = viewModel::reviewWithdrawal,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,

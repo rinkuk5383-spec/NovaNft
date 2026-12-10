@@ -303,7 +303,7 @@ service cloud.firestore {
         allow update: if isValidId(txId) &&
           isAdmin() &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
-          incoming().status in ['CONFIRMED', 'REJECTED'];
+          incoming().status in ['CONFIRMED', 'PENDING', 'REJECTED'];
         allow delete: if false;
       }
 

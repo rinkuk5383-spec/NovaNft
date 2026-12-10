@@ -39,8 +39,12 @@ import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.CheckCircle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Edit
@@ -84,6 +88,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -198,7 +203,8 @@ fun AdminDashboardScreen(
     onAdjustUserPoints: (userId: String, newPoints: Long) -> Unit,
     onAdjustUserUsdt: (userId: String, newUsdtBalance: Double) -> Unit = { _, _ -> },
     onAdjustUserEarnings: (userId: String, referralUsdt: Double, nftSalesUsdt: Double) -> Unit = { _, _, _ -> },
-    onReviewDeposit: (tx: WalletTransaction, approve: Boolean) -> Unit = { _, _ -> },
+    onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit,
@@ -240,6 +246,9 @@ fun AdminDashboardScreen(
     val pendingDeposits = remember(transactions) {
         transactions.filter { it.txType == "DEPOSIT" && it.status == "PENDING" }
     }
+    val pendingWithdrawals = remember(transactions) {
+        transactions.filter { it.txType == "WITHDRAW" && it.status == "PENDING" }
+    }
     val multiAccountDevices = remember(installs) {
         installs
             .filter { it.installId.isNotBlank() && !it.userId.isNullOrBlank() }
@@ -250,7 +259,7 @@ fun AdminDashboardScreen(
 
     val summary = remember(users, remoteNfts, transactions, installs, allReservations, allStakes) {
         val depositTxs = transactions.filter { it.txType == "DEPOSIT" && it.status == "CONFIRMED" }
-        val withdrawTxs = transactions.filter { it.txType == "WITHDRAW" }
+        val withdrawTxs = transactions.filter { it.txType == "WITHDRAW" && it.status == "CONFIRMED" }
 
         val depositorIds = (
             users.filter { it.depositCount > 0L || it.totalDepositedUsd > 0.0 }.map { it.userId } +
@@ -435,6 +444,60 @@ fun AdminDashboardScreen(
             }
         }
 
+        if (pendingWithdrawals.isNotEmpty()) {
+            val latestWithdrawal = pendingWithdrawals.first()
+            Surface(
+                color = CoralCrimson.copy(alpha = 0.16f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, CoralCrimson.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .clickable { navigateToTab(6) }
+                    .testTag("admin_pending_withdrawal_alert_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                        contentDescription = "Pending USDT Withdrawal Alert",
+                        tint = CoralCrimson,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${pendingWithdrawals.size} Pending USDT Withdrawal Request(s)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = CoralCrimson,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Latest: ${"%,.2f".format(latestWithdrawal.amount)} USDT to ${latestWithdrawal.counterpartyAddress.take(18)} • Tap to approve or reject",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = CoralCrimson,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Review",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianVoid,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         if (multiAccountDevices.isNotEmpty()) {
             val totalMultiProfiles = multiAccountDevices.values.sumOf { it.size }
             Surface(
@@ -500,7 +563,10 @@ fun AdminDashboardScreen(
                     3 -> " (${remoteNfts.size})"
                     4 -> " (${users.size})"
                     5 -> " (${allReservations.size + allStakes.size})"
-                    6 -> if (pendingDeposits.isNotEmpty()) " (${pendingDeposits.size} Pending)" else " (${transactions.size})"
+                    6 -> {
+                        val pendingTotal = pendingDeposits.size + pendingWithdrawals.size
+                        if (pendingTotal > 0) " ($pendingTotal Pending)" else " (${transactions.size})"
+                    }
                     7 -> " (${NftArtVaultCatalog.allVaultArtTemplates.size})"
                     else -> ""
                 }
@@ -539,6 +605,7 @@ fun AdminDashboardScreen(
                         liveNfts = remoteNfts,
                         announcements = announcements,
                         pendingDeposits = pendingDeposits,
+                        pendingWithdrawals = pendingWithdrawals,
                         users = users,
                         transactions = transactions,
                         onOpenCustomerLedger = { customer ->
@@ -546,6 +613,7 @@ fun AdminDashboardScreen(
                             onSelectCustomerLedger(customer.userId)
                         },
                         onReviewDeposit = onReviewDeposit,
+                        onReviewWithdrawal = onReviewWithdrawal,
                         onOpenCreateNft = { showCreateNftSheet = true },
                         onJumpToTab = { navigateToTab(it) },
                         onUpdateConfig = onUpdateConfig,
@@ -614,7 +682,8 @@ fun AdminDashboardScreen(
                     6 -> AdminTransactionsTab(
                         transactionsState = transactionsState,
                         users = users,
-                        onReviewDeposit = onReviewDeposit
+                        onReviewDeposit = onReviewDeposit,
+                        onReviewWithdrawal = onReviewWithdrawal
                     )
                     7 -> AdminNftVaultTab(
                         liveNfts = remoteNfts,
@@ -652,6 +721,8 @@ fun AdminDashboardScreen(
             onModerateNft = onModerateNft,
             onInspectNftGraph = { graphInspectNft = it },
             onDeleteNft = { deletingNft = it },
+            onReviewDeposit = onReviewDeposit,
+            onReviewWithdrawal = onReviewWithdrawal,
             onDismiss = {
                 ledgerUser = null
                 onSelectCustomerLedger(null)
@@ -944,10 +1015,12 @@ private fun AdminOverviewAndRulesTab(
     liveNfts: List<NftItem>,
     announcements: List<PlatformAnnouncement>,
     pendingDeposits: List<WalletTransaction>,
+    pendingWithdrawals: List<WalletTransaction>,
     users: List<UserProfile>,
     transactions: List<WalletTransaction>,
     onOpenCustomerLedger: (UserProfile) -> Unit,
-    onReviewDeposit: (tx: WalletTransaction, approve: Boolean) -> Unit,
+    onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit,
+    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit,
     onOpenCreateNft: () -> Unit,
     onJumpToTab: (Int) -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
@@ -1224,7 +1297,7 @@ private fun AdminOverviewAndRulesTab(
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         Button(
-                                            onClick = { onReviewDeposit(tx, true) },
+                                            onClick = { onReviewDeposit(tx, "CONFIRMED") },
                                             colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
@@ -1234,13 +1307,113 @@ private fun AdminOverviewAndRulesTab(
                                             Text("Approve (+USDT)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
                                         }
                                         OutlinedButton(
-                                            onClick = { onReviewDeposit(tx, false) },
+                                            onClick = { onReviewDeposit(tx, "REJECTED") },
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
                                                 .weight(0.75f)
                                                 .testTag("reject_deposit_${tx.id}")
                                         ) {
                                             Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pendingWithdrawals.isNotEmpty()) {
+            item {
+                val context = LocalContext.current
+                val userById = remember(users) { users.associateBy { it.userId } }
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.5.dp, CoralCrimson.copy(alpha = 0.78f), RoundedCornerShape(18.dp))
+                        .testTag("admin_pending_withdrawals_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Pending USDT Withdrawal Approvals (${pendingWithdrawals.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = CoralCrimson
+                            )
+                            TextButton(onClick = { onJumpToTab(6) }) {
+                                Text("View All →", color = NeonCyan)
+                            }
+                        }
+                        pendingWithdrawals.take(5).forEach { tx ->
+                            val customerName = userById[tx.userId]?.displayName ?: tx.userId.take(12)
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(customerName, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    "${tx.chain} • ${tx.counterpartyAddress}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                        cm.setPrimaryClip(ClipData.newPlainText("USDT Address", tx.counterpartyAddress))
+                                                    }
+                                                ) {
+                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy withdrawal address", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "-${"%,.2f".format(tx.amount)} USDT",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = CoralCrimson
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { onReviewWithdrawal(tx, "CONFIRMED") },
+                                            colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("approve_withdrawal_${tx.id}")
+                                        ) {
+                                            Text("Approve (Paid)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onReviewWithdrawal(tx, "REJECTED") },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(0.95f)
+                                                .testTag("reject_withdrawal_${tx.id}")
+                                        ) {
+                                            Text("Reject & Refund", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
@@ -2501,8 +2674,10 @@ private fun AdminNftsTab(
 private fun AdminTransactionsTab(
     transactionsState: UiState<List<WalletTransaction>>,
     users: List<UserProfile>,
-    onReviewDeposit: (tx: WalletTransaction, approve: Boolean) -> Unit
+    onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit,
+    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit
 ) {
+    val context = LocalContext.current
     var txTypeFilter by remember { mutableStateOf("All") }
     val userMap = remember(users) { users.associateBy { it.userId } }
 
@@ -2623,26 +2798,113 @@ private fun AdminTransactionsTab(
                                             Text(tx.status, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = statusColor)
                                         }
                                     }
-                                    if (tx.txType == "DEPOSIT" && tx.status == "PENDING") {
+                                    if (tx.txType == "DEPOSIT") {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                                            Button(
-                                                onClick = { onReviewDeposit(tx, true) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("tx_approve_deposit_${tx.id}")
-                                            ) {
-                                                Text("Approve (+${"%,.2f".format(tx.amount)} USDT)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                            if (tx.status != "CONFIRMED") {
+                                                Button(
+                                                    onClick = { onReviewDeposit(tx, "CONFIRMED") },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_approve_deposit_${tx.id}")
+                                                ) {
+                                                    Text("Approve (+USDT)", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
                                             }
-                                            OutlinedButton(
-                                                onClick = { onReviewDeposit(tx, false) },
-                                                shape = RoundedCornerShape(10.dp),
-                                                modifier = Modifier
-                                                    .weight(0.65f)
-                                                    .testTag("tx_reject_deposit_${tx.id}")
+                                            if (tx.status != "PENDING") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewDeposit(tx, "PENDING") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_pending_deposit_${tx.id}")
+                                                ) {
+                                                    Text("Mark Pending", color = AmberGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (tx.status != "REJECTED") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewDeposit(tx, "REJECTED") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(0.8f)
+                                                        .testTag("tx_reject_deposit_${tx.id}")
+                                                ) {
+                                                    Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if (tx.txType == "WITHDRAW") {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = "Payout Wallet (${tx.chain}): ${tx.counterpartyAddress}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NeonCyan,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    cm.setPrimaryClip(ClipData.newPlainText("USDT Address", tx.counterpartyAddress))
+                                                },
+                                                modifier = Modifier.testTag("tx_copy_withdraw_addr_${tx.id}")
                                             ) {
-                                                Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ContentCopy,
+                                                    contentDescription = "Copy withdrawal wallet address",
+                                                    tint = NeonCyan,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            if (tx.status != "CONFIRMED") {
+                                                Button(
+                                                    onClick = { onReviewWithdrawal(tx, "CONFIRMED") },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_approve_withdraw_${tx.id}")
+                                                ) {
+                                                    Text("Approve", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (tx.status != "PENDING") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewWithdrawal(tx, "PENDING") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_pending_withdraw_${tx.id}")
+                                                ) {
+                                                    Text("Mark Pending", color = AmberGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (tx.status != "REJECTED") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewWithdrawal(tx, "REJECTED") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_reject_withdraw_${tx.id}")
+                                                ) {
+                                                    Text("Reject & Refund", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                                }
                                             }
                                         }
                                     }

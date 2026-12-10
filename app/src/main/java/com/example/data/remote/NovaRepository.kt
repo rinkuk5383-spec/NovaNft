@@ -902,8 +902,6 @@ class NovaRepository(
                 mapOf(
                     "nftSalesEarningsUsdt" to newSalesEarnings,
                     "referralEarningsUsdt" to newReferralEarnings,
-                    "totalWithdrawnUsd" to (profile.totalWithdrawnUsd + amount),
-                    "withdrawalCount" to (profile.withdrawalCount + 1L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -911,13 +909,14 @@ class NovaRepository(
             recordTransactionInternal(
                 uid = uid,
                 txType = "WITHDRAW",
-                title = "Withdrew Earnings ${"%.2f".format(amount)} USDT ($chain)",
+                title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
                 amount = amount,
                 currency = "USDT",
                 gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
                 chain = chain,
                 counterpartyAddress = cleanDest,
-                nftId = null
+                nftId = null,
+                status = "PENDING"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1634,31 +1633,104 @@ class NovaRepository(
         }
     }
 
-    suspend fun adminReviewDeposit(tx: WalletTransaction, approve: Boolean): Result<Double> {
+    suspend fun adminReviewDeposit(tx: WalletTransaction, targetStatus: String): Result<Double> {
         val txPath = "users/${tx.userId}/transactions/${tx.id}"
         return try {
             requireUserId()
             require(tx.txType == "DEPOSIT") { "Only deposit transactions can be reviewed." }
-            require(tx.status == "PENDING") { "Deposit request is already ${tx.status}." }
-            val txRef = db.collection("users").document(tx.userId).collection("transactions").document(tx.id)
-            val nextStatus = if (approve) "CONFIRMED" else "REJECTED"
-            txRef.update(mapOf("status" to nextStatus)).await()
+            val normalizedTarget = targetStatus.uppercase()
+            require(normalizedTarget in listOf("CONFIRMED", "PENDING", "REJECTED")) {
+                "Unsupported deposit status: $targetStatus"
+            }
+            val currentStatus = tx.status.uppercase()
+            if (currentStatus == normalizedTarget) {
+                return Result.success(tx.amount)
+            }
 
-            if (approve) {
+            val txRef = db.collection("users").document(tx.userId).collection("transactions").document(tx.id)
+            txRef.update(mapOf("status" to normalizedTarget)).await()
+
+            val shouldCredit = currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED"
+            val shouldReverseCredit = currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED"
+            if (shouldCredit || shouldReverseCredit) {
                 val userRef = db.collection("users").document(tx.userId)
                 val userSnap = userRef.get().await()
                 val curBal = userSnap.getDouble("usdcBalance") ?: 0.0
                 val curDep = userSnap.getDouble("totalDepositedUsd") ?: 0.0
                 val curCount = userSnap.getLong("depositCount") ?: 0L
+                val nextBal = if (shouldCredit) curBal + tx.amount else (curBal - tx.amount).coerceAtLeast(0.0)
+                val nextDep = if (shouldCredit) curDep + tx.amount else (curDep - tx.amount).coerceAtLeast(0.0)
+                val nextCount = if (shouldCredit) curCount + 1L else (curCount - 1L).coerceAtLeast(0L)
                 userRef.update(
                     mapOf(
-                        "usdcBalance" to (curBal + tx.amount),
-                        "totalDepositedUsd" to (curDep + tx.amount),
-                        "depositCount" to (curCount + 1L),
+                        "usdcBalance" to nextBal,
+                        "totalDepositedUsd" to nextDep,
+                        "depositCount" to nextCount,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
             }
+            Result.success(tx.amount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, txPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminReviewWithdrawal(tx: WalletTransaction, targetStatus: String): Result<Double> {
+        val txPath = "users/${tx.userId}/transactions/${tx.id}"
+        return try {
+            requireUserId()
+            require(tx.txType == "WITHDRAW") { "Only withdrawal transactions can be reviewed." }
+            val normalizedTarget = targetStatus.uppercase()
+            require(normalizedTarget in listOf("CONFIRMED", "PENDING", "REJECTED")) {
+                "Unsupported withdrawal status: $targetStatus"
+            }
+            val currentStatus = tx.status.uppercase()
+            if (currentStatus == normalizedTarget) {
+                return Result.success(tx.amount)
+            }
+
+            val txRef = db.collection("users").document(tx.userId).collection("transactions").document(tx.id)
+            txRef.update(mapOf("status" to normalizedTarget)).await()
+
+            val userRef = db.collection("users").document(tx.userId)
+            val userSnap = userRef.get().await()
+            val curSalesEarnings = userSnap.getDouble("nftSalesEarningsUsdt") ?: 0.0
+            val curWithdrawnUsd = userSnap.getDouble("totalWithdrawnUsd") ?: 0.0
+            val curWithdrawCount = userSnap.getLong("withdrawalCount") ?: 0L
+
+            var nextSalesEarnings = curSalesEarnings
+            var nextWithdrawnUsd = curWithdrawnUsd
+            var nextWithdrawCount = curWithdrawCount
+
+            // Adjust withdrawn stats when moving into/out of CONFIRMED
+            if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED") {
+                nextWithdrawnUsd = curWithdrawnUsd + tx.amount
+                nextWithdrawCount = curWithdrawCount + 1L
+            } else if (currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED") {
+                nextWithdrawnUsd = (curWithdrawnUsd - tx.amount).coerceAtLeast(0.0)
+                nextWithdrawCount = (curWithdrawCount - 1L).coerceAtLeast(0L)
+            }
+
+            // Refund held earnings on REJECTED, or re-hold if re-opening a REJECTED withdrawal
+            if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
+                nextSalesEarnings = curSalesEarnings + tx.amount
+            } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
+                nextSalesEarnings = (curSalesEarnings - tx.amount).coerceAtLeast(0.0)
+            }
+
+            userRef.update(
+                mapOf(
+                    "nftSalesEarningsUsdt" to nextSalesEarnings,
+                    "totalWithdrawnUsd" to nextWithdrawnUsd,
+                    "withdrawalCount" to nextWithdrawCount,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
             Result.success(tx.amount)
         } catch (e: CancellationException) {
             throw e

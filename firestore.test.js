@@ -540,6 +540,43 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
       status: "CONFIRMED",
     })
   );
+
+  // Security: customer submits PENDING withdrawal; customer cannot self-approve; admin can Approve, Mark Pending, or Reject
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_pending_1").set({
+      userId: ALICE_UID,
+      txType: "WITHDRAW",
+      title: "Withdrawal Request: 120.00 USDT (TRC20)",
+      amount: 120.0,
+      currency: "USDT",
+      gasFee: 1.0,
+      chain: "TRC20 (Tron)",
+      counterpartyAddress: "TX9WithdrawWallet1234567890",
+      txHash: "0xwdpend1234",
+      status: "PENDING",
+      createdAt: past,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_pending_1").update({
+      status: "PENDING",
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_wd_pending_1").update({
+      status: "REJECTED",
+    })
+  );
 });
 
 test("Hardened server defenses: anti-self-mint, email binding, referral lock, audit preservation, device ID lock", async () => {

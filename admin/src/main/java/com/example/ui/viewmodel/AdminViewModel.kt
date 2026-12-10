@@ -445,21 +445,42 @@ class AdminViewModel(
         }
     }
 
-    fun reviewDeposit(tx: WalletTransaction, approve: Boolean) {
+    fun reviewDeposit(tx: WalletTransaction, targetStatus: String) {
         viewModelScope.launch {
+            val normalized = targetStatus.uppercase()
             val res = if (isCloudAdmin && repository != null) {
-                repository.adminReviewDeposit(tx, approve)
+                repository.adminReviewDeposit(tx, normalized)
             } else {
-                localStore.adminReviewDeposit(tx.id, approve)
+                localStore.adminReviewDeposit(tx.id, normalized)
             }
-            res.onSuccess { creditedUsdt ->
-                _statusMessage.value = if (approve) {
-                    "Deposit approved! +${"%,.2f".format(creditedUsdt)} USDT credited to customer"
-                } else {
-                    "Deposit request rejected"
+            res.onSuccess { amountUsdt ->
+                _statusMessage.value = when (normalized) {
+                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited to customer"
+                    "PENDING" -> "Deposit moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
+                    else -> "Deposit request rejected (${"%,.2f".format(amountUsdt)} USDT)"
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Deposit review failed"
+            }
+        }
+    }
+
+    fun reviewWithdrawal(tx: WalletTransaction, targetStatus: String) {
+        viewModelScope.launch {
+            val normalized = targetStatus.uppercase()
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminReviewWithdrawal(tx, normalized)
+            } else {
+                localStore.adminReviewWithdrawal(tx.id, normalized)
+            }
+            res.onSuccess { amountUsdt ->
+                _statusMessage.value = when (normalized) {
+                    "CONFIRMED" -> "Withdrawal approved! ${"%,.2f".format(amountUsdt)} USDT marked PAID"
+                    "PENDING" -> "Withdrawal moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
+                    else -> "Withdrawal rejected & ${"%,.2f".format(amountUsdt)} USDT refunded to customer"
+                }
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Withdrawal review failed"
             }
         }
     }

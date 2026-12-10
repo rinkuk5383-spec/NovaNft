@@ -130,6 +130,81 @@ object AdminDepositNotifier {
         }
     }
 
+    fun notifyNewPendingWithdrawals(
+        context: Context,
+        pendingWithdrawals: List<WalletTransaction>
+    ): List<WalletTransaction> {
+        if (pendingWithdrawals.isEmpty()) return emptyList()
+        ensureChannel(context)
+
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val seenIds = prefs.getStringSet("seen_pending_withdrawal_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+
+        val newlyArrived = pendingWithdrawals.filter { tx ->
+            tx.id.isNotBlank() && !seenIds.contains(tx.id)
+        }
+        if (newlyArrived.isEmpty()) return emptyList()
+
+        newlyArrived.forEach { tx ->
+            seenIds.add(tx.id)
+            postWithdrawalNotification(context, tx)
+        }
+
+        val bounded = if (seenIds.size > 400) seenIds.toList().takeLast(400).toSet() else seenIds
+        prefs.edit().putStringSet("seen_pending_withdrawal_ids", bounded).apply()
+
+        playAlertChime(context)
+        return newlyArrived
+    }
+
+    private fun postWithdrawalNotification(context: Context, tx: WalletTransaction) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val launchIntent = Intent(context, AdminActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("open_tab", 6)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            ("wd_${tx.id}").hashCode(),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val amountLabel = "${"%,.2f".format(tx.amount)} ${tx.currency.ifBlank { "USDT" }}"
+        val destHint = tx.counterpartyAddress.ifBlank { tx.txHash }.take(22)
+        val detailLine = buildString {
+            append("To: $destHint")
+            if (tx.chain.isNotBlank()) append(" (${tx.chain})")
+        }
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_admin_launcher)
+            .setContentTitle("USDT Withdrawal Request: $amountLabel")
+            .setContentText(detailLine)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Customer requested a withdrawal of $amountLabel.\n$detailLine\nTap to Approve, keep Pending, or Reject & Refund."
+                )
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(("wd_${tx.id}").hashCode(), notification)
+        }
+    }
+
     /**
      * Alerts Admin via system notification when multiple distinct user profiles log in on the same phone.
      * Tracks deviceId + profileCount so Admin is re-notified only if a brand-new device or additional profile appears.

@@ -955,23 +955,28 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
-    fun adminReviewDeposit(txId: String, approve: Boolean): Result<Double> = synchronized(lock) {
+    fun adminReviewDeposit(txId: String, targetStatus: String): Result<Double> = synchronized(lock) {
         val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "DEPOSIT" }
             ?: return Result.failure(IllegalArgumentException("Deposit request not found."))
-        if (tx.status != "PENDING") {
-            return Result.failure(IllegalArgumentException("Deposit request is already ${tx.status}."))
+        val normalizedTarget = targetStatus.uppercase()
+        if (normalizedTarget !in listOf("CONFIRMED", "PENDING", "REJECTED")) {
+            return Result.failure(IllegalArgumentException("Unsupported deposit status: $targetStatus"))
         }
+        val currentStatus = tx.status.uppercase()
+        if (currentStatus == normalizedTarget) return Result.success(tx.amount)
+
         val now = Timestamp.now()
-        val nextStatus = if (approve) "CONFIRMED" else "REJECTED"
         _transactions.value = _transactions.value.map {
-            if (it.id == txId) it.copy(status = nextStatus) else it
+            if (it.id == txId) it.copy(status = normalizedTarget) else it
         }
-        if (approve) {
+        val shouldCredit = currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED"
+        val shouldReverseCredit = currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED"
+        if (shouldCredit || shouldReverseCredit) {
             updateUserLocked(tx.userId) { user ->
                 user.copy(
-                    usdcBalance = user.usdcBalance + tx.amount,
-                    totalDepositedUsd = user.totalDepositedUsd + tx.amount,
-                    depositCount = user.depositCount + 1L,
+                    usdcBalance = if (shouldCredit) user.usdcBalance + tx.amount else (user.usdcBalance - tx.amount).coerceAtLeast(0.0),
+                    totalDepositedUsd = if (shouldCredit) user.totalDepositedUsd + tx.amount else (user.totalDepositedUsd - tx.amount).coerceAtLeast(0.0),
+                    depositCount = if (shouldCredit) user.depositCount + 1L else (user.depositCount - 1L).coerceAtLeast(0L),
                     updatedAt = now
                 )
             }
@@ -1021,24 +1026,67 @@ class LocalNovaStore private constructor(context: Context) {
             user.copy(
                 nftSalesEarningsUsdt = newSalesEarnings,
                 referralEarningsUsdt = newReferralEarnings,
-                totalWithdrawnUsd = user.totalWithdrawnUsd + amount,
-                withdrawalCount = user.withdrawalCount + 1L,
                 updatedAt = now
             )
         }
         appendTxLocked(
             uid = uid,
             txType = "WITHDRAW",
-            title = "Withdrew Earnings ${"%.2f".format(amount)} USDT ($chain)",
+            title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
             amount = amount,
             currency = "USDT",
             gasFee = withdrawalFeeUsdt.coerceAtLeast(0.0),
             chain = chain,
             counterparty = cleanDest,
-            nftId = null
+            nftId = null,
+            status = "PENDING"
         )
         persistLocked()
         Result.success(Unit)
+    }
+
+    fun adminReviewWithdrawal(txId: String, targetStatus: String): Result<Double> = synchronized(lock) {
+        val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "WITHDRAW" }
+            ?: return Result.failure(IllegalArgumentException("Withdrawal request not found."))
+        val normalizedTarget = targetStatus.uppercase()
+        if (normalizedTarget !in listOf("CONFIRMED", "PENDING", "REJECTED")) {
+            return Result.failure(IllegalArgumentException("Unsupported withdrawal status: $targetStatus"))
+        }
+        val currentStatus = tx.status.uppercase()
+        if (currentStatus == normalizedTarget) return Result.success(tx.amount)
+
+        val now = Timestamp.now()
+        _transactions.value = _transactions.value.map {
+            if (it.id == txId) it.copy(status = normalizedTarget) else it
+        }
+        updateUserLocked(tx.userId) { user ->
+            var nextSales = user.nftSalesEarningsUsdt
+            var nextWithdrawnUsd = user.totalWithdrawnUsd
+            var nextWithdrawCount = user.withdrawalCount
+
+            if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED") {
+                nextWithdrawnUsd += tx.amount
+                nextWithdrawCount += 1L
+            } else if (currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED") {
+                nextWithdrawnUsd = (nextWithdrawnUsd - tx.amount).coerceAtLeast(0.0)
+                nextWithdrawCount = (nextWithdrawCount - 1L).coerceAtLeast(0L)
+            }
+
+            if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
+                nextSales += tx.amount
+            } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
+                nextSales = (nextSales - tx.amount).coerceAtLeast(0.0)
+            }
+
+            user.copy(
+                nftSalesEarningsUsdt = nextSales,
+                totalWithdrawnUsd = nextWithdrawnUsd,
+                withdrawalCount = nextWithdrawCount,
+                updatedAt = now
+            )
+        }
+        persistLocked()
+        Result.success(tx.amount)
     }
 
     fun connectWeb3Wallet(uid: String, provider: String, customAddress: String?): Result<Unit> = synchronized(lock) {
