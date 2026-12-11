@@ -321,8 +321,9 @@ fun ProfileRewardsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    val withdrawFeeLabel = UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)
                     Text(
-                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 500 USDT every 24h (0 fee).",
+                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 24 hours later withdraw unlimited full wallet balance ($withdrawFeeLabel fee).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -562,7 +563,8 @@ fun ProfileRewardsScreen(
                     ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
                     ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
                     ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
-                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • Next: 500 USDT / 24H (0 Fee)")
+                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • After 24h: Unlimited")
+                    ProfileInfoRow("Withdrawal Fee", "${UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)} USDT")
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(12.dp),

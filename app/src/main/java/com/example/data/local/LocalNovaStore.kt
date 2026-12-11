@@ -1020,7 +1020,7 @@ class LocalNovaStore private constructor(context: Context) {
         destination: String,
         chain: String,
         minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
-        @Suppress("UNUSED_PARAMETER") withdrawalFeeUsdt: Double = 0.0
+        withdrawalFeePercent: Double = UserProfile.WITHDRAWAL_FEE_PERCENT
     ): Result<Unit> = synchronized(lock) {
         val cleanDest = destination.trim()
         if (cleanDest.length < 10) return Result.failure(IllegalArgumentException("Enter a valid USDT withdrawal address."))
@@ -1028,30 +1028,32 @@ class LocalNovaStore private constructor(context: Context) {
         val nowMillis = System.currentTimeMillis()
         val todayKey = UserProfile.currentLocalDayKey(nowMillis)
         val nonRejectedTxs = _transactions.value.filter { it.userId == uid && it.txType == "WITHDRAW" && it.status != "REJECTED" }
-        val latestTxMs = nonRejectedTxs.mapNotNull { it.createdAt?.toDate()?.time }.maxOrNull() ?: 0L
-        val remainingCooldownMs = latest.withdrawalCooldownRemainingMs(nowMillis, latestTxMs)
-        if (remainingCooldownMs > 0L) {
-            val remHrs = remainingCooldownMs / 3_600_000L
-            val remMins = (remainingCooldownMs % 3_600_000L) / 60_000L
-            return Result.failure(
-                IllegalArgumentException("24-hour cooldown active. Next withdrawal (up to 500 USDT) unlocks in ${remHrs}h ${remMins}m.")
-            )
-        }
+        val firstWithdrawTxMillis = nonRejectedTxs.mapNotNull { it.createdAt?.toDate()?.time }.minOrNull() ?: 0L
         val hasPriorWithdrawal = latest.hasPriorWithdrawal(nonRejectedTxs.size)
-        val maxAllowedUsdt = latest.currentMaxWithdrawalLimitUsdt(nonRejectedTxs.size)
+        val cooldownRemainingMs = latest.withdrawalCooldownRemainingMs(
+            nowMillis = nowMillis,
+            nonRejectedWithdrawCount = nonRejectedTxs.size,
+            firstNonRejectedTxMillis = firstWithdrawTxMillis
+        )
         val totalAvailable = latest.totalWithdrawableUsdt
         val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+        val safeFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
+        val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, safeFeePct)
+        val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
+        if (cooldownRemainingMs > 0L) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "After your first withdrawal (max 100 USDT), unlimited withdrawals unlock after 24 hours. Time remaining: ${UserProfile.formatWithdrawalCooldown(cooldownRemainingMs)}."
+                )
+            )
+        }
         if (amount < safeMin) {
             return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."))
         }
-        if (amount > maxAllowedUsdt + 0.0001) {
+        if (!hasPriorWithdrawal && amount > UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001) {
             return Result.failure(
                 IllegalArgumentException(
-                    if (hasPriorWithdrawal) {
-                        "Maximum withdrawal limit is 500.00 USDT every 24 hours."
-                    } else {
-                        "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 500.00 USDT each time."
-                    }
+                    "First-time withdrawal limit is 100.00 USDT. 24 hours after your first withdrawal, you can withdraw your full wallet balance (Unlimited) with ${UserProfile.formatFeePercent(safeFeePct)} fee."
                 )
             )
         }
@@ -1085,10 +1087,10 @@ class LocalNovaStore private constructor(context: Context) {
         appendTxLocked(
             uid = uid,
             txType = "WITHDRAW",
-            title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
+            title = "Withdraw ${"%.2f".format(amount)} USDT • Net ${"%.2f".format(netPayoutUsdt)} USDT ($chain)".take(100),
             amount = amount,
             currency = "USDT",
-            gasFee = 0.0,
+            gasFee = feeUsdt.coerceIn(0.0, 10000.0),
             chain = chain,
             counterparty = cleanDest,
             nftId = null,

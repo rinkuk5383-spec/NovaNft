@@ -73,7 +73,7 @@ fun AdminAppControlTab(
 ) {
     var draft by remember(settings) { mutableStateOf(settings) }
     var minWithdrawInput by remember(settings) { mutableStateOf("%.0f".format(settings.minWithdrawalUsdt)) }
-    var withdrawFeeInput by remember(settings) { mutableStateOf("%.2f".format(settings.withdrawalFeeUsdt)) }
+    var withdrawFeeInput by remember(settings) { mutableStateOf("%.1f".format(settings.withdrawalFeePercent)) }
     var refWelcomeInput by remember(settings) { mutableStateOf("%.0f".format(settings.referralWelcomeBonusUsdt)) }
     var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
     var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
@@ -334,7 +334,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = withdrawFeeInput,
                             onValueChange = { withdrawFeeInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Withdraw Fee (USDT)") },
+                            label = { Text("Withdraw Fee (%)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -598,7 +598,7 @@ fun AdminAppControlTab(
                 onClick = {
                     val updated = draft.copy(
                         minWithdrawalUsdt = minWithdrawInput.toDoubleOrNull() ?: draft.minWithdrawalUsdt,
-                        withdrawalFeeUsdt = withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeeUsdt,
+                        withdrawalFeePercent = (withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeePercent).coerceIn(0.0, 50.0),
                         referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,

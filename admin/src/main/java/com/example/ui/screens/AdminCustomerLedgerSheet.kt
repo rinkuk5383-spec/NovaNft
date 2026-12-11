@@ -281,7 +281,7 @@ fun AdminCustomerLedgerSheet(
                     LedgerMetaRow("Trading USDT", "${"%,.2f".format(usdtBalance)} USDT")
                     LedgerMetaRow("Referral Earnings", "${"%,.2f".format(customer.referralEarningsUsdt)} USDT")
                     LedgerMetaRow("NFT Sales Earnings", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
-                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h 500)")
+                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h → Unlimited • 2% Fee)")
                 }
             }
 
@@ -553,6 +553,15 @@ fun AdminCustomerLedgerSheet(
                                     }
                                 }
                                 if (tx.txType == "WITHDRAW") {
+                                    if (tx.gasFee > 0.0) {
+                                        val netPay = (tx.amount - tx.gasFee).coerceAtLeast(0.0)
+                                        Text(
+                                            text = "Pay Net: ${"%,.2f".format(netPay)} USDT • Fee: ${"%,.2f".format(tx.gasFee)} USDT",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AcidMint
+                                        )
+                                    }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),

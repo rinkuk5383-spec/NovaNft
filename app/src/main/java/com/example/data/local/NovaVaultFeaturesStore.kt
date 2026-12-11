@@ -164,6 +164,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 .take(220),
             minWithdrawalUsdt = settings.minWithdrawalUsdt.coerceIn(1.0, 100000.0),
             withdrawalFeeUsdt = settings.withdrawalFeeUsdt.coerceIn(0.0, 500.0),
+            withdrawalFeePercent = settings.withdrawalFeePercent.coerceIn(0.0, 50.0),
             referralWelcomeBonusUsdt = settings.referralWelcomeBonusUsdt.coerceIn(0.0, 1000.0),
             referrerInviteBonusUsdt = settings.referrerInviteBonusUsdt.coerceIn(0.0, 1000.0),
             referralTradeCommissionPercent = settings.referralTradeCommissionPercent.coerceIn(0.0, 50.0),
@@ -772,6 +773,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("referralsEnabled", s.referralsEnabled)
             put("minWithdrawalUsdt", s.minWithdrawalUsdt)
             put("withdrawalFeeUsdt", s.withdrawalFeeUsdt)
+            put("withdrawalFeePercent", s.withdrawalFeePercent)
             put("referralWelcomeBonusUsdt", s.referralWelcomeBonusUsdt)
             put("referrerInviteBonusUsdt", s.referrerInviteBonusUsdt)
             put("referralTradeCommissionPercent", s.referralTradeCommissionPercent)
@@ -825,6 +827,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 referralsEnabled = o.optBoolean("referralsEnabled", true),
                 minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", 1.0).coerceAtLeast(1.0),
                 withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 0.0).coerceAtLeast(0.0),
+                withdrawalFeePercent = o.optDouble("withdrawalFeePercent", com.example.data.model.UserProfile.WITHDRAWAL_FEE_PERCENT).coerceIn(0.0, 50.0),
                 referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 20.0).coerceAtLeast(0.0),
                 referrerInviteBonusUsdt = o.optDouble("referrerInviteBonusUsdt", 20.0).coerceAtLeast(0.0),
                 referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),
@@ -838,7 +841,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 latestAppVersionName = o.optString("latestAppVersionName", "2.2").ifBlank { "2.2" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal & 500 USDT every 24h (0 fee), and improved referral links."
+                    "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), and improved referral links."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,

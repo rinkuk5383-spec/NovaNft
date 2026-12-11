@@ -1453,12 +1453,23 @@ private fun AdminOverviewAndRulesTab(
                                                 }
                                             }
                                         }
-                                        Text(
-                                            "-${"%,.2f".format(tx.amount)} USDT",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = CoralCrimson
-                                        )
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                "-${"%,.2f".format(tx.amount)} USDT",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = CoralCrimson
+                                            )
+                                            if (tx.gasFee > 0.0) {
+                                                val netPay = (tx.amount - tx.gasFee).coerceAtLeast(0.0)
+                                                Text(
+                                                    "Pay Net: ${"%,.2f".format(netPay)} (Fee ${"%,.2f".format(tx.gasFee)})",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = AcidMint
+                                                )
+                                            }
+                                        }
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                         Button(
@@ -3055,6 +3066,15 @@ private fun AdminTransactionsTab(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
+                                        }
+                                        if (tx.gasFee > 0.0) {
+                                            val netPay = (tx.amount - tx.gasFee).coerceAtLeast(0.0)
+                                            Text(
+                                                text = "Pay Customer Net: ${"%,.2f".format(netPay)} USDT • Fee: ${"%,.2f".format(tx.gasFee)} USDT",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = AcidMint
+                                            )
                                         }
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                             if (tx.status != "CONFIRMED") {

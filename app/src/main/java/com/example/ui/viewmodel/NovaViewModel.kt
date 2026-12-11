@@ -606,6 +606,9 @@ class NovaViewModel(
         if (!checkAllowed(masterSettings.value.withdrawalsEnabled, "USDT Withdrawals")) return
         viewModelScope.launch {
             _isBusy.value = true
+            val feePercent = masterSettings.value.withdrawalFeePercent.coerceIn(0.0, 50.0)
+            val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, feePercent)
+            val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
             val result = if (isCloudBacked) {
                 repository!!.withdrawFunds(
                     profile = profile,
@@ -614,7 +617,7 @@ class NovaViewModel(
                     destination = destination,
                     chain = chain,
                     minWithdrawalUsdt = 1.0,
-                    withdrawalFeeUsdt = 0.0
+                    withdrawalFeePercent = feePercent
                 )
             } else {
                 localStore.withdrawFunds(
@@ -625,11 +628,11 @@ class NovaViewModel(
                     destination = destination,
                     chain = chain,
                     minWithdrawalUsdt = 1.0,
-                    withdrawalFeeUsdt = 0.0
+                    withdrawalFeePercent = feePercent
                 )
             }
             result.onSuccess {
-                _statusMessage.value = "Withdrawal request submitted (${"%,.2f".format(amount)} USDT to ${destination.take(14)}). Waiting for Admin approval."
+                _statusMessage.value = "Withdrawal submitted (${"%,.2f".format(amount)} USDT • ${UserProfile.formatFeePercent(feePercent)} fee: ${"%,.2f".format(feeUsdt)} USDT • Net: ${"%,.2f".format(netPayoutUsdt)} USDT). Waiting for Admin approval."
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false

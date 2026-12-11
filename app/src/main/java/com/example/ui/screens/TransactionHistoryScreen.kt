@@ -257,6 +257,14 @@ fun TransactionHistoryScreen(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
+                                    if (tx.txType == "WITHDRAW" && tx.gasFee > 0.0) {
+                                        val netUsdt = (tx.amount - tx.gasFee).coerceAtLeast(0.0)
+                                        Text(
+                                            "Fee: ${"%,.2f".format(tx.gasFee)} USDT • Net Payout: ${"%,.2f".format(netUsdt)} USDT",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = AmberGold
+                                        )
+                                    }
                                     if (tx.txHash.isNotBlank()) {
                                         Text(
                                             "Tx: ${tx.txHash.take(16)}...",

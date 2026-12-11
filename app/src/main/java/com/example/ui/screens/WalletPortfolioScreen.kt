@@ -56,10 +56,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +106,7 @@ fun WalletPortfolioScreen(
     reserve24hProfitPercent: Double = 3.0,
     commissionPercent: Double = 0.0,
     minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
+    withdrawalFeePercent: Double = UserProfile.WITHDRAWAL_FEE_PERCENT,
     platformUsdtAddress: String = NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
     platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
     onOpenWalletConnect: () -> Unit,
@@ -133,23 +137,35 @@ fun WalletPortfolioScreen(
     val withdrawableEarningsUsdt = profile?.totalWithdrawableEarningsUsdt ?: 0.0
     val totalWithdrawableUsdt = profile?.totalWithdrawableUsdt ?: 0.0
     val effectiveMinWithdraw = 1.0
+    val effectiveWithdrawFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
+    val feePctText = UserProfile.formatFeePercent(effectiveWithdrawFeePct)
     val nonRejectedWithdrawTxs = remember(transactions) {
         transactions.filter { it.txType == "WITHDRAW" && it.status != "REJECTED" }
     }
-    val latestNonRejectedWithdrawMs = remember(nonRejectedWithdrawTxs) {
-        nonRejectedWithdrawTxs.mapNotNull { it.createdAt?.toDate()?.time }.maxOrNull() ?: 0L
+    val firstNonRejectedWithdrawMillis = remember(nonRejectedWithdrawTxs) {
+        nonRejectedWithdrawTxs.mapNotNull { it.createdAt?.toDate()?.time }.minOrNull() ?: 0L
     }
     val hasPriorWithdrawal = profile?.hasPriorWithdrawal(nonRejectedWithdrawTxs.size) == true
-    val maxWithdrawLimitUsdt = profile?.currentMaxWithdrawalLimitUsdt(nonRejectedWithdrawTxs.size)
-        ?: UserProfile.FIRST_WITHDRAWAL_MAX_USDT
+    var nowClockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val cooldownRemainingMs = profile?.withdrawalCooldownRemainingMs(
-        latestNonRejectedTxMillis = latestNonRejectedWithdrawMs
+        nowMillis = nowClockMillis,
+        nonRejectedWithdrawCount = nonRejectedWithdrawTxs.size,
+        firstNonRejectedTxMillis = firstNonRejectedWithdrawMillis
     ) ?: 0L
-    val isInWithdrawCooldown = cooldownRemainingMs > 0L
-    val cooldownHours = cooldownRemainingMs / 3_600_000L
-    val cooldownMinutes = (cooldownRemainingMs % 3_600_000L) / 60_000L
-    val cooldownLabel = "${cooldownHours}h ${cooldownMinutes}m"
-    val canWithdrawNow = totalWithdrawableUsdt >= effectiveMinWithdraw && !isInWithdrawCooldown
+    LaunchedEffect(cooldownRemainingMs > 0L) {
+        while (cooldownRemainingMs > 0L) {
+            delay(30_000L)
+            nowClockMillis = System.currentTimeMillis()
+        }
+    }
+    val inCooldown = cooldownRemainingMs > 0L
+    val cooldownLabel = if (inCooldown) UserProfile.formatWithdrawalCooldown(cooldownRemainingMs) else ""
+    val maxWithdrawLimitUsdt = if (hasPriorWithdrawal) {
+        totalWithdrawableUsdt
+    } else {
+        UserProfile.FIRST_WITHDRAWAL_MAX_USDT
+    }
+    val canWithdrawNow = totalWithdrawableUsdt >= effectiveMinWithdraw && !inCooldown
     val nftsUsdt = remember(ownedNfts) {
         ownedNfts.sumOf { it.priceCrypto }
     }
@@ -378,9 +394,9 @@ fun WalletPortfolioScreen(
                         ) {
                             Text(
                                 text = when {
-                                    isInWithdrawCooldown -> "WAIT $cooldownLabel"
                                     !hasPriorWithdrawal -> "1ST MAX: 100 USDT"
-                                    else -> "MAX: 500 / 24H"
+                                    inCooldown -> "UNLOCKS IN $cooldownLabel"
+                                    else -> "UNLIMITED • $feePctText FEE"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -449,12 +465,15 @@ fun WalletPortfolioScreen(
 
                     Text(
                         text = when {
-                            isInWithdrawCooldown -> "24-hour cooldown active. Next withdrawal (up to 500 USDT) unlocks in $cooldownLabel."
-                            !hasPriorWithdrawal -> "First withdrawal: up to 100 USDT (0 fee). After 24 hours, withdraw up to 500 USDT every 24 hours."
-                            else -> "Withdraw your deposited USDT + all earnings up to 500 USDT every 24 hours • 0.00 USDT fee."
+                            !hasPriorWithdrawal ->
+                                "First withdrawal: up to 100 USDT ($feePctText fee). 24 hours after your first withdrawal, unlimited full-balance withdrawals unlock!"
+                            inCooldown ->
+                                "First withdrawal complete! Unlimited full-balance withdrawals ($feePctText fee) unlock in $cooldownLabel."
+                            else ->
+                                "Unlimited withdrawals unlocked! Withdraw your entire USDT balance (Deposit + Earnings) anytime • $feePctText withdrawal fee."
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isInWithdrawCooldown) AmberGold else TextSecondary
+                        color = if (inCooldown) AmberGold else TextSecondary
                     )
 
                     Button(
@@ -469,10 +488,10 @@ fun WalletPortfolioScreen(
                             .height(46.dp)
                             .testTag("earnings_withdraw_cta_button")
                     ) {
-                        val effectiveCap = minOf(totalWithdrawableUsdt, maxWithdrawLimitUsdt)
+                        val effectiveCap = if (hasPriorWithdrawal) totalWithdrawableUsdt else minOf(totalWithdrawableUsdt, maxWithdrawLimitUsdt)
                         Text(
                             text = when {
-                                isInWithdrawCooldown -> "Cooldown Active • Unlocks in $cooldownLabel"
+                                inCooldown -> "Unlimited Unlocks in $cooldownLabel"
                                 hasBalance -> "Withdraw Now (Up to ${"%,.2f".format(effectiveCap)} USDT)"
                                 else -> "Deposit or Earn USDT to Withdraw"
                             },
@@ -1226,11 +1245,11 @@ fun WalletPortfolioScreen(
         }
     }
 
-    // Withdraw USDT Sheet (1st: Max 100 USDT • Next after 24h: Max 500 USDT • 0 Fee)
+    // Withdraw USDT Sheet (1st: Max 100 USDT • 24h Later: Unlimited Full Wallet Balance • 2% Fee)
     if (showWithdrawSheet && profile != null) {
         val minReq = effectiveMinWithdraw
         val availTotal = profile.totalWithdrawableUsdt
-        val maxAllowedNow = minOf(availTotal, maxWithdrawLimitUsdt)
+        val maxAllowedNow = if (hasPriorWithdrawal) availTotal else minOf(availTotal, UserProfile.FIRST_WITHDRAWAL_MAX_USDT)
         var withdrawAmount by remember {
             mutableStateOf(
                 if (maxAllowedNow >= minReq) {
@@ -1243,10 +1262,13 @@ fun WalletPortfolioScreen(
         var withdrawNetwork by remember { mutableStateOf(NovaCatalog.usdtNetworks.first()) }
         var withdrawUsdtAddress by remember { mutableStateOf("") }
         val parsedAmount = withdrawAmount.toDoubleOrNull() ?: 0.0
-        val meetsRules = !isInWithdrawCooldown &&
+        val estimatedFeeUsdt = UserProfile.calculateWithdrawalFeeUsdt(parsedAmount, effectiveWithdrawFeePct)
+        val estimatedNetPayoutUsdt = (parsedAmount - estimatedFeeUsdt).coerceAtLeast(0.0)
+        val exceedsFirstLimit = !hasPriorWithdrawal && parsedAmount > UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001
+        val meetsRules = !inCooldown &&
             availTotal >= minReq &&
             parsedAmount >= minReq &&
-            parsedAmount <= maxWithdrawLimitUsdt + 0.0001 &&
+            !exceedsFirstLimit &&
             parsedAmount <= availTotal + 0.0001
 
         ModalBottomSheet(
@@ -1268,24 +1290,31 @@ fun WalletPortfolioScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Withdraw USDT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                         Text(
-                            "Available: ${"%,.2f".format(availTotal)} USDT • Max Now: ${"%,.0f".format(maxWithdrawLimitUsdt)} USDT",
+                            when {
+                                !hasPriorWithdrawal ->
+                                    "Available: ${"%,.2f".format(availTotal)} USDT • 1st Max: 100 USDT"
+                                inCooldown ->
+                                    "Unlimited withdrawals unlock in $cooldownLabel"
+                                else ->
+                                    "Available: ${"%,.2f".format(availTotal)} USDT • Unlimited Withdrawal"
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (!isInWithdrawCooldown && availTotal >= minReq) AcidMint else AmberGold
+                            color = if (!inCooldown && availTotal >= minReq) AcidMint else AmberGold
                         )
                     }
                     Surface(
-                        color = if (isInWithdrawCooldown) AmberGold.copy(alpha = 0.2f) else AcidMint.copy(alpha = 0.2f),
+                        color = if (inCooldown) AmberGold.copy(alpha = 0.2f) else AcidMint.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
                             text = when {
-                                isInWithdrawCooldown -> "WAIT $cooldownLabel"
                                 !hasPriorWithdrawal -> "1ST: 100 USDT"
-                                else -> "MAX 500 / 24H"
+                                inCooldown -> "WAIT $cooldownLabel"
+                                else -> "UNLIMITED"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isInWithdrawCooldown) AmberGold else AcidMint,
+                            color = if (inCooldown) AmberGold else AcidMint,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -1315,30 +1344,41 @@ fun WalletPortfolioScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Withdrawal Limit", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
-                                text = if (!hasPriorWithdrawal) "100 USDT (1st) → 500 USDT after 24h" else "500.00 USDT / 24 Hours",
+                                text = if (!hasPriorWithdrawal) "100 USDT (1st) → Unlimited after 24h" else "Unlimited (Full Wallet Balance)",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = NeonCyan
                             )
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Withdrawal Fee", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text("0.00 USDT (Zero Fee)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AcidMint)
-                        }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("24-Hour Cooldown", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Withdrawal Fee ($feePctText)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
-                                text = if (isInWithdrawCooldown) "Unlocks in $cooldownLabel" else "Ready Now",
+                                text = if (parsedAmount > 0.0) "-${"%,.2f".format(estimatedFeeUsdt)} USDT ($feePctText)" else "$feePctText",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isInWithdrawCooldown) AmberGold else AcidMint
+                                color = AmberGold
                             )
                         }
-                        if (isInWithdrawCooldown) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Net Payout You Receive", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
-                                text = "You can make one withdrawal every 24 hours. Your next withdrawal (up to 500 USDT) unlocks in $cooldownLabel.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = AmberGold
+                                text = "${"%,.2f".format(estimatedNetPayoutUsdt)} USDT",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Withdrawal Status", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text(
+                                text = when {
+                                    inCooldown -> "Unlocks in $cooldownLabel (24h after 1st)"
+                                    !hasPriorWithdrawal -> "Ready Now (1st Withdrawal)"
+                                    else -> "Unlimited Unlocked (Anytime)"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (inCooldown) AmberGold else AcidMint
                             )
                         }
                     }
@@ -1404,17 +1444,13 @@ fun WalletPortfolioScreen(
                 ) {
                     Text(
                         text = when {
-                            isInWithdrawCooldown -> "24H Cooldown Active • Wait $cooldownLabel"
+                            inCooldown -> "Unlimited Unlocks in $cooldownLabel"
                             availTotal < minReq -> "Minimum Withdrawal is ${"%,.2f".format(minReq)} USDT"
                             parsedAmount < minReq -> "Enter at Least ${"%,.2f".format(minReq)} USDT"
-                            parsedAmount > maxWithdrawLimitUsdt + 0.0001 -> if (!hasPriorWithdrawal) {
-                                "1st Withdrawal Max Limit is 100.00 USDT"
-                            } else {
-                                "Max Limit is 500.00 USDT / 24 Hours"
-                            }
+                            exceedsFirstLimit -> "1st Withdrawal Max Limit is 100.00 USDT"
                             parsedAmount > availTotal + 0.0001 -> "Exceeds Available USDT Balance"
                             withdrawUsdtAddress.trim().length < 10 -> "Enter Valid USDT Address"
-                            else -> "Confirm USDT Withdrawal (${"%,.2f".format(parsedAmount)} USDT)"
+                            else -> "Confirm Withdrawal (Net ${"%,.2f".format(estimatedNetPayoutUsdt)} USDT)"
                         },
                         style = MaterialTheme.typography.titleMedium
                     )

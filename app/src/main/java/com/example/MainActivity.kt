@@ -877,6 +877,7 @@ private fun NovaAuthenticatedShell(
                                     reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     commissionPercent = platformConfig.commissionPercent,
                                     minWithdrawalUsdt = masterSettings.minWithdrawalUsdt,
+                                    withdrawalFeePercent = masterSettings.withdrawalFeePercent,
                                     platformUsdtAddress = platformUsdtAddress,
                                     platformUsdtNetwork = platformUsdtNetwork,
                                     onOpenWalletConnect = { showWalletConnectSheet = true },

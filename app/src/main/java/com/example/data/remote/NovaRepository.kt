@@ -910,7 +910,7 @@ class NovaRepository(
         destination: String,
         chain: String,
         minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
-        @Suppress("UNUSED_PARAMETER") withdrawalFeeUsdt: Double = 0.0
+        withdrawalFeePercent: Double = UserProfile.WITHDRAWAL_FEE_PERCENT
     ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
@@ -920,45 +920,48 @@ class NovaRepository(
 
             val userRef = db.collection("users").document(uid)
             val userSnap = userRef.get().await()
+            val txSnap = userRef.collection("transactions").get().await()
+            val nonRejectedWithdrawDocs = txSnap.documents.filter { doc ->
+                doc.getString("txType") == "WITHDRAW" &&
+                    (doc.getString("status") ?: "PENDING").uppercase() != "REJECTED"
+            }
+            val firstWithdrawTxMillis = nonRejectedWithdrawDocs
+                .mapNotNull { it.getTimestamp("createdAt")?.toDate()?.time }
+                .minOrNull() ?: 0L
             val nowMillis = System.currentTimeMillis()
             val todayKey = UserProfile.currentLocalDayKey(nowMillis)
             val lastWithdrawAtMs = userSnap.getLong("lastWithdrawalAtMillis") ?: profile.lastWithdrawalAtMillis
             val curWithdrawCount = userSnap.getLong("withdrawalCount") ?: profile.withdrawalCount
 
-            val remainingCooldownMs = if (lastWithdrawAtMs > 0L) {
-                (lastWithdrawAtMs + UserProfile.WITHDRAWAL_COOLDOWN_MS - nowMillis).coerceAtLeast(0L)
-            } else {
-                0L
-            }
-            if (remainingCooldownMs > 0L) {
-                val remHrs = remainingCooldownMs / 3_600_000L
-                val remMins = (remainingCooldownMs % 3_600_000L) / 60_000L
-                throw IllegalArgumentException(
-                    "24-hour cooldown active. Next withdrawal (up to 500 USDT) unlocks in ${remHrs}h ${remMins}m."
-                )
-            }
-
-            val hasPriorWithdrawal = curWithdrawCount > 0L || lastWithdrawAtMs > 0L
-            val maxAllowedUsdt = if (hasPriorWithdrawal) {
-                UserProfile.REPEAT_WITHDRAWAL_MAX_USDT
-            } else {
-                UserProfile.FIRST_WITHDRAWAL_MAX_USDT
-            }
+            val effectiveProfile = profile.copy(
+                withdrawalCount = curWithdrawCount,
+                lastWithdrawalAtMillis = lastWithdrawAtMs
+            )
+            val hasPriorWithdrawal = effectiveProfile.hasPriorWithdrawal(nonRejectedWithdrawDocs.size)
+            val cooldownRemainingMs = effectiveProfile.withdrawalCooldownRemainingMs(
+                nowMillis = nowMillis,
+                nonRejectedWithdrawCount = nonRejectedWithdrawDocs.size,
+                firstNonRejectedTxMillis = firstWithdrawTxMillis
+            )
 
             val curUsdc = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
             val curSales = userSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
             val curReferral = userSnap.getDouble("referralEarningsUsdt") ?: profile.referralEarningsUsdt
             val totalAvailable = (curUsdc + curSales + curReferral).coerceAtLeast(0.0)
             val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+            val safeFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
+            val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, safeFeePct)
+            val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
 
+            require(cooldownRemainingMs <= 0L) {
+                "After your first withdrawal (max 100 USDT), unlimited withdrawals unlock after 24 hours. Time remaining: ${UserProfile.formatWithdrawalCooldown(cooldownRemainingMs)}."
+            }
             require(amount >= safeMin) {
                 "Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."
             }
-            require(amount <= maxAllowedUsdt + 0.0001) {
-                if (hasPriorWithdrawal) {
-                    "Maximum withdrawal limit is 500.00 USDT every 24 hours."
-                } else {
-                    "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 500.00 USDT each time."
+            if (!hasPriorWithdrawal) {
+                require(amount <= UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001) {
+                    "First-time withdrawal limit is 100.00 USDT. 24 hours after your first withdrawal, you can withdraw your full wallet balance (Unlimited) with ${UserProfile.formatFeePercent(safeFeePct)} fee."
                 }
             }
             require(amount <= totalAvailable + 0.0001) {
@@ -989,10 +992,10 @@ class NovaRepository(
             recordTransactionInternal(
                 uid = uid,
                 txType = "WITHDRAW",
-                title = "Withdrawal Request: ${"%.2f".format(amount)} USDT ($chain)",
+                title = "Withdraw ${"%.2f".format(amount)} USDT • Net ${"%.2f".format(netPayoutUsdt)} USDT ($chain)".take(100),
                 amount = amount,
                 currency = "USDT",
-                gasFee = 0.0,
+                gasFee = feeUsdt.coerceIn(0.0, 10000.0),
                 chain = chain,
                 counterpartyAddress = cleanDest,
                 nftId = null,

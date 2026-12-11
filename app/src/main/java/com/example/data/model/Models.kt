@@ -87,19 +87,56 @@ data class UserProfile(
 
     fun withdrawalCooldownRemainingMs(
         nowMillis: Long = System.currentTimeMillis(),
-        latestNonRejectedTxMillis: Long = 0L
+        nonRejectedWithdrawCount: Int = 0,
+        firstNonRejectedTxMillis: Long = 0L
     ): Long {
-        val lastMs = maxOf(lastWithdrawalAtMillis, latestNonRejectedTxMillis)
-        if (lastMs <= 0L) return 0L
-        return (lastMs + WITHDRAWAL_COOLDOWN_MS - nowMillis).coerceAtLeast(0L)
+        if (!hasPriorWithdrawal(nonRejectedWithdrawCount)) return 0L
+        if (nonRejectedWithdrawCount >= 2 || withdrawalCount >= 2L) return 0L
+        val firstWithdrawAt = when {
+            firstNonRejectedTxMillis > 0L && lastWithdrawalAtMillis > 0L ->
+                minOf(firstNonRejectedTxMillis, lastWithdrawalAtMillis)
+            firstNonRejectedTxMillis > 0L -> firstNonRejectedTxMillis
+            else -> lastWithdrawalAtMillis
+        }
+        if (firstWithdrawAt <= 0L) return 0L
+        val elapsed = (nowMillis - firstWithdrawAt).coerceAtLeast(0L)
+        return (FIRST_WITHDRAWAL_UNLOCK_DELAY_MS - elapsed).coerceAtLeast(0L)
     }
 
     companion object {
         const val MIN_EARNINGS_WITHDRAW_USDT: Double = 1.0
         const val FIRST_WITHDRAWAL_MAX_USDT: Double = 100.0
-        const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 500.0
-        const val WITHDRAWAL_COOLDOWN_MS: Long = 24L * 60L * 60L * 1000L
-        const val MAX_WITHDRAWALS_PER_DAY: Int = 1
+        const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 1_000_000_000.0
+        const val FIRST_WITHDRAWAL_UNLOCK_DELAY_MS: Long = 24L * 60L * 60L * 1000L
+        const val WITHDRAWAL_COOLDOWN_MS: Long = FIRST_WITHDRAWAL_UNLOCK_DELAY_MS
+        const val WITHDRAWAL_FEE_PERCENT: Double = 2.0
+        const val MAX_WITHDRAWALS_PER_DAY: Int = Int.MAX_VALUE
+
+        fun calculateWithdrawalFeeUsdt(
+            amount: Double,
+            feePercent: Double = WITHDRAWAL_FEE_PERCENT
+        ): Double {
+            val safeAmount = amount.coerceAtLeast(0.0)
+            val safePct = feePercent.coerceIn(0.0, 50.0)
+            return kotlin.math.round(safeAmount * safePct) / 100.0
+        }
+
+        fun calculateNetWithdrawalUsdt(
+            amount: Double,
+            feePercent: Double = WITHDRAWAL_FEE_PERCENT
+        ): Double = (amount.coerceAtLeast(0.0) - calculateWithdrawalFeeUsdt(amount, feePercent)).coerceAtLeast(0.0)
+
+        fun formatFeePercent(feePercent: Double = WITHDRAWAL_FEE_PERCENT): String {
+            val safe = feePercent.coerceIn(0.0, 50.0)
+            return if (safe % 1.0 == 0.0) "${safe.toInt()}%" else "${"%.1f".format(safe)}%"
+        }
+
+        fun formatWithdrawalCooldown(remainingMs: Long): String {
+            val totalMinutes = ((remainingMs.coerceAtLeast(0L) + 59_999L) / 60_000L)
+            val hours = totalMinutes / 60L
+            val minutes = totalMinutes % 60L
+            return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes.coerceAtLeast(1L)}m"
+        }
 
         fun currentLocalDayKey(nowMillis: Long = System.currentTimeMillis()): Long {
             val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
@@ -387,6 +424,7 @@ data class AppMasterSettings(
     val referralsEnabled: Boolean = true,
     val minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     val withdrawalFeeUsdt: Double = 0.0,
+    val withdrawalFeePercent: Double = UserProfile.WITHDRAWAL_FEE_PERCENT,
     val referralWelcomeBonusUsdt: Double = 20.0,
     val referrerInviteBonusUsdt: Double = 20.0,
     val referralTradeCommissionPercent: Double = 5.0,
@@ -397,7 +435,7 @@ data class AppMasterSettings(
     val apkDownloadUrl: String = "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk",
     val latestAppVersionCode: Int = 4,
     val latestAppVersionName: String = "2.2",
-    val updateReleaseNotes: String = "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal & 500 USDT every 24h (0 fee), and improved referral links.",
+    val updateReleaseNotes: String = "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), and improved referral links.",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()
