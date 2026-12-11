@@ -433,9 +433,9 @@ data class AppMasterSettings(
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
     val apkDownloadUrl: String = "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk",
-    val latestAppVersionCode: Int = 4,
-    val latestAppVersionName: String = "2.2",
-    val updateReleaseNotes: String = "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), and improved referral links.",
+    val latestAppVersionCode: Int = 5,
+    val latestAppVersionName: String = "2.3",
+    val updateReleaseNotes: String = "v2.3 Update: 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), and improved referral links.",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()

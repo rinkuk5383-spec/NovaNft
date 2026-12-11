@@ -500,9 +500,15 @@ fun AdminAppControlTab(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = latestVersionCodeInput,
-                            onValueChange = { latestVersionCodeInput = it.filter(Char::isDigit).take(5) },
+                            onValueChange = { raw ->
+                                val filtered = raw.filter(Char::isDigit).take(5)
+                                latestVersionCodeInput = filtered
+                                filtered.toIntOrNull()?.takeIf { it >= 1 }?.let { code ->
+                                    draft = draft.copy(latestAppVersionCode = code)
+                                }
+                            },
                             label = { Text("Latest Version Code") },
-                            placeholder = { Text("1") },
+                            placeholder = { Text("5") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -511,14 +517,59 @@ fun AdminAppControlTab(
                         )
                         OutlinedTextField(
                             value = latestVersionNameInput,
-                            onValueChange = { latestVersionNameInput = it.take(16) },
+                            onValueChange = { raw ->
+                                val cleaned = raw.take(16)
+                                latestVersionNameInput = cleaned
+                                if (cleaned.isNotBlank()) {
+                                    draft = draft.copy(latestAppVersionName = cleaned.trim())
+                                }
+                            },
                             label = { Text("Version Name") },
-                            placeholder = { Text("1.0") },
+                            placeholder = { Text("2.3") },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("admin_latest_version_name_input")
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                val nextCode = ((latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode) - 1).coerceAtLeast(1)
+                                latestVersionCodeInput = nextCode.toString()
+                                draft = draft.copy(latestAppVersionCode = nextCode)
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_version_decrement_button")
+                        ) {
+                            Text("-1 Build", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val nextCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode) + 1
+                                val curName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }
+                                val parts = curName.split(".")
+                                val nextName = if (parts.size == 2 && parts[0].toIntOrNull() != null && parts[1].toIntOrNull() != null) {
+                                    "${parts[0]}.${parts[1].toInt() + 1}"
+                                } else {
+                                    curName
+                                }
+                                latestVersionCodeInput = nextCode.toString()
+                                latestVersionNameInput = nextName
+                                draft = draft.copy(
+                                    latestAppVersionCode = nextCode,
+                                    latestAppVersionName = nextName
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .testTag("admin_version_increment_button")
+                        ) {
+                            Text("+1 Next Version", color = NeonCyan, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                     OutlinedTextField(
                         value = draft.updateReleaseNotes,
@@ -538,23 +589,26 @@ fun AdminAppControlTab(
                     ) {
                         draft = draft.copy(forceUpdateRequired = it)
                     }
+                    val targetCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode).coerceAtLeast(1)
+                    val targetName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }
                     Text(
-                        text = "After uploading LunaNFT-Customer.apk to GitHub Releases, tap the button below to notify all Customer phones immediately.",
+                        text = "Enter any Version Code & Version Name above, then tap the button below to publish that exact update alert live to all Customer phones.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
                     Button(
                         onClick = {
-                            val defaults = AppMasterSettings()
                             val next = draft.copy(
-                                apkDownloadUrl = defaults.apkDownloadUrl,
-                                latestAppVersionCode = defaults.latestAppVersionCode,
-                                latestAppVersionName = defaults.latestAppVersionName,
-                                updateReleaseNotes = defaults.updateReleaseNotes
+                                apkDownloadUrl = draft.apkDownloadUrl.trim()
+                                    .ifBlank { AppMasterSettings().apkDownloadUrl },
+                                latestAppVersionCode = targetCode,
+                                latestAppVersionName = targetName,
+                                updateReleaseNotes = draft.updateReleaseNotes.trim()
+                                    .ifBlank { "New LunaNFT v$targetName update is ready with latest improvements." }
                             )
                             draft = next
-                            latestVersionCodeInput = defaults.latestAppVersionCode.toString()
-                            latestVersionNameInput = defaults.latestAppVersionName
+                            latestVersionCodeInput = targetCode.toString()
+                            latestVersionNameInput = targetName
                             onUpdateSettings(next)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
@@ -565,7 +619,7 @@ fun AdminAppControlTab(
                             .testTag("admin_quick_publish_v22_button")
                     ) {
                         Text(
-                            "Publish v2.2 Update Alert (Build 4) Live",
+                            "Publish v$targetName Update Alert (Build $targetCode) Live",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )

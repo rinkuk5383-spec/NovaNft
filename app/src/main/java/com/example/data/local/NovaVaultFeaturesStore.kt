@@ -171,7 +171,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             reserve24hSellProfitPercent = settings.reserve24hSellProfitPercent.coerceIn(0.0, 100.0),
             stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
             globalGraphBiasPercent = settings.globalGraphBiasPercent.coerceIn(-100f, 100f),
-            supportContact = settings.supportContact.trim().ifBlank { "support@lunanft.app" }.take(120)
+            supportContact = settings.supportContact.trim().ifBlank { "support@lunanft.app" }.take(120),
+            apkDownloadUrl = settings.apkDownloadUrl.trim()
+                .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
+                .take(300),
+            latestAppVersionCode = settings.latestAppVersionCode.coerceAtLeast(1),
+            latestAppVersionName = settings.latestAppVersionName.trim().ifBlank { "1.0" }.take(24),
+            updateReleaseNotes = settings.updateReleaseNotes.trim().take(500)
         )
         _masterSettings.value = clean
         val json = serializeMasterSettings(clean)
@@ -837,11 +843,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
                 apkDownloadUrl = o.optString("apkDownloadUrl", "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk")
                     .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
-                latestAppVersionCode = o.optInt("latestAppVersionCode", 4).coerceAtLeast(1),
-                latestAppVersionName = o.optString("latestAppVersionName", "2.2").ifBlank { "2.2" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 5).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "2.3").ifBlank { "2.3" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), and improved referral links."
+                    "v2.3 Update: 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), and improved referral links."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,
