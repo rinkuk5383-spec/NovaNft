@@ -215,6 +215,16 @@ private fun AdminDashboardHost(
                 "New USDT Withdrawal Request: ${"%,.2f".format(latest.amount)} ${latest.currency.ifBlank { "USDT" }} waiting for approval!"
             )
         }
+        val pendingTransfers = txs.filter {
+            it.txType == "SEND" && it.chain == "Internal Transfer" && it.status == "PENDING"
+        }
+        val newlyArrivedTransfers = AdminDepositNotifier.notifyNewPendingTransfers(context, pendingTransfers)
+        if (newlyArrivedTransfers.isNotEmpty()) {
+            val latest = newlyArrivedTransfers.first()
+            snackbarHostState.showSnackbar(
+                "New P2P Transfer Request: ${"%,.2f".format(latest.amount)} USDT to ${latest.counterpartyAddress.take(18)} waiting for approval!"
+            )
+        }
     }
 
     LaunchedEffect(installsState) {
@@ -284,6 +294,7 @@ private fun AdminDashboardHost(
             onAdjustUserEarnings = viewModel::adjustUserEarnings,
             onReviewDeposit = viewModel::reviewDeposit,
             onReviewWithdrawal = viewModel::reviewWithdrawal,
+            onReviewTransfer = viewModel::reviewTransfer,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,

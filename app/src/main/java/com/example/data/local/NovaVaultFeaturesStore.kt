@@ -834,11 +834,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
                 apkDownloadUrl = o.optString("apkDownloadUrl", "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk")
                     .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
-                latestAppVersionCode = o.optInt("latestAppVersionCode", 3).coerceAtLeast(1),
-                latestAppVersionName = o.optString("latestAppVersionName", "2.1").ifBlank { "2.1" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 4).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "2.2").ifBlank { "2.2" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "v2.1 Update: Zero fee on NFT Reserve & Sell (full profit), zero USDT withdrawal fee, USDT-only referral bonus, and instant deposit/withdrawal approval tracking."
+                    "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal & 500 USDT every 24h (0 fee), and improved referral links."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,

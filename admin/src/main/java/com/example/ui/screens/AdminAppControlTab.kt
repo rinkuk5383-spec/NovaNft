@@ -539,10 +539,37 @@ fun AdminAppControlTab(
                         draft = draft.copy(forceUpdateRequired = it)
                     }
                     Text(
-                        text = "Raise Latest Version Code above current app build (e.g. 2) to trigger In-App Auto-Updater on all Customer phones.",
+                        text = "After uploading LunaNFT-Customer.apk to GitHub Releases, tap the button below to notify all Customer phones immediately.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
+                    Button(
+                        onClick = {
+                            val defaults = AppMasterSettings()
+                            val next = draft.copy(
+                                apkDownloadUrl = defaults.apkDownloadUrl,
+                                latestAppVersionCode = defaults.latestAppVersionCode,
+                                latestAppVersionName = defaults.latestAppVersionName,
+                                updateReleaseNotes = defaults.updateReleaseNotes
+                            )
+                            draft = next
+                            latestVersionCodeInput = defaults.latestAppVersionCode.toString()
+                            latestVersionNameInput = defaults.latestAppVersionName
+                            onUpdateSettings(next)
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("admin_quick_publish_v22_button")
+                    ) {
+                        Text(
+                            "Publish v2.2 Update Alert (Build 4) Live",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                     OutlinedTextField(
                         value = draft.supportContact,
                         onValueChange = { draft = draft.copy(supportContact = it) },

@@ -564,7 +564,7 @@ class NovaViewModel(
                 localStore.sendCrypto(currentUserId, profile, recipientAddress, "USDT", amount, chain)
             }
             result.onSuccess {
-                _statusMessage.value = "Sent ${"%.2f".format(amount)} USDT to ${recipientAddress.take(10)}..."
+                _statusMessage.value = "Transfer request submitted (${"%,.2f".format(amount)} USDT to ${recipientAddress.trim().take(24)}). Waiting for Admin approval."
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Transfer failed" }
             _isBusy.value = false

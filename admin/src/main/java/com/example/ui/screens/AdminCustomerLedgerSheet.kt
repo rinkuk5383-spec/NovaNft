@@ -120,6 +120,7 @@ fun AdminCustomerLedgerSheet(
     onDeleteNft: (NftItem) -> Unit = {},
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -262,6 +263,7 @@ fun AdminCustomerLedgerSheet(
                             )
                         }
                     }
+                    LedgerMetaRow("Wallet ID (Transfer No.)", customer.formattedWalletNumber)
                     LedgerMetaRow("Username", customer.username?.let { "@$it" } ?: "—")
                     LedgerMetaRow("Email", customer.email ?: "—")
                     LedgerMetaRow(
@@ -279,7 +281,7 @@ fun AdminCustomerLedgerSheet(
                     LedgerMetaRow("Trading USDT", "${"%,.2f".format(usdtBalance)} USDT")
                     LedgerMetaRow("Referral Earnings", "${"%,.2f".format(customer.referralEarningsUsdt)} USDT")
                     LedgerMetaRow("NFT Sales Earnings", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
-                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h 1,000)")
+                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h 500)")
                 }
             }
 
@@ -597,6 +599,59 @@ fun AdminCustomerLedgerSheet(
                                                 modifier = Modifier
                                                     .weight(0.95f)
                                                     .testTag("ledger_reject_withdraw_${tx.id}")
+                                            ) {
+                                                Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                                if (tx.txType == "SEND" && tx.chain == "Internal Transfer") {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cm.setPrimaryClip(ClipData.newPlainText("Recipient Target", tx.counterpartyAddress))
+                                            }
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy transfer recipient", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                        }
+                                        if (tx.status != "CONFIRMED") {
+                                            Button(
+                                                onClick = { onReviewTransfer(tx, "CONFIRMED") },
+                                                colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_approve_transfer_${tx.id}")
+                                            ) {
+                                                Text("Approve", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "PENDING") {
+                                            OutlinedButton(
+                                                onClick = { onReviewTransfer(tx, "PENDING") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ledger_pending_transfer_${tx.id}")
+                                            ) {
+                                                Text("Pending", color = AmberGold, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (tx.status != "REJECTED") {
+                                            OutlinedButton(
+                                                onClick = { onReviewTransfer(tx, "REJECTED") },
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                                modifier = Modifier
+                                                    .weight(0.95f)
+                                                    .testTag("ledger_reject_transfer_${tx.id}")
                                             ) {
                                                 Text("Reject", color = CoralCrimson, style = MaterialTheme.typography.labelSmall)
                                             }

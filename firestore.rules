@@ -59,6 +59,7 @@ service cloud.firestore {
         d.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
         d.ethBalance >= 0 && d.maticBalance >= 0 && d.bnbBalance >= 0 && d.solBalance >= 0 &&
         d.usdcBalance >= 0 && d.usdcBalance <= 10000000 &&
+        d.get('walletNumber', '').size() <= 20 &&
         d.novaPoints is int && d.novaPoints >= 0 && d.novaPoints <= 100000000 &&
         d.referralCode is string && d.referralCode.size() >= 4 && d.referralCode.size() <= 24 &&
         d.get('referredByCode', '').size() <= 24 &&
@@ -114,6 +115,7 @@ service cloud.firestore {
       let nextWdCount = inc.get('withdrawalCount', 0);
       let isFirstRef = prevRef == '' && nextRef != '' && nextRef != ext.referralCode;
       return inc.referralCode == ext.referralCode &&
+        (ext.get('walletNumber', '') == '' || inc.get('walletNumber', '') == ext.get('walletNumber', '')) &&
         inc.invitedCount == ext.invitedCount &&
         inc.activeTradersCount == ext.activeTradersCount &&
         inc.get('totalDepositedUsd', 0) == ext.get('totalDepositedUsd', 0) &&
@@ -263,7 +265,7 @@ service cloud.firestore {
         ]) &&
         request.resource.data.keys().hasOnly([
           'userId', 'displayName', 'username', 'email', 'countryCode', 'phoneNumber', 'passwordHash',
-          'photoUrl', 'walletAddress', 'connectedProvider',
+          'photoUrl', 'walletAddress', 'walletNumber', 'connectedProvider',
           'ethBalance', 'maticBalance', 'bnbBalance', 'solBalance', 'usdcBalance',
           'novaPoints', 'referralCode', 'referredByCode', 'invitedCount', 'activeTradersCount',
           'commissionEarnedEth', 'checkInStreak', 'lastCheckInDay',
@@ -291,11 +293,12 @@ service cloud.firestore {
         allow get: if isValidId(txId) && (isOwner(userId) || isAdmin());
         allow list: if isOwner(userId) || isAdmin();
         allow create: if isValidId(txId) &&
-          isOwner(userId) &&
-          incoming().userId == request.auth.uid &&
-          // Customers can ONLY submit DEPOSIT and WITHDRAW transactions as PENDING; Admin verifies & approves
+          ((isOwner(userId) && incoming().userId == request.auth.uid) ||
+           (isAdmin() && incoming().userId == userId)) &&
+          // Customers can ONLY submit DEPOSIT, WITHDRAW, and P2P Internal Transfer as PENDING; Admin verifies & approves
           (incoming().txType != 'DEPOSIT' || incoming().status == 'PENDING' || isAdmin()) &&
           (incoming().txType != 'WITHDRAW' || incoming().status == 'PENDING' || isAdmin()) &&
+          (incoming().txType != 'SEND' || incoming().chain != 'Internal Transfer' || incoming().status == 'PENDING' || isAdmin()) &&
           incoming().keys().hasAll([
             'userId', 'txType', 'title', 'amount', 'currency',
             'gasFee', 'chain', 'counterpartyAddress', 'txHash', 'status', 'createdAt'

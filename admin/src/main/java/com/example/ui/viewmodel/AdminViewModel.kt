@@ -485,6 +485,22 @@ class AdminViewModel(
         }
     }
 
+    fun reviewTransfer(tx: WalletTransaction, targetStatus: String) {
+        viewModelScope.launch {
+            val normalized = targetStatus.uppercase()
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminReviewTransfer(tx, normalized)
+            } else {
+                localStore.adminReviewTransfer(tx.id, normalized)
+            }
+            res.onSuccess { message ->
+                _statusMessage.value = message
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Transfer review failed"
+            }
+        }
+    }
+
     fun updateMasterSettings(settings: AppMasterSettings) {
         viewModelScope.launch {
             vaultFeaturesStore.updateMasterSettings(settings)

@@ -224,6 +224,35 @@ fun WalletPortfolioScreen(
                         color = TextSecondary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
+                    if (profile != null) {
+                        Surface(
+                            color = NeonCyan.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Unique Wallet Number", profile.effectiveWalletNumber))
+                                    onNotify("Wallet Number copied: ${profile.formattedWalletNumber}")
+                                }
+                                .testTag("wallet_unique_number_badge")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "Wallet ID: ${profile.formattedWalletNumber}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NeonCyan
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy unique wallet number", tint = NeonCyan, modifier = Modifier.size(14.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable {
@@ -279,7 +308,7 @@ fun WalletPortfolioScreen(
                         ) {
                             Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Send", color = TextPrimary)
+                            Text("Transfer", color = TextPrimary, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = { showReceiveSheet = true },
@@ -351,7 +380,7 @@ fun WalletPortfolioScreen(
                                 text = when {
                                     isInWithdrawCooldown -> "WAIT $cooldownLabel"
                                     !hasPriorWithdrawal -> "1ST MAX: 100 USDT"
-                                    else -> "MAX: 1,000 / 24H"
+                                    else -> "MAX: 500 / 24H"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -420,9 +449,9 @@ fun WalletPortfolioScreen(
 
                     Text(
                         text = when {
-                            isInWithdrawCooldown -> "24-hour cooldown active. Next withdrawal (up to 1,000 USDT) unlocks in $cooldownLabel."
-                            !hasPriorWithdrawal -> "First withdrawal: up to 100 USDT (0 fee). After 24 hours, withdraw up to 1,000 USDT every 24 hours."
-                            else -> "Withdraw your deposited USDT + all earnings up to 1,000 USDT every 24 hours • 0.00 USDT fee."
+                            isInWithdrawCooldown -> "24-hour cooldown active. Next withdrawal (up to 500 USDT) unlocks in $cooldownLabel."
+                            !hasPriorWithdrawal -> "First withdrawal: up to 100 USDT (0 fee). After 24 hours, withdraw up to 500 USDT every 24 hours."
+                            else -> "Withdraw your deposited USDT + all earnings up to 500 USDT every 24 hours • 0.00 USDT fee."
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isInWithdrawCooldown) AmberGold else TextSecondary
@@ -678,8 +707,41 @@ fun WalletPortfolioScreen(
             ) {
                 Text("Receive USDT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Spacer(modifier = Modifier.height(6.dp))
-                Text("Scan USDT QR or copy your LunaVault USDT address", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                Spacer(modifier = Modifier.height(18.dp))
+                Text("Share your Unique Wallet Number for 0-fee P2P USDT transfers or scan QR", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    color = NeonCyan.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("UNIQUE WALLET NUMBER (TRANSFER ID)", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                text = profile.formattedWalletNumber,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("Unique Wallet Number", profile.effectiveWalletNumber))
+                                onNotify("Wallet Number copied: ${profile.formattedWalletNumber}")
+                            },
+                            modifier = Modifier.testTag("qr_copy_wallet_number_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy unique wallet number", tint = NeonCyan)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
                 WalletQrCanvas(
                     address = profile.walletAddress,
                     modifier = Modifier.size(190.dp)
@@ -716,72 +778,160 @@ fun WalletPortfolioScreen(
         }
     }
 
-    // Send USDT Sheet (USDT-Only)
+    // Customer-to-Customer USDT Transfer Sheet (Admin Approval • 0 Fee)
     if (showSendSheet && profile != null) {
+        val totalAvailableUsdt = profile.totalWithdrawableUsdt
         var recipient by remember { mutableStateOf("") }
-        var amountText by remember { mutableStateOf("50") }
-        var selectedNetwork by remember { mutableStateOf(NovaCatalog.usdtNetworks.first()) }
+        var amountText by remember { mutableStateOf(if (totalAvailableUsdt >= 10.0) "10" else "") }
+        val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
+        val canSubmitTransfer = recipient.trim().length in 4..100 && parsedAmount >= 1.0 && parsedAmount <= totalAvailableUsdt + 0.0001
 
         ModalBottomSheet(
             onDismissRequest = { showSendSheet = false },
             containerColor = ObsidianSurface
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
-                Text("Send USDT Transfer", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                Text(
-                    "Available: ${"%,.2f".format(profile.usdcBalance)} USDT • USDT Only",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AcidMint
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(NovaCatalog.usdtNetworks) { net ->
-                        FilterChip(
-                            selected = selectedNetwork == net,
-                            onClick = { selectedNetwork = net },
-                            label = { Text(net) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = NeonCyan.copy(alpha = 0.2f),
-                                selectedLabelColor = NeonCyan
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Transfer USDT to User", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                    Surface(
+                        color = NeonCyan.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "0% FEE • P2P",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = NeonCyan,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
+                    }
+                }
+                Text(
+                    "Send USDT directly to another LunaNFT user using their 9-digit Unique Wallet Number. Admin verifies & approves before crediting.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Your Wallet ID", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                profile.formattedWalletNumber,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Available to Transfer", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text(
+                                "${"%,.2f".format(totalAvailableUsdt)} USDT",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Transfer Fee", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("0.00 USDT (Free)", style = MaterialTheme.typography.labelSmall, color = AcidMint, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Approval Mode", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Text("Admin Verified (Escrow Protected)", style = MaterialTheme.typography.labelSmall, color = AmberGold, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
                 OutlinedTextField(
                     value = recipient,
                     onValueChange = { recipient = it },
-                    label = { Text("Recipient USDT Address *") },
-                    placeholder = { Text("Enter TRC20 / BEP20 / ERC20 USDT address") },
+                    label = { Text("Recipient Unique Wallet Number *") },
+                    placeholder = { Text("e.g. 482 917 305 (9-digit Wallet ID)") },
+                    supportingText = { Text("Enter 9-digit Wallet Number (or Invite Code / Email)", color = TextSecondary) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("p2p_transfer_recipient_input")
                 )
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Amount (USDT) *") },
+                    label = { Text("Amount (USDT) • Min 1.00 USDT *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    trailingIcon = {
+                        TextButton(
+                            onClick = { amountText = "%.2f".format(totalAvailableUsdt) },
+                            modifier = Modifier.testTag("p2p_transfer_max_button")
+                        ) {
+                            Text("MAX", color = NeonCyan, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("p2p_transfer_amount_input")
                 )
+                if (parsedAmount > totalAvailableUsdt + 0.0001) {
+                    Text(
+                        "Entered amount exceeds your available ${"%,.2f".format(totalAvailableUsdt)} USDT balance.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CoralCrimson
+                    )
+                }
                 Button(
                     onClick = {
-                        val amt = amountText.toDoubleOrNull() ?: 0.0
-                        onSendCrypto(recipient, "USDT", amt, selectedNetwork)
+                        onSendCrypto(recipient.trim(), "USDT", parsedAmount, "Internal Transfer")
                         showSendSheet = false
                     },
+                    enabled = canSubmitTransfer,
                     colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = ObsidianVoid),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
+                        .testTag("p2p_transfer_submit_button")
                 ) {
-                    Text("Authorize & Send USDT", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (parsedAmount >= 1.0) "Submit Transfer (${"%,.2f".format(parsedAmount)} USDT)" else "Submit Transfer Request",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
+                Text(
+                    "Note: Funds are safely held in pending escrow until Admin approves. If rejected, full USDT is automatically refunded to your wallet.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
@@ -1076,7 +1226,7 @@ fun WalletPortfolioScreen(
         }
     }
 
-    // Withdraw USDT Sheet (1st: Max 100 USDT • Next after 24h: Max 1,000 USDT • 0 Fee)
+    // Withdraw USDT Sheet (1st: Max 100 USDT • Next after 24h: Max 500 USDT • 0 Fee)
     if (showWithdrawSheet && profile != null) {
         val minReq = effectiveMinWithdraw
         val availTotal = profile.totalWithdrawableUsdt
@@ -1131,7 +1281,7 @@ fun WalletPortfolioScreen(
                             text = when {
                                 isInWithdrawCooldown -> "WAIT $cooldownLabel"
                                 !hasPriorWithdrawal -> "1ST: 100 USDT"
-                                else -> "MAX 1,000 / 24H"
+                                else -> "MAX 500 / 24H"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
@@ -1165,7 +1315,7 @@ fun WalletPortfolioScreen(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Withdrawal Limit", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
-                                text = if (!hasPriorWithdrawal) "100 USDT (1st) → 1,000 USDT after 24h" else "1,000.00 USDT / 24 Hours",
+                                text = if (!hasPriorWithdrawal) "100 USDT (1st) → 500 USDT after 24h" else "500.00 USDT / 24 Hours",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = NeonCyan
@@ -1186,7 +1336,7 @@ fun WalletPortfolioScreen(
                         }
                         if (isInWithdrawCooldown) {
                             Text(
-                                text = "You can make one withdrawal every 24 hours. Your next withdrawal (up to 1,000 USDT) unlocks in $cooldownLabel.",
+                                text = "You can make one withdrawal every 24 hours. Your next withdrawal (up to 500 USDT) unlocks in $cooldownLabel.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AmberGold
                             )
@@ -1260,7 +1410,7 @@ fun WalletPortfolioScreen(
                             parsedAmount > maxWithdrawLimitUsdt + 0.0001 -> if (!hasPriorWithdrawal) {
                                 "1st Withdrawal Max Limit is 100.00 USDT"
                             } else {
-                                "Max Limit is 1,000.00 USDT / 24 Hours"
+                                "Max Limit is 500.00 USDT / 24 Hours"
                             }
                             parsedAmount > availTotal + 0.0001 -> "Exceeds Available USDT Balance"
                             withdrawUsdtAddress.trim().length < 10 -> "Enter Valid USDT Address"

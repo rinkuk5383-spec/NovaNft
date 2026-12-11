@@ -48,6 +48,7 @@ function buildUserProfilePayload(uid, createdDate, overrides = {}) {
     countryCode: "India (+91)",
     phoneNumber: "9876543210",
     walletAddress: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
+    walletNumber: "482917305",
     connectedProvider: "LunaVault",
     ethBalance: 0.0,
     maticBalance: 0.0,
@@ -615,6 +616,80 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
       status: "REJECTED",
     })
   );
+
+  // Security: customer P2P internal USDT transfer must be PENDING; customer cannot self-approve or write to recipient; Admin can approve & credit recipient receipt
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_p2p_fake_confirmed").set({
+      userId: ALICE_UID,
+      txType: "SEND",
+      title: "Transfer to Bob (50.00 USDT)",
+      amount: 50.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "Internal Transfer",
+      counterpartyAddress: "NOVABOB01",
+      txHash: "0xp2pfake1234",
+      status: "CONFIRMED",
+      createdAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_p2p_pending_1").set({
+      userId: ALICE_UID,
+      txType: "SEND",
+      title: "P2P Transfer Request: 50.00 USDT",
+      amount: 50.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "Internal Transfer",
+      counterpartyAddress: "NOVABOB01",
+      txHash: "0xp2ppend1234",
+      status: "PENDING",
+      createdAt: past,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_p2p_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
+  // Customer cannot write receipt directly into another user's transactions
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("transactions").doc("tx_p2p_receipt_spoof").set({
+      userId: BOB_UID,
+      txType: "REWARD",
+      title: "Received USDT from Alice",
+      amount: 50.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "Internal Transfer",
+      counterpartyAddress: "NOVAALICE1",
+      txHash: "0xp2preceipt1",
+      status: "CONFIRMED",
+      createdAt: past,
+    })
+  );
+  // Admin CAN approve the P2P transfer and record the CONFIRMED receipt in recipient's subcollection
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_p2p_pending_1").update({
+      status: "CONFIRMED",
+    })
+  );
+  await assertSucceeds(
+    realAdminDb.collection("users").doc(BOB_UID).collection("transactions").doc("tx_p2p_receipt_1").set({
+      userId: BOB_UID,
+      txType: "REWARD",
+      title: "Received USDT from Nova Collector",
+      amount: 50.0,
+      currency: "USDT",
+      gasFee: 0.0,
+      chain: "Internal Transfer",
+      counterpartyAddress: "NOVAALICE1",
+      txHash: "0xp2preceipt1",
+      status: "CONFIRMED",
+      createdAt: past,
+    })
+  );
 });
 
 test("Hardened server defenses: anti-self-mint, email binding, referral lock, audit preservation, device ID lock", async () => {
@@ -670,6 +745,12 @@ test("Hardened server defenses: anti-self-mint, email binding, referral lock, au
     aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
       referralCode: "HACKED99",
       updatedAt: new Date(Date.now() - 350),
+    })
+  );
+  await assertFails(
+    aliceVerifiedDb.collection("users").doc(ALICE_UID).update({
+      walletNumber: "999999999",
+      updatedAt: new Date(Date.now() - 340),
     })
   );
 

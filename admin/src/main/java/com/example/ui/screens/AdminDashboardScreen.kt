@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -205,6 +206,7 @@ fun AdminDashboardScreen(
     onAdjustUserEarnings: (userId: String, referralUsdt: Double, nftSalesUsdt: Double) -> Unit = { _, _, _ -> },
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit,
@@ -248,6 +250,9 @@ fun AdminDashboardScreen(
     }
     val pendingWithdrawals = remember(transactions) {
         transactions.filter { it.txType == "WITHDRAW" && it.status == "PENDING" }
+    }
+    val pendingTransfers = remember(transactions) {
+        transactions.filter { it.txType == "SEND" && it.chain == "Internal Transfer" && it.status == "PENDING" }
     }
     val multiAccountDevices = remember(installs) {
         installs
@@ -498,6 +503,60 @@ fun AdminDashboardScreen(
             }
         }
 
+        if (pendingTransfers.isNotEmpty()) {
+            val latestTransfer = pendingTransfers.first()
+            Surface(
+                color = NeonCyan.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, NeonCyan.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .clickable { navigateToTab(6) }
+                    .testTag("admin_pending_transfer_alert_banner")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = "Pending P2P USDT Transfer Alert",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${pendingTransfers.size} Pending P2P USDT Transfer(s)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = NeonCyan,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Latest: ${"%,.2f".format(latestTransfer.amount)} USDT → ${latestTransfer.counterpartyAddress.take(20)} • Tap to approve or reject",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        color = NeonCyan,
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "Review",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ObsidianVoid,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         if (multiAccountDevices.isNotEmpty()) {
             val totalMultiProfiles = multiAccountDevices.values.sumOf { it.size }
             Surface(
@@ -564,7 +623,7 @@ fun AdminDashboardScreen(
                     4 -> " (${users.size})"
                     5 -> " (${allReservations.size + allStakes.size})"
                     6 -> {
-                        val pendingTotal = pendingDeposits.size + pendingWithdrawals.size
+                        val pendingTotal = pendingDeposits.size + pendingWithdrawals.size + pendingTransfers.size
                         if (pendingTotal > 0) " ($pendingTotal Pending)" else " (${transactions.size})"
                     }
                     7 -> " (${NftArtVaultCatalog.allVaultArtTemplates.size})"
@@ -606,6 +665,7 @@ fun AdminDashboardScreen(
                         announcements = announcements,
                         pendingDeposits = pendingDeposits,
                         pendingWithdrawals = pendingWithdrawals,
+                        pendingTransfers = pendingTransfers,
                         users = users,
                         transactions = transactions,
                         onOpenCustomerLedger = { customer ->
@@ -614,6 +674,7 @@ fun AdminDashboardScreen(
                         },
                         onReviewDeposit = onReviewDeposit,
                         onReviewWithdrawal = onReviewWithdrawal,
+                        onReviewTransfer = onReviewTransfer,
                         onOpenCreateNft = { showCreateNftSheet = true },
                         onJumpToTab = { navigateToTab(it) },
                         onUpdateConfig = onUpdateConfig,
@@ -683,7 +744,8 @@ fun AdminDashboardScreen(
                         transactionsState = transactionsState,
                         users = users,
                         onReviewDeposit = onReviewDeposit,
-                        onReviewWithdrawal = onReviewWithdrawal
+                        onReviewWithdrawal = onReviewWithdrawal,
+                        onReviewTransfer = onReviewTransfer
                     )
                     7 -> AdminNftVaultTab(
                         liveNfts = remoteNfts,
@@ -723,6 +785,7 @@ fun AdminDashboardScreen(
             onDeleteNft = { deletingNft = it },
             onReviewDeposit = onReviewDeposit,
             onReviewWithdrawal = onReviewWithdrawal,
+            onReviewTransfer = onReviewTransfer,
             onDismiss = {
                 ledgerUser = null
                 onSelectCustomerLedger(null)
@@ -1016,11 +1079,13 @@ private fun AdminOverviewAndRulesTab(
     announcements: List<PlatformAnnouncement>,
     pendingDeposits: List<WalletTransaction>,
     pendingWithdrawals: List<WalletTransaction>,
+    pendingTransfers: List<WalletTransaction>,
     users: List<UserProfile>,
     transactions: List<WalletTransaction>,
     onOpenCustomerLedger: (UserProfile) -> Unit,
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit,
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit,
+    onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit,
     onOpenCreateNft: () -> Unit,
     onJumpToTab: (Int) -> Unit,
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
@@ -1412,6 +1477,119 @@ private fun AdminOverviewAndRulesTab(
                                             modifier = Modifier
                                                 .weight(0.95f)
                                                 .testTag("reject_withdrawal_${tx.id}")
+                                        ) {
+                                            Text("Reject & Refund", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pendingTransfers.isNotEmpty()) {
+            item {
+                val context = LocalContext.current
+                val userById = remember(users) { users.associateBy { it.userId } }
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.5.dp, NeonCyan.copy(alpha = 0.78f), RoundedCornerShape(18.dp))
+                        .testTag("admin_pending_transfers_card")
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Pending P2P Wallet Transfers (${pendingTransfers.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = NeonCyan
+                            )
+                            TextButton(onClick = { onJumpToTab(6) }) {
+                                Text("View All →", color = NeonCyan)
+                            }
+                        }
+                        pendingTransfers.take(5).forEach { tx ->
+                            val senderProfile = userById[tx.userId]
+                            val senderName = senderProfile?.displayName ?: tx.userId.take(12)
+                            val senderIdLabel = senderProfile?.formattedWalletNumber ?: NovaCatalog.formatWalletNumber(NovaCatalog.generateWalletNumber(tx.userId))
+                            val matchedRecipient = resolveTransferRecipient(users, tx.userId, tx.counterpartyAddress)
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, ObsidianBorder, RoundedCornerShape(12.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                "From: $senderName (ID: $senderIdLabel)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = TextPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = if (matchedRecipient != null) {
+                                                        "To: ${matchedRecipient.displayName} (ID: ${matchedRecipient.formattedWalletNumber})"
+                                                    } else {
+                                                        "To: ${tx.counterpartyAddress} (Not Registered!)"
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (matchedRecipient != null) AcidMint else CoralCrimson,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                IconButton(
+                                                    onClick = {
+                                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                        cm.setPrimaryClip(ClipData.newPlainText("Recipient Target", tx.counterpartyAddress))
+                                                    }
+                                                ) {
+                                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy recipient target", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "${"%,.2f".format(tx.amount)} USDT",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = NeonCyan
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                        Button(
+                                            onClick = { onReviewTransfer(tx, "CONFIRMED") },
+                                            colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("approve_transfer_${tx.id}")
+                                        ) {
+                                            Text("Approve & Credit", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onReviewTransfer(tx, "REJECTED") },
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier
+                                                .weight(0.95f)
+                                                .testTag("reject_transfer_${tx.id}")
                                         ) {
                                             Text("Reject & Refund", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
                                         }
@@ -1822,7 +2000,7 @@ private fun AdminUsersTab(
         AdminSearchBar(
             value = search,
             onValueChange = { search = it },
-            placeholder = "Search customer by name, email, mobile, device ID, or wallet"
+            placeholder = "Search by name, Wallet ID, email, mobile, device ID"
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1894,11 +2072,14 @@ private fun AdminUsersTab(
                         val devModel = installByUserId[u.userId]?.deviceModel.orEmpty()
                         val isMultiOnDevice = devId.isNotBlank() && (usersByDeviceId[devId]?.size ?: 0) >= 2
                         val isDevBlocked = devId.isNotBlank() && devId in blockedDeviceIds
+                        val qDigits = q.filter { it.isDigit() }
                         val matchesQ = q.isBlank() ||
                             u.displayName.lowercase().contains(q) ||
                             (u.username?.lowercase()?.contains(q) == true) ||
                             (u.email?.lowercase()?.contains(q) == true) ||
                             (u.phoneNumber?.contains(q) == true) ||
+                            u.effectiveWalletNumber.contains(if (qDigits.isNotEmpty()) qDigits else q) ||
+                            u.formattedWalletNumber.contains(q) ||
                             u.referralCode.lowercase().contains(q) ||
                             u.walletAddress.lowercase().contains(q) ||
                             devId.lowercase().contains(q) ||
@@ -2188,6 +2369,12 @@ private fun AdminUsersTab(
                                                     color = profileAccent
                                                 )
                                             }
+                                            Text(
+                                                "Wallet ID: ${user.formattedWalletNumber}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = NeonCyan,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
                                         }
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Surface(
@@ -2675,7 +2862,8 @@ private fun AdminTransactionsTab(
     transactionsState: UiState<List<WalletTransaction>>,
     users: List<UserProfile>,
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit,
-    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit
+    onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit,
+    onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit
 ) {
     val context = LocalContext.current
     var txTypeFilter by remember { mutableStateOf("All") }
@@ -2908,6 +3096,80 @@ private fun AdminTransactionsTab(
                                             }
                                         }
                                     }
+                                    if (tx.txType == "SEND" && tx.chain == "Internal Transfer") {
+                                        val matchedRecipient = resolveTransferRecipient(users, tx.userId, tx.counterpartyAddress)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = if (matchedRecipient != null) {
+                                                    "P2P Recipient: ${matchedRecipient.displayName} (ID: ${matchedRecipient.formattedWalletNumber})"
+                                                } else {
+                                                    "P2P Target (Not Found): ${tx.counterpartyAddress}"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (matchedRecipient != null) AcidMint else CoralCrimson,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                    cm.setPrimaryClip(ClipData.newPlainText("Recipient Target", tx.counterpartyAddress))
+                                                },
+                                                modifier = Modifier.testTag("tx_copy_transfer_target_${tx.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.ContentCopy,
+                                                    contentDescription = "Copy transfer recipient target",
+                                                    tint = NeonCyan,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                            if (tx.status != "CONFIRMED") {
+                                                Button(
+                                                    onClick = { onReviewTransfer(tx, "CONFIRMED") },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_approve_transfer_${tx.id}")
+                                                ) {
+                                                    Text("Approve & Credit", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (tx.status != "PENDING") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewTransfer(tx, "PENDING") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_pending_transfer_${tx.id}")
+                                                ) {
+                                                    Text("Mark Pending", color = AmberGold, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                            if (tx.status != "REJECTED") {
+                                                OutlinedButton(
+                                                    onClick = { onReviewTransfer(tx, "REJECTED") },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("tx_reject_transfer_${tx.id}")
+                                                ) {
+                                                    Text("Reject & Refund", color = CoralCrimson, style = MaterialTheme.typography.labelMedium)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2915,6 +3177,28 @@ private fun AdminTransactionsTab(
                 }
             }
         }
+    }
+}
+
+private fun resolveTransferRecipient(
+    users: List<UserProfile>,
+    senderUserId: String,
+    targetQuery: String
+): UserProfile? {
+    val key = targetQuery.trim().lowercase()
+    val digits = targetQuery.filter { it.isDigit() }
+    if (key.isEmpty() && digits.isEmpty()) return null
+    return users.firstOrNull { u ->
+        u.userId != senderUserId && (
+            (digits.length >= 6 && u.effectiveWalletNumber == digits) ||
+                (key.isNotEmpty() && (
+                    u.referralCode.trim().lowercase() == key ||
+                        u.email?.trim()?.lowercase() == key ||
+                        u.walletAddress.trim().lowercase() == key ||
+                        u.username?.trim()?.lowercase() == key ||
+                        u.userId.trim().lowercase() == key
+                    ))
+            )
     }
 }
 

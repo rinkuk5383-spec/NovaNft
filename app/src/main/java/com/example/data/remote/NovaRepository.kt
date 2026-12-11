@@ -199,6 +199,7 @@ class NovaRepository(
                     "passwordHash" to cleanPassHash,
                     "photoUrl" to user.photoUrl?.toString()?.take(500),
                     "walletAddress" to NovaCatalog.generateWalletAddress(uid),
+                    "walletNumber" to NovaCatalog.generateWalletNumber(uid),
                     "connectedProvider" to "LunaVault",
                     "ethBalance" to 0.0,
                     "maticBalance" to 0.0,
@@ -795,21 +796,53 @@ class NovaRepository(
         recipientAddress: String,
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
-        chain: String
+        @Suppress("UNUSED_PARAMETER") chain: String
     ): Result<Unit> {
         val path = "users/${profile.userId}"
         return try {
             val uid = requireUserId()
-            val cleanRecipient = recipientAddress.trim()
-            require(cleanRecipient.length in 10..100) { "Enter a valid USDT wallet address." }
-            require(amount > 0.0) { "Amount must be greater than zero." }
-            val currentBal = balanceForSymbol(profile, "USDT")
-            require(currentBal >= amount) { "Insufficient USDT balance." }
-            val field = balanceFieldForSymbol("USDT")
+            val rawRecipient = recipientAddress.trim()
+            val cleanRecipient = if (rawRecipient.isNotEmpty() && rawRecipient.all { it.isDigit() || it == ' ' || it == '-' }) {
+                rawRecipient.filter { it.isDigit() }
+            } else {
+                rawRecipient
+            }
+            require(cleanRecipient.length in 4..100) {
+                "Enter recipient's 9-digit Unique Wallet Number (or Invite Code / Email)."
+            }
+            val normalizedTarget = cleanRecipient.lowercase()
+            val isSelf = listOfNotNull(
+                profile.effectiveWalletNumber.takeIf { it.isNotBlank() },
+                profile.referralCode.takeIf { it.isNotBlank() },
+                profile.email?.takeIf { it.isNotBlank() },
+                profile.walletAddress.takeIf { it.isNotBlank() },
+                profile.username?.takeIf { it.isNotBlank() },
+                uid
+            ).any { it.trim().lowercase() == normalizedTarget }
+            require(!isSelf) { "You cannot transfer USDT to your own account." }
+            require(amount >= 1.0) { "Minimum USDT transfer amount is 1.00 USDT." }
 
-            db.collection("users").document(uid).update(
+            val userRef = db.collection("users").document(uid)
+            val freshSnap = userRef.get().await()
+            val curUsdc = freshSnap.getDouble("usdcBalance") ?: profile.usdcBalance
+            val curSales = freshSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
+            val curRef = freshSnap.getDouble("referralEarningsUsdt") ?: profile.referralEarningsUsdt
+            val totalAvail = curUsdc + curSales + curRef
+            require(amount <= totalAvail + 0.0001) {
+                "Insufficient USDT balance (available: ${"%,.2f".format(totalAvail)} USDT)."
+            }
+
+            val deductUsdc = minOf(curUsdc, amount)
+            val rem1 = (amount - deductUsdc).coerceAtLeast(0.0)
+            val deductSales = minOf(curSales, rem1)
+            val rem2 = (rem1 - deductSales).coerceAtLeast(0.0)
+            val deductRef = minOf(curRef, rem2)
+
+            userRef.update(
                 mapOf(
-                    field to (currentBal - amount).coerceAtLeast(0.0),
+                    "usdcBalance" to (curUsdc - deductUsdc).coerceAtLeast(0.0),
+                    "nftSalesEarningsUsdt" to (curSales - deductSales).coerceAtLeast(0.0),
+                    "referralEarningsUsdt" to (curRef - deductRef).coerceAtLeast(0.0),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -817,13 +850,14 @@ class NovaRepository(
             recordTransactionInternal(
                 uid = uid,
                 txType = "SEND",
-                title = "Sent USDT",
+                title = "P2P Transfer Request: ${"%,.2f".format(amount)} USDT",
                 amount = amount,
                 currency = "USDT",
-                gasFee = 0.5,
-                chain = chain,
+                gasFee = 0.0,
+                chain = "Internal Transfer",
                 counterpartyAddress = cleanRecipient,
-                nftId = null
+                nftId = null,
+                status = "PENDING"
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -900,7 +934,7 @@ class NovaRepository(
                 val remHrs = remainingCooldownMs / 3_600_000L
                 val remMins = (remainingCooldownMs % 3_600_000L) / 60_000L
                 throw IllegalArgumentException(
-                    "24-hour cooldown active. Next withdrawal (up to 1,000 USDT) unlocks in ${remHrs}h ${remMins}m."
+                    "24-hour cooldown active. Next withdrawal (up to 500 USDT) unlocks in ${remHrs}h ${remMins}m."
                 )
             }
 
@@ -922,9 +956,9 @@ class NovaRepository(
             }
             require(amount <= maxAllowedUsdt + 0.0001) {
                 if (hasPriorWithdrawal) {
-                    "Maximum withdrawal limit is 1,000.00 USDT every 24 hours."
+                    "Maximum withdrawal limit is 500.00 USDT every 24 hours."
                 } else {
-                    "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 1,000.00 USDT each time."
+                    "First-time withdrawal limit is 100.00 USDT. After 24 hours, you can withdraw up to 500.00 USDT each time."
                 }
             }
             require(amount <= totalAvailable + 0.0001) {
@@ -1799,6 +1833,143 @@ class NovaRepository(
             ).await()
 
             Result.success(tx.amount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, txPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminReviewTransfer(tx: WalletTransaction, targetStatus: String): Result<String> {
+        val txPath = "users/${tx.userId}/transactions/${tx.id}"
+        return try {
+            requireUserId()
+            require(tx.txType == "SEND" && tx.chain == "Internal Transfer") {
+                "Only customer-to-customer USDT transfers can be reviewed here."
+            }
+            val normalizedTarget = targetStatus.uppercase()
+            require(normalizedTarget in listOf("CONFIRMED", "PENDING", "REJECTED")) {
+                "Unsupported transfer status: $targetStatus"
+            }
+            val currentStatus = tx.status.uppercase()
+            if (currentStatus == normalizedTarget) {
+                return Result.success("Transfer is already $normalizedTarget")
+            }
+
+            val queryKey = tx.counterpartyAddress.trim().lowercase()
+            val queryDigits = tx.counterpartyAddress.filter { it.isDigit() }
+            val allUsersSnap = db.collection("users").get().await()
+            val recipientDoc = allUsersSnap.documents.firstOrNull { doc ->
+                if (doc.id == tx.userId) return@firstOrNull false
+                val storedWalletNum = doc.getString("walletNumber")?.filter { it.isDigit() }.orEmpty()
+                val derivedWalletNum = NovaCatalog.generateWalletNumber(doc.id)
+                val refCode = doc.getString("referralCode")?.trim()?.lowercase().orEmpty()
+                val email = doc.getString("email")?.trim()?.lowercase().orEmpty()
+                val wallet = doc.getString("walletAddress")?.trim()?.lowercase().orEmpty()
+                val username = doc.getString("username")?.trim()?.lowercase().orEmpty()
+                val userId = doc.id.trim().lowercase()
+                (queryDigits.length >= 6 && (storedWalletNum == queryDigits || derivedWalletNum == queryDigits)) ||
+                    (queryKey.isNotEmpty() && (
+                        refCode == queryKey ||
+                            email == queryKey ||
+                            wallet == queryKey ||
+                            username == queryKey ||
+                            userId == queryKey
+                        ))
+            }
+
+            val senderRef = db.collection("users").document(tx.userId)
+            val senderSnap = senderRef.get().await()
+            val curSenderUsdc = senderSnap.getDouble("usdcBalance") ?: 0.0
+            val curSenderSales = senderSnap.getDouble("nftSalesEarningsUsdt") ?: 0.0
+            val curSenderRefEarn = senderSnap.getDouble("referralEarningsUsdt") ?: 0.0
+
+            if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED") {
+                require(recipientDoc != null) {
+                    "Recipient '${tx.counterpartyAddress}' not found in registered accounts. Verify Unique Wallet Number or click Reject & Refund."
+                }
+                if (currentStatus == "REJECTED") {
+                    val senderAvail = curSenderUsdc + curSenderSales + curSenderRefEarn
+                    require(senderAvail + 0.0001 >= tx.amount) {
+                        "Sender no longer has ${"%,.2f".format(tx.amount)} USDT available to re-approve this transfer."
+                    }
+                }
+            }
+
+            // Update sender balance when moving into or out of REJECTED
+            if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
+                senderRef.update(
+                    mapOf(
+                        "usdcBalance" to (curSenderUsdc + tx.amount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
+                val d1 = minOf(curSenderUsdc, tx.amount)
+                val r1 = (tx.amount - d1).coerceAtLeast(0.0)
+                val d2 = minOf(curSenderSales, r1)
+                val r2 = (r1 - d2).coerceAtLeast(0.0)
+                val d3 = minOf(curSenderRefEarn, r2)
+                senderRef.update(
+                    mapOf(
+                        "usdcBalance" to (curSenderUsdc - d1).coerceAtLeast(0.0),
+                        "nftSalesEarningsUsdt" to (curSenderSales - d2).coerceAtLeast(0.0),
+                        "referralEarningsUsdt" to (curSenderRefEarn - d3).coerceAtLeast(0.0),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            val txRef = db.collection("users").document(tx.userId).collection("transactions").document(tx.id)
+            txRef.update(mapOf("status" to normalizedTarget)).await()
+
+            var recipientLabel = tx.counterpartyAddress
+            if (currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED" && recipientDoc != null) {
+                val recipientUsdc = recipientDoc.getDouble("usdcBalance") ?: 0.0
+                recipientLabel = recipientDoc.getString("displayName")?.takeIf { it.isNotBlank() }
+                    ?: recipientDoc.getString("email")
+                    ?: recipientDoc.id.take(10)
+                recipientDoc.reference.update(
+                    mapOf(
+                        "usdcBalance" to (recipientUsdc + tx.amount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+
+                val senderName = senderSnap.getString("displayName")?.takeIf { it.isNotBlank() } ?: tx.userId.take(10)
+                val senderWalletNum = senderSnap.getString("walletNumber")?.takeIf { it.isNotBlank() }
+                    ?: NovaCatalog.generateWalletNumber(tx.userId)
+                recordTransactionInternal(
+                    uid = recipientDoc.id,
+                    txType = "REWARD",
+                    title = "Received ${"%,.2f".format(tx.amount)} USDT from $senderName",
+                    amount = tx.amount,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = "Internal Transfer",
+                    counterpartyAddress = senderWalletNum,
+                    nftId = null,
+                    status = "CONFIRMED"
+                )
+            } else if (currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED" && recipientDoc != null) {
+                val recipientUsdc = recipientDoc.getDouble("usdcBalance") ?: 0.0
+                recipientLabel = recipientDoc.getString("displayName")?.takeIf { it.isNotBlank() }
+                    ?: recipientDoc.id.take(10)
+                recipientDoc.reference.update(
+                    mapOf(
+                        "usdcBalance" to (recipientUsdc - tx.amount).coerceAtLeast(0.0),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            val msg = when (normalizedTarget) {
+                "CONFIRMED" -> "Transfer approved! +${"%,.2f".format(tx.amount)} USDT credited to $recipientLabel"
+                "PENDING" -> "Transfer moved to PENDING (${"%,.2f".format(tx.amount)} USDT)"
+                else -> "Transfer rejected & ${"%,.2f".format(tx.amount)} USDT refunded to sender"
+            }
+            Result.success(msg)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -311,6 +311,23 @@ object NovaCatalog {
         return "T$hash"
     }
 
+    fun generateWalletNumber(uid: String): String {
+        val cleanUid = uid.trim().ifBlank { "default" }
+        val hex = sha256Hex("luna_pay_id:$cleanUid").take(15)
+        val numeric = hex.toLong(16) and Long.MAX_VALUE
+        val nineDigit = 100_000_000L + (numeric % 900_000_000L)
+        return nineDigit.toString()
+    }
+
+    fun formatWalletNumber(raw: String): String {
+        val digits = raw.filter { it.isDigit() }
+        return if (digits.length == 9) {
+            "${digits.substring(0, 3)} ${digits.substring(3, 6)} ${digits.substring(6, 9)}"
+        } else {
+            raw
+        }
+    }
+
     fun generateReferralCode(uid: String): String {
         val suffix = sha256Hex("ref:$uid").take(6).uppercase()
         return "LUNA$suffix"

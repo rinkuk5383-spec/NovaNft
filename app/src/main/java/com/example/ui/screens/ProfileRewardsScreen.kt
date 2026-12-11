@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -192,6 +193,43 @@ fun ProfileRewardsScreen(
                         }
                     }
 
+                    if (profile != null) {
+                        Surface(
+                            color = NeonCyan.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("Unique Wallet Number", profile.effectiveWalletNumber))
+                                    onNotify("Wallet Number copied: ${profile.formattedWalletNumber}")
+                                }
+                                .testTag("profile_wallet_number_copy")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Column {
+                                    Text(
+                                        "UNIQUE WALLET NUMBER (P2P TRANSFER ID)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                    Text(
+                                        text = profile.formattedWalletNumber,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = NeonCyan
+                                    )
+                                }
+                                Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy unique wallet number", tint = NeonCyan, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+
                     // Collector Level Progress
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -284,7 +322,7 @@ fun ProfileRewardsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     Text(
-                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 1,000 USDT every 24h (0 fee).",
+                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 500 USDT every 24h (0 fee).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -524,7 +562,7 @@ fun ProfileRewardsScreen(
                     ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
                     ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
                     ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
-                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • Next: 1,000 USDT / 24H (0 Fee)")
+                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • Next: 500 USDT / 24H (0 Fee)")
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(12.dp),

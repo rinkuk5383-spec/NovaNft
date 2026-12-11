@@ -205,6 +205,77 @@ object AdminDepositNotifier {
         }
     }
 
+    fun notifyNewPendingTransfers(
+        context: Context,
+        pendingTransfers: List<WalletTransaction>
+    ): List<WalletTransaction> {
+        if (pendingTransfers.isEmpty()) return emptyList()
+        ensureChannel(context)
+
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val seenIds = prefs.getStringSet("seen_pending_transfer_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+
+        val newlyArrived = pendingTransfers.filter { tx ->
+            tx.id.isNotBlank() && !seenIds.contains(tx.id)
+        }
+        if (newlyArrived.isEmpty()) return emptyList()
+
+        newlyArrived.forEach { tx ->
+            seenIds.add(tx.id)
+            postTransferNotification(context, tx)
+        }
+
+        val bounded = if (seenIds.size > 400) seenIds.toList().takeLast(400).toSet() else seenIds
+        prefs.edit().putStringSet("seen_pending_transfer_ids", bounded).apply()
+
+        playAlertChime(context)
+        return newlyArrived
+    }
+
+    private fun postTransferNotification(context: Context, tx: WalletTransaction) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val launchIntent = Intent(context, AdminActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("open_tab", 6)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            ("p2p_${tx.id}").hashCode(),
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val amountLabel = "${"%,.2f".format(tx.amount)} ${tx.currency.ifBlank { "USDT" }}"
+        val recipientHint = tx.counterpartyAddress.ifBlank { tx.txHash }.take(24)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_admin_launcher)
+            .setContentTitle("P2P USDT Transfer Request: $amountLabel")
+            .setContentText("To: $recipientHint • Waiting for Admin approval")
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    "Customer requested a wallet-to-wallet transfer of $amountLabel to $recipientHint.\nTap to Approve & Credit recipient or Reject & Refund sender."
+                )
+            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setContentIntent(pendingIntent)
+            .build()
+
+        runCatching {
+            NotificationManagerCompat.from(context).notify(("p2p_${tx.id}").hashCode(), notification)
+        }
+    }
+
     /**
      * Alerts Admin via system notification when multiple distinct user profiles log in on the same phone.
      * Tracks deviceId + profileCount so Admin is re-notified only if a brand-new device or additional profile appears.

@@ -34,6 +34,7 @@ data class UserProfile(
     val passwordHash: String? = null,
     val photoUrl: String? = null,
     val walletAddress: String = "0x0000...0000",
+    val walletNumber: String? = null,
     val connectedProvider: String = "LunaVault",
     val ethBalance: Double = 0.0,
     val maticBalance: Double = 0.0,
@@ -62,6 +63,15 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     @get:com.google.firebase.firestore.Exclude
+    val effectiveWalletNumber: String
+        get() = walletNumber?.filter { it.isDigit() }?.takeIf { it.length >= 6 }
+            ?: NovaCatalog.generateWalletNumber(userId.ifBlank { id })
+
+    @get:com.google.firebase.firestore.Exclude
+    val formattedWalletNumber: String
+        get() = NovaCatalog.formatWalletNumber(effectiveWalletNumber)
+
+    @get:com.google.firebase.firestore.Exclude
     val totalWithdrawableEarningsUsdt: Double
         get() = (referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
 
@@ -87,7 +97,7 @@ data class UserProfile(
     companion object {
         const val MIN_EARNINGS_WITHDRAW_USDT: Double = 1.0
         const val FIRST_WITHDRAWAL_MAX_USDT: Double = 100.0
-        const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 1000.0
+        const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 500.0
         const val WITHDRAWAL_COOLDOWN_MS: Long = 24L * 60L * 60L * 1000L
         const val MAX_WITHDRAWALS_PER_DAY: Int = 1
 
@@ -385,9 +395,9 @@ data class AppMasterSettings(
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
     val apkDownloadUrl: String = "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk",
-    val latestAppVersionCode: Int = 3,
-    val latestAppVersionName: String = "2.1",
-    val updateReleaseNotes: String = "v2.1 Update: Zero fee on NFT Reserve & Sell (full profit), zero USDT withdrawal fee, USDT-only referral bonus, and instant deposit/withdrawal approval tracking.",
+    val latestAppVersionCode: Int = 4,
+    val latestAppVersionName: String = "2.2",
+    val updateReleaseNotes: String = "v2.2 Update: Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), 100 USDT first withdrawal & 500 USDT every 24h (0 fee), and improved referral links.",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()
