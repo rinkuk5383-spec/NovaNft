@@ -18,11 +18,14 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.firestoreSettings
+import com.google.firebase.firestore.persistentCacheSettings
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +44,19 @@ class NovaRepository(
             context.applicationContext.getString(R.string.firestore_database_id)
         )
     )
+
+    init {
+        // Enable 100MB persistent local cache to minimize duplicate Firestore reads
+        runCatching {
+            db.firestoreSettings = firestoreSettings {
+                setLocalCacheSettings(
+                    persistentCacheSettings {
+                        setSizeBytes(100L * 1024L * 1024L)
+                    }
+                )
+            }
+        }
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
@@ -77,6 +93,7 @@ class NovaRepository(
         emitAll(
             db.collection("nfts")
                 .whereEqualTo("visibility", "PUBLIC")
+                .limit(120)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -90,6 +107,7 @@ class NovaRepository(
         emitAll(
             db.collection("nfts")
                 .whereEqualTo("ownerId", userId)
+                .limit(100)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -104,6 +122,7 @@ class NovaRepository(
         emitAll(
             db.collection("users").document(userId).collection("transactions")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(60)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -117,6 +136,7 @@ class NovaRepository(
         val path = "users/$userId/price_alerts"
         emitAll(
             db.collection("users").document(userId).collection("price_alerts")
+                .limit(30)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(PriceAlert::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -130,6 +150,7 @@ class NovaRepository(
         val path = "users/$userId/redemptions"
         emitAll(
             db.collection("users").document(userId).collection("redemptions")
+                .limit(30)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(RewardRedemption::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -156,6 +177,7 @@ class NovaRepository(
         emitAll(
             db.collection("announcements")
                 .whereEqualTo("published", true)
+                .limit(20)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(PlatformAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -187,7 +209,7 @@ class NovaRepository(
                     ?: user.email?.substringBefore("@")
                     ?: "Luna Collector").take(60)
                 val initialPoints = 0L
-                val initialRefUsdt = if (cleanRef != null) 20.0 else 0.0
+                val initialRefUsdt = 0.0
                 val verifiedGoogleEmail = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.take(120)
                 val payload = mapOf(
                     "userId" to uid,
@@ -227,19 +249,6 @@ class NovaRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
                 docRef.set(payload).await()
-                if (cleanRef != null && initialRefUsdt > 0.0) {
-                    recordTransactionInternal(
-                        uid = uid,
-                        txType = "REWARD",
-                        title = "Referral Welcome Bonus ($cleanRef)",
-                        amount = initialRefUsdt,
-                        currency = "USDT",
-                        gasFee = 0.0,
-                        chain = "BEP20 (BNB)",
-                        counterpartyAddress = cleanRef,
-                        nftId = null
-                    )
-                }
             } else if (draft != null) {
                 val verifiedGoogleEmail = user.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }?.take(120)
                 val updates = mapOf(
@@ -920,67 +929,45 @@ class NovaRepository(
 
             val userRef = db.collection("users").document(uid)
             val userSnap = userRef.get().await()
-            val txSnap = userRef.collection("transactions").get().await()
-            val nonRejectedWithdrawDocs = txSnap.documents.filter { doc ->
-                doc.getString("txType") == "WITHDRAW" &&
-                    (doc.getString("status") ?: "PENDING").uppercase() != "REJECTED"
+            val txSnap = userRef.collection("transactions")
+                .whereEqualTo("txType", "WITHDRAW")
+                .limit(25)
+                .get()
+                .await()
+            val hasPendingWithdrawal = txSnap.documents.any { doc ->
+                (doc.getString("status") ?: "PENDING").uppercase() == "PENDING"
             }
-            val firstWithdrawTxMillis = nonRejectedWithdrawDocs
-                .mapNotNull { it.getTimestamp("createdAt")?.toDate()?.time }
-                .minOrNull() ?: 0L
+            require(!hasPendingWithdrawal) {
+                "Your previous withdrawal is still PENDING approval. You can place a new withdrawal only after your first withdrawal succeeds."
+            }
+
             val nowMillis = System.currentTimeMillis()
             val todayKey = UserProfile.currentLocalDayKey(nowMillis)
-            val lastWithdrawAtMs = userSnap.getLong("lastWithdrawalAtMillis") ?: profile.lastWithdrawalAtMillis
-            val curWithdrawCount = userSnap.getLong("withdrawalCount") ?: profile.withdrawalCount
-
-            val effectiveProfile = profile.copy(
-                withdrawalCount = curWithdrawCount,
-                lastWithdrawalAtMillis = lastWithdrawAtMs
-            )
-            val hasPriorWithdrawal = effectiveProfile.hasPriorWithdrawal(nonRejectedWithdrawDocs.size)
-            val cooldownRemainingMs = effectiveProfile.withdrawalCooldownRemainingMs(
-                nowMillis = nowMillis,
-                nonRejectedWithdrawCount = nonRejectedWithdrawDocs.size,
-                firstNonRejectedTxMillis = firstWithdrawTxMillis
-            )
-
-            val curUsdc = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
             val curSales = userSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
             val curReferral = userSnap.getDouble("referralEarningsUsdt") ?: profile.referralEarningsUsdt
-            val totalAvailable = (curUsdc + curSales + curReferral).coerceAtLeast(0.0)
-            val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+            val earningsAvailable = (curSales + curReferral).coerceAtLeast(0.0)
+            val safeMin = minWithdrawalUsdt.coerceAtLeast(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)
             val safeFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
             val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, safeFeePct)
             val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
 
-            require(cooldownRemainingMs <= 0L) {
-                "After your first withdrawal (max 100 USDT), unlimited withdrawals unlock after 24 hours. Time remaining: ${UserProfile.formatWithdrawalCooldown(cooldownRemainingMs)}."
-            }
             require(amount >= safeMin) {
-                "Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."
+                "Minimum withdrawal from Earnings Wallet is ${"%.2f".format(safeMin)} USDT."
             }
-            if (!hasPriorWithdrawal) {
-                require(amount <= UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001) {
-                    "First-time withdrawal limit is 100.00 USDT. 24 hours after your first withdrawal, you can withdraw your full wallet balance (Unlimited) with ${UserProfile.formatFeePercent(safeFeePct)} fee."
-                }
-            }
-            require(amount <= totalAvailable + 0.0001) {
-                "Insufficient withdrawable USDT (available ${"%.2f".format(totalAvailable)} USDT from Deposit + Earnings)."
+            require(amount <= earningsAvailable + 0.0001) {
+                "Insufficient Earnings Wallet balance (available ${"%.2f".format(earningsAvailable)} USDT). Trade with your Main Wallet USDT to earn profits before withdrawing."
             }
 
+            // Deduct strictly from Earnings Wallet (NFT Sales Profit + Referral Bonus) — never Main Wallet
             val deductFromSales = minOf(curSales, amount)
             val remAfterSales = (amount - deductFromSales).coerceAtLeast(0.0)
             val deductFromReferral = minOf(curReferral, remAfterSales)
-            val remAfterReferral = (remAfterSales - deductFromReferral).coerceAtLeast(0.0)
-            val deductFromDeposit = minOf(curUsdc, remAfterReferral)
 
             val newSalesEarnings = (curSales - deductFromSales).coerceAtLeast(0.0)
             val newReferralEarnings = (curReferral - deductFromReferral).coerceAtLeast(0.0)
-            val newUsdcBalance = (curUsdc - deductFromDeposit).coerceAtLeast(0.0)
 
             userRef.update(
                 mapOf(
-                    "usdcBalance" to newUsdcBalance,
                     "nftSalesEarningsUsdt" to newSalesEarnings,
                     "referralEarningsUsdt" to newReferralEarnings,
                     "lastWithdrawalDay" to todayKey,
@@ -1099,7 +1086,7 @@ class NovaRepository(
         code: String,
         @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
         welcomeBonusUsdt: Double = 20.0
-    ): Result<Unit> {
+    ): Result<Boolean> {
         val path = "users/${profile.userId}"
         return try {
             val uid = requireUserId()
@@ -1108,28 +1095,39 @@ class NovaRepository(
             require(cleanCode != profile.referralCode) { "You cannot apply your own referral code." }
             require(profile.referredByCode.isNullOrBlank()) { "Referral code already linked to your account." }
 
-            val referralUsdtReward = welcomeBonusUsdt.coerceAtLeast(0.0)
-            db.collection("users").document(uid).update(
-                mapOf(
-                    "referredByCode" to cleanCode,
-                    "referralEarningsUsdt" to (profile.referralEarningsUsdt + referralUsdtReward),
-                    "commissionEarnedEth" to (profile.commissionEarnedEth + referralUsdtReward),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.get().await()
+            val curDeposited = userSnap.getDouble("totalDepositedUsd") ?: profile.totalDepositedUsd
+            val curRefEarnings = userSnap.getDouble("referralEarningsUsdt") ?: profile.referralEarningsUsdt
+            val curComm = userSnap.getDouble("commissionEarnedEth") ?: profile.commissionEarnedEth
 
-            recordTransactionInternal(
-                uid = uid,
-                txType = "REWARD",
-                title = "Referral Earnings ($cleanCode)",
-                amount = referralUsdtReward,
-                currency = "USDT",
-                gasFee = 0.0,
-                chain = "BEP20 (BNB)",
-                counterpartyAddress = cleanCode,
-                nftId = null
+            val qualifiesNow = curDeposited >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+            val bonusNow = if (qualifiesNow) welcomeBonusUsdt.coerceAtLeast(0.0) else 0.0
+
+            val updates = mutableMapOf<String, Any>(
+                "referredByCode" to cleanCode,
+                "updatedAt" to FieldValue.serverTimestamp()
             )
-            Result.success(Unit)
+            if (bonusNow > 0.0) {
+                updates["referralEarningsUsdt"] = curRefEarnings + bonusNow
+                updates["commissionEarnedEth"] = curComm + bonusNow
+            }
+            userRef.update(updates).await()
+
+            if (bonusNow > 0.0) {
+                recordTransactionInternal(
+                    uid = uid,
+                    txType = "REWARD",
+                    title = "Referral Deposit Bonus ($cleanCode • 100+ USDT)",
+                    amount = bonusNow,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = "BEP20 (BNB)",
+                    counterpartyAddress = cleanCode,
+                    nftId = null
+                )
+            }
+            Result.success(bonusNow > 0.0)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1268,11 +1266,13 @@ class NovaRepository(
         }
     }
 
-    fun observeAllUsersForAdmin(): Flow<List<UserProfile>> = flow {
+    fun observeAllUsersForAdmin(limitCount: Long = 50L): Flow<List<UserProfile>> = flow {
         val uid = requireUserId()
+        val safeLimit = limitCount.coerceIn(25L, 1000L)
         emitAll(
             db.collection("users")
-                .limit(250)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(safeLimit)
                 .snapshots()
                 .map { snap ->
                     snap.documents.mapNotNull { doc ->
@@ -1286,11 +1286,230 @@ class NovaRepository(
         )
     }
 
+    suspend fun fetchTotalUserCountForAdmin(): Long? {
+        return runCatching {
+            requireUserId()
+            db.collection("users").count().get(AggregateSource.SERVER).await().count
+        }.getOrNull()
+    }
+
+    suspend fun findUsersByQueryForAdmin(rawQuery: String): Result<List<UserProfile>> {
+        return try {
+            requireUserId()
+            val clean = rawQuery.trim()
+            if (clean.length < 3) return Result.success(emptyList())
+            val lower = clean.lowercase()
+            val upper = clean.uppercase()
+            val digits = clean.filter { it.isDigit() }
+            val matchedDocs = linkedMapOf<String, DocumentSnapshot>()
+
+            // 1. Direct UID document lookup (1 read)
+            if (clean.length in 10..128 && !clean.contains(" ") && !clean.contains("@")) {
+                runCatching {
+                    val direct = db.collection("users").document(clean).get().await()
+                    if (direct.exists()) matchedDocs[direct.id] = direct
+                }
+            }
+            // 2. Indexed 9-digit Unique Wallet Number lookup (1 read)
+            if (digits.length >= 6) {
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("walletNumber", digits)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+            // 3. Indexed Email lookup (1 read)
+            if (lower.contains("@")) {
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("email", lower)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+            // 4. Indexed Referral Code lookup (1 read)
+            if (upper.length in 4..24 && !upper.contains(" ")) {
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("referralCode", upper)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+            // 5. Indexed Username & Phone & Wallet Address lookups (1 read each only if nothing found yet)
+            if (matchedDocs.isEmpty()) {
+                val cleanHandle = clean.removePrefix("@")
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("username", cleanHandle)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+            if (matchedDocs.isEmpty() && digits.length >= 7) {
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("phoneNumber", digits)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+            if (matchedDocs.isEmpty() && clean.length >= 16) {
+                runCatching {
+                    db.collection("users")
+                        .whereEqualTo("walletAddress", clean)
+                        .limit(5)
+                        .get()
+                        .await()
+                        .documents
+                        .forEach { matchedDocs[it.id] = it }
+                }
+            }
+
+            val profiles = matchedDocs.values.mapNotNull { doc ->
+                doc.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    ?.let { u -> if (u.userId.isBlank()) u.copy(userId = doc.id) else u }
+            }
+            Result.success(profiles)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "users")
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun findRecipientDocForTransfer(rawTarget: String, senderUid: String): DocumentSnapshot? {
+        val clean = rawTarget.trim()
+        val queryKey = clean.lowercase()
+        val queryUpper = clean.uppercase()
+        val queryDigits = clean.filter { it.isDigit() }
+
+        // 1. O(1) indexed lookup by 9-digit Unique Wallet Number
+        if (queryDigits.length >= 6) {
+            val byWalletNum = runCatching {
+                db.collection("users")
+                    .whereEqualTo("walletNumber", queryDigits)
+                    .limit(2)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.id != senderUid }
+            }.getOrNull()
+            if (byWalletNum != null) return byWalletNum
+        }
+
+        // 2. O(1) indexed lookup by Email
+        if (queryKey.contains("@")) {
+            val byEmail = runCatching {
+                db.collection("users")
+                    .whereEqualTo("email", queryKey)
+                    .limit(2)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.id != senderUid }
+            }.getOrNull()
+            if (byEmail != null) return byEmail
+        }
+
+        // 3. O(1) indexed lookup by Referral Code
+        if (queryUpper.length in 4..24 && !queryUpper.contains(" ")) {
+            val byRef = runCatching {
+                db.collection("users")
+                    .whereEqualTo("referralCode", queryUpper)
+                    .limit(2)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.id != senderUid }
+            }.getOrNull()
+            if (byRef != null) return byRef
+        }
+
+        // 4. O(1) indexed lookup by Username or Wallet Address or Direct UID
+        if (clean.isNotEmpty()) {
+            val handle = clean.removePrefix("@")
+            val byUsername = runCatching {
+                db.collection("users")
+                    .whereEqualTo("username", handle)
+                    .limit(2)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.id != senderUid }
+            }.getOrNull()
+            if (byUsername != null) return byUsername
+
+            if (clean.length >= 16) {
+                val byWallet = runCatching {
+                    db.collection("users")
+                        .whereEqualTo("walletAddress", clean)
+                        .limit(2)
+                        .get()
+                        .await()
+                        .documents
+                        .firstOrNull { it.id != senderUid }
+                }.getOrNull()
+                if (byWallet != null) return byWallet
+            }
+
+            if (clean != senderUid && !clean.contains(" ") && !clean.contains("@")) {
+                val direct = runCatching {
+                    db.collection("users").document(clean).get().await()
+                }.getOrNull()
+                if (direct != null && direct.exists()) return direct
+            }
+        }
+
+        // 5. Bounded fallback ONLY for legacy users created before walletNumber field was stored
+        val fallbackSnap = db.collection("users")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(200)
+            .get()
+            .await()
+        return fallbackSnap.documents.firstOrNull { doc ->
+            if (doc.id == senderUid) return@firstOrNull false
+            val storedWalletNum = doc.getString("walletNumber")?.filter { it.isDigit() }.orEmpty()
+            val derivedWalletNum = NovaCatalog.generateWalletNumber(doc.id)
+            val refCode = doc.getString("referralCode")?.trim()?.lowercase().orEmpty()
+            val email = doc.getString("email")?.trim()?.lowercase().orEmpty()
+            val wallet = doc.getString("walletAddress")?.trim()?.lowercase().orEmpty()
+            val username = doc.getString("username")?.trim()?.lowercase().orEmpty()
+            (queryDigits.length >= 6 && (storedWalletNum == queryDigits || derivedWalletNum == queryDigits)) ||
+                (queryKey.isNotEmpty() && (
+                    refCode == queryKey ||
+                        email == queryKey ||
+                        wallet == queryKey ||
+                        username == queryKey ||
+                        doc.id.trim().lowercase() == queryKey
+                    ))
+        }
+    }
+
     fun observeCustomerTransactionsForAdmin(userId: String): Flow<List<WalletTransaction>> = flow {
         val uid = requireUserId()
         val path = "users/$userId/transactions"
         emitAll(
             db.collection("users").document(userId).collection("transactions")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(80)
                 .snapshots()
                 .map { snap ->
                     snap.documents.mapNotNull { doc ->
@@ -1308,7 +1527,7 @@ class NovaRepository(
         val uid = requireUserId()
         emitAll(
             db.collection("nfts")
-                .limit(150)
+                .limit(80)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(NftItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1318,10 +1537,11 @@ class NovaRepository(
         )
     }
 
-    fun observeAllTransactionsForAdmin(): Flow<List<WalletTransaction>> = flow {
+    fun observeAllTransactionsForAdmin(limitCount: Long = 60L): Flow<List<WalletTransaction>> = flow {
         val uid = requireUserId()
+        val safeLimit = limitCount.coerceIn(30L, 1000L)
         val collectionGroupFlow = db.collectionGroup("transactions")
-            .limit(250)
+            .limit(safeLimit)
             .snapshots()
             .map { snap ->
                 snap.documents.mapNotNull { doc ->
@@ -1337,12 +1557,20 @@ class NovaRepository(
                     .filterIsInstance<FirebaseFirestoreException>()
                     .firstOrNull()
                 if (firestoreError == null && error is CancellationException) throw error
-                // Fallback: load each customer's transactions subcollection directly if collectionGroup fails
-                val usersSnap = db.collection("users").limit(100).get().await()
+                // Bounded fallback if collectionGroup fails
+                val usersSnap = db.collection("users")
+                    .orderBy("createdAt", Query.Direction.DESCENDING)
+                    .limit(40)
+                    .get()
+                    .await()
                 val merged = mutableListOf<WalletTransaction>()
                 for (userDoc in usersSnap.documents) {
                     val userTxsSnap = runCatching {
-                        db.collection("users").document(userDoc.id).collection("transactions").get().await()
+                        db.collection("users").document(userDoc.id).collection("transactions")
+                            .orderBy("createdAt", Query.Direction.DESCENDING)
+                            .limit(10)
+                            .get()
+                            .await()
                     }.getOrNull() ?: continue
                     userTxsSnap.documents.mapNotNullTo(merged) { doc ->
                         doc.toObject(WalletTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1361,7 +1589,7 @@ class NovaRepository(
         val uid = requireUserId()
         emitAll(
             db.collection("announcements")
-                .limit(50)
+                .limit(30)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(PlatformAnnouncement::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1375,7 +1603,8 @@ class NovaRepository(
         val uid = requireUserId()
         emitAll(
             db.collection("app_installs")
-                .limit(200)
+                .orderBy("installedAt", Query.Direction.DESCENDING)
+                .limit(60)
                 .snapshots()
                 .map { snap ->
                     snap.toObjects(AppInstallRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -1715,7 +1944,12 @@ class NovaRepository(
         }
     }
 
-    suspend fun adminReviewDeposit(tx: WalletTransaction, targetStatus: String): Result<Double> {
+    suspend fun adminReviewDeposit(
+        tx: WalletTransaction,
+        targetStatus: String,
+        welcomeBonusUsdt: Double = 20.0,
+        referrerBonusUsdt: Double = 20.0
+    ): Result<Double> {
         val txPath = "users/${tx.userId}/transactions/${tx.id}"
         return try {
             requireUserId()
@@ -1740,17 +1974,108 @@ class NovaRepository(
                 val curBal = userSnap.getDouble("usdcBalance") ?: 0.0
                 val curDep = userSnap.getDouble("totalDepositedUsd") ?: 0.0
                 val curCount = userSnap.getLong("depositCount") ?: 0L
+                val curRefEarn = userSnap.getDouble("referralEarningsUsdt") ?: 0.0
+                val curComm = userSnap.getDouble("commissionEarnedEth") ?: 0.0
+                val referredByCode = userSnap.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                val customerName = userSnap.getString("displayName")?.takeIf { it.isNotBlank() } ?: tx.userId.take(10)
+                val customerRefCode = userSnap.getString("referralCode")?.trim()?.uppercase().orEmpty()
+
                 val nextBal = if (shouldCredit) curBal + tx.amount else (curBal - tx.amount).coerceAtLeast(0.0)
                 val nextDep = if (shouldCredit) curDep + tx.amount else (curDep - tx.amount).coerceAtLeast(0.0)
                 val nextCount = if (shouldCredit) curCount + 1L else (curCount - 1L).coerceAtLeast(0L)
+
+                var nextRefEarn = curRefEarn
+                var nextComm = curComm
+                var grantReferralBonusNow = false
+
+                // Credit +20 USDT referral bonus to Earnings Wallet strictly when confirmed deposits reach 100+ USDT (not on P2P)
+                if (shouldCredit &&
+                    referredByCode.isNotBlank() &&
+                    curDep < UserProfile.REFERRAL_MIN_DEPOSIT_USDT &&
+                    nextDep >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+                ) {
+                    val existingRewards = runCatching {
+                        userRef.collection("transactions")
+                            .whereEqualTo("txType", "REWARD")
+                            .limit(25)
+                            .get()
+                            .await()
+                    }.getOrNull()
+                    val alreadyPaid = existingRewards?.documents?.any { doc ->
+                        doc.getString("counterpartyAddress")?.trim()?.equals(referredByCode, ignoreCase = true) == true
+                    } == true
+                    if (!alreadyPaid) {
+                        val safeWelcome = welcomeBonusUsdt.coerceAtLeast(0.0)
+                        if (safeWelcome > 0.0) {
+                            nextRefEarn += safeWelcome
+                            nextComm += safeWelcome
+                            grantReferralBonusNow = true
+                        }
+                    }
+                }
+
                 userRef.update(
                     mapOf(
                         "usdcBalance" to nextBal,
                         "totalDepositedUsd" to nextDep,
                         "depositCount" to nextCount,
+                        "referralEarningsUsdt" to nextRefEarn,
+                        "commissionEarnedEth" to nextComm,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+
+                if (grantReferralBonusNow) {
+                    val safeWelcome = welcomeBonusUsdt.coerceAtLeast(0.0)
+                    recordTransactionInternal(
+                        uid = tx.userId,
+                        txType = "REWARD",
+                        title = "Referral Deposit Bonus ($referredByCode • 100+ USDT)",
+                        amount = safeWelcome,
+                        currency = "USDT",
+                        gasFee = 0.0,
+                        chain = tx.chain,
+                        counterpartyAddress = referredByCode,
+                        nftId = null
+                    )
+                    // Also credit referrer's Earnings Wallet via indexed referralCode lookup
+                    val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
+                    val referrerDoc = runCatching {
+                        db.collection("users")
+                            .whereEqualTo("referralCode", referredByCode)
+                            .limit(1)
+                            .get()
+                            .await()
+                            .documents
+                            .firstOrNull { it.id != tx.userId }
+                    }.getOrNull()
+                    if (referrerDoc != null && safeReferrerBonus > 0.0) {
+                        val rRefEarn = referrerDoc.getDouble("referralEarningsUsdt") ?: 0.0
+                        val rComm = referrerDoc.getDouble("commissionEarnedEth") ?: 0.0
+                        val rInvited = referrerDoc.getLong("invitedCount") ?: 0L
+                        val rActive = referrerDoc.getLong("activeTradersCount") ?: 0L
+                        referrerDoc.reference.update(
+                            mapOf(
+                                "referralEarningsUsdt" to (rRefEarn + safeReferrerBonus),
+                                "commissionEarnedEth" to (rComm + safeReferrerBonus),
+                                "invitedCount" to (rInvited + 1L),
+                                "activeTradersCount" to (rActive + 1L),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        recordTransactionInternal(
+                            uid = referrerDoc.id,
+                            txType = "REWARD",
+                            title = "Referral Bonus ($customerName deposited 100+ USDT)".take(100),
+                            amount = safeReferrerBonus,
+                            currency = "USDT",
+                            gasFee = 0.0,
+                            chain = tx.chain,
+                            counterpartyAddress = customerRefCode.ifBlank { tx.userId.take(12) },
+                            nftId = null
+                        )
+                    }
+                }
             }
             Result.success(tx.amount)
         } catch (e: CancellationException) {
@@ -1805,19 +2130,15 @@ class NovaRepository(
                 nextWithdrawCount = (curWithdrawCount - 1L).coerceAtLeast(0L)
             }
 
-            // Refund held USDT to wallet balance on REJECTED (and release 24h cooldown lock),
-            // or re-hold if moving out of REJECTED
+            // Refund held USDT back to Earnings Wallet on REJECTED, or re-hold from Earnings Wallet if moving out of REJECTED
             if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
-                nextUsdc = curUsdc + tx.amount
+                nextSalesEarnings = curSalesEarnings + tx.amount
                 nextLastWithdrawDay = 0L
                 nextLastWithdrawAtMs = 0L
             } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
-                val deductUsdc = minOf(curUsdc, tx.amount)
-                val rem1 = (tx.amount - deductUsdc).coerceAtLeast(0.0)
-                val deductSales = minOf(curSalesEarnings, rem1)
-                val rem2 = (rem1 - deductSales).coerceAtLeast(0.0)
-                val deductRef = minOf(curReferralEarnings, rem2)
-                nextUsdc = (curUsdc - deductUsdc).coerceAtLeast(0.0)
+                val deductSales = minOf(curSalesEarnings, tx.amount)
+                val rem1 = (tx.amount - deductSales).coerceAtLeast(0.0)
+                val deductRef = minOf(curReferralEarnings, rem1)
                 nextSalesEarnings = (curSalesEarnings - deductSales).coerceAtLeast(0.0)
                 nextReferralEarnings = (curReferralEarnings - deductRef).coerceAtLeast(0.0)
             }
@@ -1860,27 +2181,7 @@ class NovaRepository(
                 return Result.success("Transfer is already $normalizedTarget")
             }
 
-            val queryKey = tx.counterpartyAddress.trim().lowercase()
-            val queryDigits = tx.counterpartyAddress.filter { it.isDigit() }
-            val allUsersSnap = db.collection("users").get().await()
-            val recipientDoc = allUsersSnap.documents.firstOrNull { doc ->
-                if (doc.id == tx.userId) return@firstOrNull false
-                val storedWalletNum = doc.getString("walletNumber")?.filter { it.isDigit() }.orEmpty()
-                val derivedWalletNum = NovaCatalog.generateWalletNumber(doc.id)
-                val refCode = doc.getString("referralCode")?.trim()?.lowercase().orEmpty()
-                val email = doc.getString("email")?.trim()?.lowercase().orEmpty()
-                val wallet = doc.getString("walletAddress")?.trim()?.lowercase().orEmpty()
-                val username = doc.getString("username")?.trim()?.lowercase().orEmpty()
-                val userId = doc.id.trim().lowercase()
-                (queryDigits.length >= 6 && (storedWalletNum == queryDigits || derivedWalletNum == queryDigits)) ||
-                    (queryKey.isNotEmpty() && (
-                        refCode == queryKey ||
-                            email == queryKey ||
-                            wallet == queryKey ||
-                            username == queryKey ||
-                            userId == queryKey
-                        ))
-            }
+            val recipientDoc = findRecipientDocForTransfer(tx.counterpartyAddress, tx.userId)
 
             val senderRef = db.collection("users").document(tx.userId)
             val senderSnap = senderRef.get().await()
@@ -1946,7 +2247,7 @@ class NovaRepository(
                 recordTransactionInternal(
                     uid = recipientDoc.id,
                     txType = "REWARD",
-                    title = "Received ${"%,.2f".format(tx.amount)} USDT from $senderName",
+                    title = "P2P Received ${"%,.2f".format(tx.amount)} USDT from $senderName (Main Wallet)".take(100),
                     amount = tx.amount,
                     currency = "USDT",
                     gasFee = 0.0,

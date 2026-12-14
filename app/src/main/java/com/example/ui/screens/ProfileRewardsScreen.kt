@@ -323,14 +323,14 @@ fun ProfileRewardsScreen(
                     Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     val withdrawFeeLabel = UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)
                     Text(
-                        "Invite friends to earn +${"%.0f".format(masterSettings.referrerInviteBonusUsdt)} USDT per invite, +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT welcome bonus, and ${"%.1f".format(masterSettings.referralTradeCommissionPercent)}% trade commission. Withdraw up to 100 USDT first time, then 24 hours later withdraw unlimited full wallet balance ($withdrawFeeLabel fee).",
+                        "Invite friends via your link. When they deposit 100+ USDT, both earn +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT in Earnings Wallet (no referral bonus on P2P). Trade from Main Wallet to build Earnings and withdraw anytime at 100+ USDT ($withdrawFeeLabel fee; place next withdrawal after previous succeeds).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ReferralStatTile("Referral", "${"%.2f".format(profile?.referralEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
-                        ReferralStatTile("NFT Sales", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
-                        ReferralStatTile("Withdrawable", "${"%.2f".format(profile?.totalWithdrawableUsdt ?: 0.0)} USDT", Modifier.weight(1f))
+                        ReferralStatTile("NFT Profit", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
+                        ReferralStatTile("Earnings", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
                     val referCode = profile?.referralCode ?: "LUNA0000"
                     val configuredApkUrl = masterSettings.apkDownloadUrl.trim()
@@ -563,8 +563,9 @@ fun ProfileRewardsScreen(
                     ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
                     ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
                     ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
-                    ProfileInfoRow("Withdrawal Limit", "1st: 100 USDT • After 24h: Unlimited")
-                    ProfileInfoRow("Withdrawal Fee", "${UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)} USDT")
+                    ProfileInfoRow("Min Withdrawal", "${"%.0f".format(maxOf(UserProfile.MIN_EARNINGS_WITHDRAW_USDT, masterSettings.minWithdrawalUsdt))} USDT (Earnings Wallet • Repeatable)")
+                    ProfileInfoRow("Withdrawal Rule", "1 Pending at a Time • ${UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)} Fee")
+                    ProfileInfoRow("P2P Transfer Rule", "0% Fee → Main Wallet (No Referral Bonus)")
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(12.dp),

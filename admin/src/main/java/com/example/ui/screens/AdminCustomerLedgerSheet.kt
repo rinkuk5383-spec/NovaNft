@@ -278,10 +278,10 @@ fun AdminCustomerLedgerSheet(
                         LedgerMetaRow("Referred By", customer.referredByCode)
                     }
                     LedgerMetaRow("Wallet", "${customer.walletAddress.take(14)}... (${customer.connectedProvider})")
-                    LedgerMetaRow("Trading USDT", "${"%,.2f".format(usdtBalance)} USDT")
+                    LedgerMetaRow("Main Wallet (Trade / P2P)", "${"%,.2f".format(usdtBalance)} USDT (Not directly withdrawable)")
                     LedgerMetaRow("Referral Earnings", "${"%,.2f".format(customer.referralEarningsUsdt)} USDT")
-                    LedgerMetaRow("NFT Sales Earnings", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
-                    LedgerMetaRow("Total Withdrawable", "${"%,.2f".format(customer.totalWithdrawableUsdt)} USDT (1st 100 • 24h → Unlimited • 2% Fee)")
+                    LedgerMetaRow("NFT Trade Profit", "${"%,.2f".format(customer.nftSalesEarningsUsdt)} USDT")
+                    LedgerMetaRow("Withdrawable Earnings", "${"%,.2f".format(customer.totalWithdrawableEarningsUsdt)} USDT (Min 100 • 1 Pending • 2% Fee)")
                 }
             }
 

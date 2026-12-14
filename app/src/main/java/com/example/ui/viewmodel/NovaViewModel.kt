@@ -606,6 +606,7 @@ class NovaViewModel(
         if (!checkAllowed(masterSettings.value.withdrawalsEnabled, "USDT Withdrawals")) return
         viewModelScope.launch {
             _isBusy.value = true
+            val minReq = maxOf(UserProfile.MIN_EARNINGS_WITHDRAW_USDT, masterSettings.value.minWithdrawalUsdt)
             val feePercent = masterSettings.value.withdrawalFeePercent.coerceIn(0.0, 50.0)
             val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, feePercent)
             val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
@@ -616,7 +617,7 @@ class NovaViewModel(
                     amount = amount,
                     destination = destination,
                     chain = chain,
-                    minWithdrawalUsdt = 1.0,
+                    minWithdrawalUsdt = minReq,
                     withdrawalFeePercent = feePercent
                 )
             } else {
@@ -627,12 +628,12 @@ class NovaViewModel(
                     amount = amount,
                     destination = destination,
                     chain = chain,
-                    minWithdrawalUsdt = 1.0,
+                    minWithdrawalUsdt = minReq,
                     withdrawalFeePercent = feePercent
                 )
             }
             result.onSuccess {
-                _statusMessage.value = "Withdrawal submitted (${"%,.2f".format(amount)} USDT • ${UserProfile.formatFeePercent(feePercent)} fee: ${"%,.2f".format(feeUsdt)} USDT • Net: ${"%,.2f".format(netPayoutUsdt)} USDT). Waiting for Admin approval."
+                _statusMessage.value = "Earnings withdrawal submitted (${"%,.2f".format(amount)} USDT • ${UserProfile.formatFeePercent(feePercent)} fee: ${"%,.2f".format(feeUsdt)} USDT • Net: ${"%,.2f".format(netPayoutUsdt)} USDT). Place next withdrawal after this succeeds."
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Withdrawal failed" }
             _isBusy.value = false
@@ -719,8 +720,13 @@ class NovaViewModel(
                     referrerBonusUsdt = cfg.referrerInviteBonusUsdt
                 )
             }
-            result.onSuccess { _statusMessage.value = "Referral linked! Welcome USDT bonus credited" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
+            result.onSuccess { creditedNow ->
+                _statusMessage.value = if (creditedNow) {
+                    "Referral linked! +${"%.0f".format(cfg.referralWelcomeBonusUsdt)} USDT bonus credited to your Earnings Wallet."
+                } else {
+                    "Referral linked! Deposit 100+ USDT to unlock +${"%.0f".format(cfg.referralWelcomeBonusUsdt)} USDT in your Earnings Wallet."
+                }
+            }.onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
         }
     }
 

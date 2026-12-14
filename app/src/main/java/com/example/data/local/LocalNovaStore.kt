@@ -230,50 +230,7 @@ class LocalNovaStore private constructor(context: Context) {
         }
         _installs.value = installsList
 
-        if (cleanRef != null) {
-            val welcomeReferralUsdt = 20.0
-            updateUserLocked(uid) {
-                it.copy(
-                    referralEarningsUsdt = it.referralEarningsUsdt + welcomeReferralUsdt,
-                    commissionEarnedEth = it.commissionEarnedEth + welcomeReferralUsdt,
-                    updatedAt = now
-                )
-            }
-            appendTxLocked(
-                uid = uid,
-                txType = "REWARD",
-                title = "Referral Bonus ($cleanRef)",
-                amount = welcomeReferralUsdt,
-                currency = "USDT",
-                gasFee = 0.0,
-                chain = "TRC20 (Tron)",
-                counterparty = cleanRef ?: "LunaRewards",
-                nftId = null
-            )
-            val referrer = cleanRef?.let { code -> _users.value.firstOrNull { it.referralCode.equals(code, ignoreCase = true) && it.userId != uid } }
-            if (referrer != null) {
-                val referrerBonusUsdt = 20.0
-                updateUserLocked(referrer.userId) {
-                    it.copy(
-                        invitedCount = it.invitedCount + 1L,
-                        referralEarningsUsdt = it.referralEarningsUsdt + referrerBonusUsdt,
-                        commissionEarnedEth = it.commissionEarnedEth + referrerBonusUsdt,
-                        updatedAt = now
-                    )
-                }
-                appendTxLocked(
-                    uid = referrer.userId,
-                    txType = "REWARD",
-                    title = "Referral Commission (${profile.displayName})",
-                    amount = referrerBonusUsdt,
-                    currency = "USDT",
-                    gasFee = 0.0,
-                    chain = "TRC20 (Tron)",
-                    counterparty = profile.referralCode,
-                    nftId = null
-                )
-            }
-        }
+        // Referral +20 USDT bonus unlocks in Earnings Wallet only after 100+ USDT deposit is approved (not on signup or P2P)
         persistLocked()
         Result.success(_users.value.firstOrNull { it.userId == uid } ?: profile)
     }
@@ -982,7 +939,12 @@ class LocalNovaStore private constructor(context: Context) {
         Result.success(Unit)
     }
 
-    fun adminReviewDeposit(txId: String, targetStatus: String): Result<Double> = synchronized(lock) {
+    fun adminReviewDeposit(
+        txId: String,
+        targetStatus: String,
+        welcomeBonusUsdt: Double = 20.0,
+        referrerBonusUsdt: Double = 20.0
+    ): Result<Double> = synchronized(lock) {
         val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "DEPOSIT" }
             ?: return Result.failure(IllegalArgumentException("Deposit request not found."))
         val normalizedTarget = targetStatus.uppercase()
@@ -999,13 +961,67 @@ class LocalNovaStore private constructor(context: Context) {
         val shouldCredit = currentStatus != "CONFIRMED" && normalizedTarget == "CONFIRMED"
         val shouldReverseCredit = currentStatus == "CONFIRMED" && normalizedTarget != "CONFIRMED"
         if (shouldCredit || shouldReverseCredit) {
+            val prevUser = _users.value.firstOrNull { it.userId == tx.userId }
+            val curDep = prevUser?.totalDepositedUsd ?: 0.0
+            val nextDep = if (shouldCredit) curDep + tx.amount else (curDep - tx.amount).coerceAtLeast(0.0)
+            val refCode = prevUser?.referredByCode?.trim()?.uppercase().orEmpty()
+            val alreadyPaid = refCode.isNotBlank() && _transactions.value.any {
+                it.userId == tx.userId && it.txType == "REWARD" && it.counterpartyAddress.equals(refCode, ignoreCase = true)
+            }
+            val grantReferralBonus = shouldCredit &&
+                refCode.isNotBlank() &&
+                !alreadyPaid &&
+                curDep < UserProfile.REFERRAL_MIN_DEPOSIT_USDT &&
+                nextDep >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+            val safeWelcome = if (grantReferralBonus) welcomeBonusUsdt.coerceAtLeast(0.0) else 0.0
+
             updateUserLocked(tx.userId) { user ->
                 user.copy(
                     usdcBalance = if (shouldCredit) user.usdcBalance + tx.amount else (user.usdcBalance - tx.amount).coerceAtLeast(0.0),
-                    totalDepositedUsd = if (shouldCredit) user.totalDepositedUsd + tx.amount else (user.totalDepositedUsd - tx.amount).coerceAtLeast(0.0),
+                    totalDepositedUsd = nextDep,
                     depositCount = if (shouldCredit) user.depositCount + 1L else (user.depositCount - 1L).coerceAtLeast(0L),
+                    referralEarningsUsdt = user.referralEarningsUsdt + safeWelcome,
+                    commissionEarnedEth = user.commissionEarnedEth + safeWelcome,
                     updatedAt = now
                 )
+            }
+
+            if (grantReferralBonus && safeWelcome > 0.0) {
+                appendTxLocked(
+                    uid = tx.userId,
+                    txType = "REWARD",
+                    title = "Referral Deposit Bonus ($refCode • 100+ USDT)",
+                    amount = safeWelcome,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = tx.chain,
+                    counterparty = refCode,
+                    nftId = null
+                )
+                val referrer = _users.value.firstOrNull { it.referralCode.equals(refCode, ignoreCase = true) && it.userId != tx.userId }
+                val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
+                if (referrer != null && safeReferrerBonus > 0.0) {
+                    updateUserLocked(referrer.userId) {
+                        it.copy(
+                            invitedCount = it.invitedCount + 1L,
+                            activeTradersCount = it.activeTradersCount + 1L,
+                            referralEarningsUsdt = it.referralEarningsUsdt + safeReferrerBonus,
+                            commissionEarnedEth = it.commissionEarnedEth + safeReferrerBonus,
+                            updatedAt = now
+                        )
+                    }
+                    appendTxLocked(
+                        uid = referrer.userId,
+                        txType = "REWARD",
+                        title = "Referral Bonus (${prevUser?.displayName ?: tx.userId.take(10)} deposited 100+ USDT)".take(100),
+                        amount = safeReferrerBonus,
+                        currency = "USDT",
+                        gasFee = 0.0,
+                        chain = tx.chain,
+                        counterparty = prevUser?.referralCode ?: tx.userId.take(12),
+                        nftId = null
+                    )
+                }
             }
         }
         persistLocked()
@@ -1027,56 +1043,40 @@ class LocalNovaStore private constructor(context: Context) {
         val latest = _users.value.firstOrNull { it.userId == uid } ?: profile
         val nowMillis = System.currentTimeMillis()
         val todayKey = UserProfile.currentLocalDayKey(nowMillis)
-        val nonRejectedTxs = _transactions.value.filter { it.userId == uid && it.txType == "WITHDRAW" && it.status != "REJECTED" }
-        val firstWithdrawTxMillis = nonRejectedTxs.mapNotNull { it.createdAt?.toDate()?.time }.minOrNull() ?: 0L
-        val hasPriorWithdrawal = latest.hasPriorWithdrawal(nonRejectedTxs.size)
-        val cooldownRemainingMs = latest.withdrawalCooldownRemainingMs(
-            nowMillis = nowMillis,
-            nonRejectedWithdrawCount = nonRejectedTxs.size,
-            firstNonRejectedTxMillis = firstWithdrawTxMillis
-        )
-        val totalAvailable = latest.totalWithdrawableUsdt
-        val safeMin = minWithdrawalUsdt.coerceIn(1.0, 1.0)
+        val hasPendingWithdrawal = _transactions.value.any {
+            it.userId == uid && it.txType == "WITHDRAW" && it.status.uppercase() == "PENDING"
+        }
+        if (hasPendingWithdrawal) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Your previous withdrawal is still PENDING approval. You can place a new withdrawal only after your first withdrawal succeeds."
+                )
+            )
+        }
+        val earningsAvailable = latest.totalWithdrawableEarningsUsdt
+        val safeMin = minWithdrawalUsdt.coerceAtLeast(UserProfile.MIN_EARNINGS_WITHDRAW_USDT)
         val safeFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
         val feeUsdt = UserProfile.calculateWithdrawalFeeUsdt(amount, safeFeePct)
         val netPayoutUsdt = (amount - feeUsdt).coerceAtLeast(0.0)
-        if (cooldownRemainingMs > 0L) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "After your first withdrawal (max 100 USDT), unlimited withdrawals unlock after 24 hours. Time remaining: ${UserProfile.formatWithdrawalCooldown(cooldownRemainingMs)}."
-                )
-            )
-        }
         if (amount < safeMin) {
-            return Result.failure(IllegalArgumentException("Minimum withdrawal amount is ${"%.2f".format(safeMin)} USDT."))
+            return Result.failure(IllegalArgumentException("Minimum withdrawal from Earnings Wallet is ${"%.2f".format(safeMin)} USDT."))
         }
-        if (!hasPriorWithdrawal && amount > UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001) {
+        if (amount > earningsAvailable + 0.0001) {
             return Result.failure(
                 IllegalArgumentException(
-                    "First-time withdrawal limit is 100.00 USDT. 24 hours after your first withdrawal, you can withdraw your full wallet balance (Unlimited) with ${UserProfile.formatFeePercent(safeFeePct)} fee."
-                )
-            )
-        }
-        if (amount > totalAvailable + 0.0001) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Insufficient withdrawable USDT (available ${"%.2f".format(totalAvailable)} USDT from Deposit + Earnings)."
+                    "Insufficient Earnings Wallet balance (available ${"%.2f".format(earningsAvailable)} USDT). Trade with your Main Wallet USDT to earn profits before withdrawing."
                 )
             )
         }
         val deductFromSales = minOf(latest.nftSalesEarningsUsdt, amount)
         val remAfterSales = (amount - deductFromSales).coerceAtLeast(0.0)
         val deductFromReferral = minOf(latest.referralEarningsUsdt, remAfterSales)
-        val remAfterReferral = (remAfterSales - deductFromReferral).coerceAtLeast(0.0)
-        val deductFromDeposit = minOf(latest.usdcBalance, remAfterReferral)
 
         val newSalesEarnings = (latest.nftSalesEarningsUsdt - deductFromSales).coerceAtLeast(0.0)
         val newReferralEarnings = (latest.referralEarningsUsdt - deductFromReferral).coerceAtLeast(0.0)
-        val newUsdcBalance = (latest.usdcBalance - deductFromDeposit).coerceAtLeast(0.0)
         val now = Timestamp.now()
         updateUserLocked(uid) { user ->
             user.copy(
-                usdcBalance = newUsdcBalance,
                 nftSalesEarningsUsdt = newSalesEarnings,
                 referralEarningsUsdt = newReferralEarnings,
                 lastWithdrawalDay = todayKey,
@@ -1115,7 +1115,6 @@ class LocalNovaStore private constructor(context: Context) {
             if (it.id == txId) it.copy(status = normalizedTarget) else it
         }
         updateUserLocked(tx.userId) { user ->
-            var nextUsdc = user.usdcBalance
             var nextSales = user.nftSalesEarningsUsdt
             var nextRef = user.referralEarningsUsdt
             var nextWithdrawnUsd = user.totalWithdrawnUsd
@@ -1132,22 +1131,18 @@ class LocalNovaStore private constructor(context: Context) {
             }
 
             if (currentStatus != "REJECTED" && normalizedTarget == "REJECTED") {
-                nextUsdc += tx.amount
+                nextSales += tx.amount
                 nextLastWithdrawDay = 0L
                 nextLastWithdrawAtMs = 0L
             } else if (currentStatus == "REJECTED" && normalizedTarget != "REJECTED") {
-                val d1 = minOf(nextUsdc, tx.amount)
+                val d1 = minOf(nextSales, tx.amount)
                 val r1 = (tx.amount - d1).coerceAtLeast(0.0)
-                val d2 = minOf(nextSales, r1)
-                val r2 = (r1 - d2).coerceAtLeast(0.0)
-                val d3 = minOf(nextRef, r2)
-                nextUsdc = (nextUsdc - d1).coerceAtLeast(0.0)
-                nextSales = (nextSales - d2).coerceAtLeast(0.0)
-                nextRef = (nextRef - d3).coerceAtLeast(0.0)
+                val d2 = minOf(nextRef, r1)
+                nextSales = (nextSales - d1).coerceAtLeast(0.0)
+                nextRef = (nextRef - d2).coerceAtLeast(0.0)
             }
 
             user.copy(
-                usdcBalance = nextUsdc,
                 nftSalesEarningsUsdt = nextSales,
                 referralEarningsUsdt = nextRef,
                 totalWithdrawnUsd = nextWithdrawnUsd,
@@ -1229,7 +1224,7 @@ class LocalNovaStore private constructor(context: Context) {
             appendTxLocked(
                 uid = recipient.userId,
                 txType = "REWARD",
-                title = "Received ${"%,.2f".format(tx.amount)} USDT from $senderName",
+                title = "P2P Received ${"%,.2f".format(tx.amount)} USDT from $senderName (Main Wallet)".take(100),
                 amount = tx.amount,
                 currency = "USDT",
                 gasFee = 0.0,
@@ -1317,57 +1312,62 @@ class LocalNovaStore private constructor(context: Context) {
         @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
         welcomeBonusUsdt: Double = 20.0,
         referrerBonusUsdt: Double = 20.0
-    ): Result<Unit> = synchronized(lock) {
+    ): Result<Boolean> = synchronized(lock) {
         val cleanCode = code.trim().uppercase()
         if (cleanCode.length !in 4..24) return Result.failure(IllegalArgumentException("Enter a valid referral code."))
         if (cleanCode == profile.referralCode) return Result.failure(IllegalArgumentException("Cannot apply your own referral code."))
         if (!profile.referredByCode.isNullOrBlank()) return Result.failure(IllegalArgumentException("Referral code already linked."))
-        val referralUsdtReward = welcomeBonusUsdt.coerceAtLeast(0.0)
+        val latest = _users.value.firstOrNull { it.userId == uid } ?: profile
+        val qualifiesNow = latest.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+        val bonusNow = if (qualifiesNow) welcomeBonusUsdt.coerceAtLeast(0.0) else 0.0
         val now = Timestamp.now()
         updateUserLocked(uid) {
             it.copy(
                 referredByCode = cleanCode,
-                referralEarningsUsdt = it.referralEarningsUsdt + referralUsdtReward,
-                commissionEarnedEth = it.commissionEarnedEth + referralUsdtReward,
+                referralEarningsUsdt = it.referralEarningsUsdt + bonusNow,
+                commissionEarnedEth = it.commissionEarnedEth + bonusNow,
                 updatedAt = now
             )
         }
-        appendTxLocked(
-            uid = uid,
-            txType = "REWARD",
-            title = "Referral Earnings ($cleanCode)",
-            amount = referralUsdtReward,
-            currency = "USDT",
-            gasFee = 0.0,
-            chain = "TRC20 (Tron)",
-            counterparty = cleanCode,
-            nftId = null
-        )
-        val referrer = _users.value.firstOrNull { it.referralCode.equals(cleanCode, ignoreCase = true) && it.userId != uid }
-        if (referrer != null) {
-            val referrerUsdtBonus = referrerBonusUsdt.coerceAtLeast(0.0)
-            updateUserLocked(referrer.userId) {
-                it.copy(
-                    invitedCount = it.invitedCount + 1L,
-                    referralEarningsUsdt = it.referralEarningsUsdt + referrerUsdtBonus,
-                    commissionEarnedEth = it.commissionEarnedEth + referrerUsdtBonus,
-                    updatedAt = now
-                )
-            }
+        if (bonusNow > 0.0) {
             appendTxLocked(
-                uid = referrer.userId,
+                uid = uid,
                 txType = "REWARD",
-                title = "Referral Commission (${profile.displayName})",
-                amount = referrerUsdtBonus,
+                title = "Referral Deposit Bonus ($cleanCode • 100+ USDT)",
+                amount = bonusNow,
                 currency = "USDT",
                 gasFee = 0.0,
-                chain = "TRC20 (Tron)",
-                counterparty = profile.referralCode,
+                chain = "BEP20 (BNB)",
+                counterparty = cleanCode,
                 nftId = null
             )
+            val referrer = _users.value.firstOrNull { it.referralCode.equals(cleanCode, ignoreCase = true) && it.userId != uid }
+            val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
+            if (referrer != null && safeReferrerBonus > 0.0) {
+                updateUserLocked(referrer.userId) {
+                    it.copy(
+                        invitedCount = it.invitedCount + 1L,
+                        activeTradersCount = it.activeTradersCount + 1L,
+                        referralEarningsUsdt = it.referralEarningsUsdt + safeReferrerBonus,
+                        commissionEarnedEth = it.commissionEarnedEth + safeReferrerBonus,
+                        updatedAt = now
+                    )
+                }
+                appendTxLocked(
+                    uid = referrer.userId,
+                    txType = "REWARD",
+                    title = "Referral Bonus (${profile.displayName} deposited 100+ USDT)".take(100),
+                    amount = safeReferrerBonus,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = "BEP20 (BNB)",
+                    counterparty = profile.referralCode,
+                    nftId = null
+                )
+            }
         }
         persistLocked()
-        Result.success(Unit)
+        Result.success(bonusNow > 0.0)
     }
 
     fun updateUserProfile(

@@ -831,7 +831,8 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 vaultsEnabled = o.optBoolean("vaultsEnabled", true),
                 reservesEnabled = o.optBoolean("reservesEnabled", true),
                 referralsEnabled = o.optBoolean("referralsEnabled", true),
-                minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", 1.0).coerceAtLeast(1.0),
+                minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT)
+                    .coerceAtLeast(com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT),
                 withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 0.0).coerceAtLeast(0.0),
                 withdrawalFeePercent = o.optDouble("withdrawalFeePercent", com.example.data.model.UserProfile.WITHDRAWAL_FEE_PERCENT).coerceIn(0.0, 50.0),
                 referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 20.0).coerceAtLeast(0.0),
@@ -847,7 +848,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 latestAppVersionName = o.optString("latestAppVersionName", "2.3").ifBlank { "2.3" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "v2.3 Update: 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), and improved referral links."
+                    "v2.3 Update: +20 USDT referral bonus to Earnings Wallet on 100+ USDT deposit, repeatable 100+ USDT Earnings withdrawals (next after previous succeeds • 2% fee), and 0-fee P2P transfers to Main Trading Wallet."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,

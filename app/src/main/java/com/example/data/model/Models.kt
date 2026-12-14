@@ -76,39 +76,32 @@ data class UserProfile(
         get() = (referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
 
     @get:com.google.firebase.firestore.Exclude
-    val totalWithdrawableUsdt: Double
+    val totalWalletUsdt: Double
         get() = (usdcBalance + referralEarningsUsdt + nftSalesEarningsUsdt).coerceAtLeast(0.0)
+
+    @get:com.google.firebase.firestore.Exclude
+    val totalWithdrawableUsdt: Double
+        get() = totalWithdrawableEarningsUsdt
 
     fun hasPriorWithdrawal(nonRejectedWithdrawCount: Int = 0): Boolean =
         withdrawalCount > 0L || lastWithdrawalAtMillis > 0L || nonRejectedWithdrawCount > 0
 
-    fun currentMaxWithdrawalLimitUsdt(nonRejectedWithdrawCount: Int = 0): Double =
-        if (hasPriorWithdrawal(nonRejectedWithdrawCount)) REPEAT_WITHDRAWAL_MAX_USDT else FIRST_WITHDRAWAL_MAX_USDT
+    fun currentMaxWithdrawalLimitUsdt(@Suppress("UNUSED_PARAMETER") nonRejectedWithdrawCount: Int = 0): Double =
+        REPEAT_WITHDRAWAL_MAX_USDT
 
     fun withdrawalCooldownRemainingMs(
-        nowMillis: Long = System.currentTimeMillis(),
-        nonRejectedWithdrawCount: Int = 0,
-        firstNonRejectedTxMillis: Long = 0L
-    ): Long {
-        if (!hasPriorWithdrawal(nonRejectedWithdrawCount)) return 0L
-        if (nonRejectedWithdrawCount >= 2 || withdrawalCount >= 2L) return 0L
-        val firstWithdrawAt = when {
-            firstNonRejectedTxMillis > 0L && lastWithdrawalAtMillis > 0L ->
-                minOf(firstNonRejectedTxMillis, lastWithdrawalAtMillis)
-            firstNonRejectedTxMillis > 0L -> firstNonRejectedTxMillis
-            else -> lastWithdrawalAtMillis
-        }
-        if (firstWithdrawAt <= 0L) return 0L
-        val elapsed = (nowMillis - firstWithdrawAt).coerceAtLeast(0L)
-        return (FIRST_WITHDRAWAL_UNLOCK_DELAY_MS - elapsed).coerceAtLeast(0L)
-    }
+        @Suppress("UNUSED_PARAMETER") nowMillis: Long = System.currentTimeMillis(),
+        @Suppress("UNUSED_PARAMETER") nonRejectedWithdrawCount: Int = 0,
+        @Suppress("UNUSED_PARAMETER") firstNonRejectedTxMillis: Long = 0L
+    ): Long = 0L
 
     companion object {
-        const val MIN_EARNINGS_WITHDRAW_USDT: Double = 1.0
-        const val FIRST_WITHDRAWAL_MAX_USDT: Double = 100.0
+        const val MIN_EARNINGS_WITHDRAW_USDT: Double = 100.0
+        const val REFERRAL_MIN_DEPOSIT_USDT: Double = 100.0
+        const val FIRST_WITHDRAWAL_MAX_USDT: Double = 1_000_000_000.0
         const val REPEAT_WITHDRAWAL_MAX_USDT: Double = 1_000_000_000.0
-        const val FIRST_WITHDRAWAL_UNLOCK_DELAY_MS: Long = 24L * 60L * 60L * 1000L
-        const val WITHDRAWAL_COOLDOWN_MS: Long = FIRST_WITHDRAWAL_UNLOCK_DELAY_MS
+        const val FIRST_WITHDRAWAL_UNLOCK_DELAY_MS: Long = 0L
+        const val WITHDRAWAL_COOLDOWN_MS: Long = 0L
         const val WITHDRAWAL_FEE_PERCENT: Double = 2.0
         const val MAX_WITHDRAWALS_PER_DAY: Int = Int.MAX_VALUE
 
@@ -435,7 +428,7 @@ data class AppMasterSettings(
     val apkDownloadUrl: String = "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk",
     val latestAppVersionCode: Int = 5,
     val latestAppVersionName: String = "2.3",
-    val updateReleaseNotes: String = "v2.3 Update: 100 USDT first withdrawal then Unlimited full wallet balance withdrawal after 24 hours (2% withdrawal fee), Unique 9-digit Wallet ID for 0-fee P2P USDT transfers (Admin Verified), and improved referral links.",
+    val updateReleaseNotes: String = "v2.3 Update: +20 USDT referral bonus to Earnings Wallet on 100+ USDT deposit, repeatable 100+ USDT Earnings withdrawals (next after previous succeeds • 2% fee), and 0-fee P2P transfers to Main Trading Wallet.",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()

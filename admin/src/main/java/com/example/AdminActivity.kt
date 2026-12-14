@@ -176,6 +176,10 @@ private fun AdminDashboardHost(
     val masterSettings by viewModel.masterSettings.collectAsStateWithLifecycle()
     val graphOverrides by viewModel.graphOverrides.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val usersLimit by viewModel.usersLimit.collectAsStateWithLifecycle()
+    val transactionsLimit by viewModel.transactionsLimit.collectAsStateWithLifecycle()
+    val totalCloudUsersCount by viewModel.totalCloudUsersCount.collectAsStateWithLifecycle()
+    val isSearchingCloudUser by viewModel.isSearchingCloudUser.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -268,9 +272,16 @@ private fun AdminDashboardHost(
             platformUsdtNetwork = platformUsdtNetwork,
             masterSettings = masterSettings,
             graphOverrides = graphOverrides,
+            totalCloudUsersCount = totalCloudUsersCount,
+            usersLimit = usersLimit,
+            transactionsLimit = transactionsLimit,
+            isSearchingCloudUser = isSearchingCloudUser,
             modeBadge = "CLOUD ADMIN",
             onSignOut = onSignOut,
             onSelectCustomerLedger = viewModel::selectCustomerLedger,
+            onLoadMoreUsers = viewModel::loadMoreUsers,
+            onLoadMoreTransactions = viewModel::loadMoreTransactions,
+            onSearchCloudUser = viewModel::searchCustomerInCloud,
             onUpdateConfig = viewModel::updatePlatformConfig,
             onUpdateUsdtConfig = viewModel::updatePlatformUsdtConfig,
             onUpdateMasterSettings = viewModel::updateMasterSettings,

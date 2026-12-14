@@ -164,9 +164,16 @@ fun AdminDashboardScreen(
     platformUsdtNetwork: String = NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK,
     masterSettings: AppMasterSettings = AppMasterSettings(),
     graphOverrides: Map<String, NftGraphOverride> = emptyMap(),
+    totalCloudUsersCount: Long? = null,
+    usersLimit: Long = 50L,
+    transactionsLimit: Long = 60L,
+    isSearchingCloudUser: Boolean = false,
     modeBadge: String = "ADMIN",
     onSignOut: () -> Unit,
     onSelectCustomerLedger: (String?) -> Unit = {},
+    onLoadMoreUsers: () -> Unit = {},
+    onLoadMoreTransactions: () -> Unit = {},
+    onSearchCloudUser: (String) -> Unit = {},
     onUpdateConfig: (commission: Double, referralBonus: Long, checkInBonus: Long, bannerTitle: String) -> Unit,
     onUpdateUsdtConfig: (address: String, network: String) -> Unit = { _, _ -> },
     onUpdateMasterSettings: (AppMasterSettings) -> Unit = {},
@@ -262,7 +269,7 @@ fun AdminDashboardScreen(
             .filterValues { it.size >= 2 }
     }
 
-    val summary = remember(users, remoteNfts, transactions, installs, allReservations, allStakes) {
+    val summary = remember(users, remoteNfts, transactions, installs, allReservations, allStakes, totalCloudUsersCount) {
         val depositTxs = transactions.filter { it.txType == "DEPOSIT" && it.status == "CONFIRMED" }
         val withdrawTxs = transactions.filter { it.txType == "WITHDRAW" && it.status == "CONFIRMED" }
 
@@ -287,9 +294,10 @@ fun AdminDashboardScreen(
         val activeRes = allReservations.filter { it.status == "RESERVED" }
         val activeStk = allStakes.filter { it.status == "ACTIVE" }
 
+        val trueRegisteredCount = maxOf(users.size, totalCloudUsersCount?.toInt() ?: 0)
         AdminAnalyticsSummary(
-            totalDownloads = maxOf(installs.size, users.size),
-            totalRegistered = users.size,
+            totalDownloads = maxOf(installs.size, trueRegisteredCount),
+            totalRegistered = trueRegisteredCount,
             depositorUsersCount = depositorIds.size,
             totalDepositTxCount = maxOf(users.sumOf { it.depositCount }.toInt(), depositTxs.size),
             totalDepositedUsd = totalDepositedUsd,
@@ -719,6 +727,11 @@ fun AdminDashboardScreen(
                         installs = installs,
                         frozenUserIds = masterSettings.frozenUserIds,
                         blockedDeviceIds = masterSettings.blockedDeviceIds,
+                        totalCloudUsersCount = totalCloudUsersCount,
+                        usersLimit = usersLimit,
+                        isSearchingCloudUser = isSearchingCloudUser,
+                        onLoadMoreUsers = onLoadMoreUsers,
+                        onSearchCloudUser = onSearchCloudUser,
                         onQuickGrantPoints = { user, delta ->
                             onAdjustUserPoints(user.userId, (user.novaPoints + delta).coerceAtLeast(0L))
                         },
@@ -743,6 +756,8 @@ fun AdminDashboardScreen(
                     6 -> AdminTransactionsTab(
                         transactionsState = transactionsState,
                         users = users,
+                        transactionsLimit = transactionsLimit,
+                        onLoadMoreTransactions = onLoadMoreTransactions,
                         onReviewDeposit = onReviewDeposit,
                         onReviewWithdrawal = onReviewWithdrawal,
                         onReviewTransfer = onReviewTransfer
@@ -1975,6 +1990,11 @@ private fun AdminUsersTab(
     installs: List<AppInstallRecord> = emptyList(),
     frozenUserIds: Set<String> = emptySet(),
     blockedDeviceIds: Set<String> = emptySet(),
+    totalCloudUsersCount: Long? = null,
+    usersLimit: Long = 50L,
+    isSearchingCloudUser: Boolean = false,
+    onLoadMoreUsers: () -> Unit = {},
+    onSearchCloudUser: (String) -> Unit = {},
     onQuickGrantPoints: (UserProfile, Long) -> Unit,
     onEditUserPoints: (UserProfile) -> Unit,
     onEditUserUsdt: (UserProfile) -> Unit,
@@ -2012,6 +2032,38 @@ private fun AdminUsersTab(
             value = search,
             onValueChange = { search = it },
             placeholder = "Search by name, Wallet ID, email, mobile, device ID"
+        )
+
+        if (search.trim().length >= 3) {
+            OutlinedButton(
+                onClick = { onSearchCloudUser(search) },
+                enabled = !isSearchingCloudUser,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_cloud_search_user_button")
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isSearchingCloudUser) "Searching Cloud Database..." else "Search '${search.trim()}' Across All Cloud Users",
+                    color = NeonCyan,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+
+        val loadedUsersCount = (usersState as? UiState.Success)?.data?.size ?: 0
+        val totalLabel = if (totalCloudUsersCount != null && totalCloudUsersCount > 0L) {
+            "Loaded $loadedUsersCount of $totalCloudUsersCount total customers • Smart Low-Read Mode"
+        } else {
+            "Loaded $loadedUsersCount customers • Smart Low-Read Mode"
+        }
+        Text(
+            text = totalLabel,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextSecondary
         )
 
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2603,6 +2655,28 @@ private fun AdminUsersTab(
                                 }
                             }
                         }
+
+                        val hasMoreUsers = (totalCloudUsersCount != null && usersState.data.size < totalCloudUsersCount) ||
+                            usersState.data.size >= usersLimit.toInt()
+                        if (hasMoreUsers && usersLimit < 1000L) {
+                            item(key = "load_more_users_cta") {
+                                OutlinedButton(
+                                    onClick = onLoadMoreUsers,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("admin_load_more_users_button")
+                                ) {
+                                    Text(
+                                        text = "Load More Customers (+50) • Currently ${usersState.data.size}",
+                                        color = NeonCyan,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2872,6 +2946,8 @@ private fun AdminNftsTab(
 private fun AdminTransactionsTab(
     transactionsState: UiState<List<WalletTransaction>>,
     users: List<UserProfile>,
+    transactionsLimit: Long = 60L,
+    onLoadMoreTransactions: () -> Unit = {},
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit,
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit,
     onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit
@@ -3190,6 +3266,26 @@ private fun AdminTransactionsTab(
                                             }
                                         }
                                     }
+                                }
+                            }
+                        }
+
+                        if (transactionsState.data.size >= transactionsLimit.toInt() && transactionsLimit < 1000L) {
+                            item(key = "load_more_transactions_cta") {
+                                OutlinedButton(
+                                    onClick = onLoadMoreTransactions,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("admin_load_more_transactions_button")
+                                ) {
+                                    Text(
+                                        text = "Load More Transactions (+60) • Loaded ${transactionsState.data.size}",
+                                        color = NeonCyan,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
                                 }
                             }
                         }

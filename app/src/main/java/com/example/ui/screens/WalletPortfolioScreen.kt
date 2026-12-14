@@ -135,41 +135,18 @@ fun WalletPortfolioScreen(
     val referralEarningsUsdt = profile?.referralEarningsUsdt ?: 0.0
     val nftSalesEarningsUsdt = profile?.nftSalesEarningsUsdt ?: 0.0
     val withdrawableEarningsUsdt = profile?.totalWithdrawableEarningsUsdt ?: 0.0
-    val totalWithdrawableUsdt = profile?.totalWithdrawableUsdt ?: 0.0
-    val effectiveMinWithdraw = 1.0
+    val totalWalletCashUsdt = profile?.totalWalletUsdt ?: 0.0
+    val effectiveMinWithdraw = maxOf(UserProfile.MIN_EARNINGS_WITHDRAW_USDT, minWithdrawalUsdt)
     val effectiveWithdrawFeePct = withdrawalFeePercent.coerceIn(0.0, 50.0)
     val feePctText = UserProfile.formatFeePercent(effectiveWithdrawFeePct)
-    val nonRejectedWithdrawTxs = remember(transactions) {
-        transactions.filter { it.txType == "WITHDRAW" && it.status != "REJECTED" }
+    val hasPendingWithdrawal = remember(transactions) {
+        transactions.any { it.txType == "WITHDRAW" && it.status.uppercase() == "PENDING" }
     }
-    val firstNonRejectedWithdrawMillis = remember(nonRejectedWithdrawTxs) {
-        nonRejectedWithdrawTxs.mapNotNull { it.createdAt?.toDate()?.time }.minOrNull() ?: 0L
-    }
-    val hasPriorWithdrawal = profile?.hasPriorWithdrawal(nonRejectedWithdrawTxs.size) == true
-    var nowClockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val cooldownRemainingMs = profile?.withdrawalCooldownRemainingMs(
-        nowMillis = nowClockMillis,
-        nonRejectedWithdrawCount = nonRejectedWithdrawTxs.size,
-        firstNonRejectedTxMillis = firstNonRejectedWithdrawMillis
-    ) ?: 0L
-    LaunchedEffect(cooldownRemainingMs > 0L) {
-        while (cooldownRemainingMs > 0L) {
-            delay(30_000L)
-            nowClockMillis = System.currentTimeMillis()
-        }
-    }
-    val inCooldown = cooldownRemainingMs > 0L
-    val cooldownLabel = if (inCooldown) UserProfile.formatWithdrawalCooldown(cooldownRemainingMs) else ""
-    val maxWithdrawLimitUsdt = if (hasPriorWithdrawal) {
-        totalWithdrawableUsdt
-    } else {
-        UserProfile.FIRST_WITHDRAWAL_MAX_USDT
-    }
-    val canWithdrawNow = totalWithdrawableUsdt >= effectiveMinWithdraw && !inCooldown
+    val canWithdrawNow = withdrawableEarningsUsdt >= effectiveMinWithdraw && !hasPendingWithdrawal
     val nftsUsdt = remember(ownedNfts) {
         ownedNfts.sumOf { it.priceCrypto }
     }
-    val totalPortfolioUsdt = totalWithdrawableUsdt + nftsUsdt
+    val totalPortfolioUsdt = totalWalletCashUsdt + nftsUsdt
 
     LazyColumn(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -235,7 +212,7 @@ fun WalletPortfolioScreen(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Available ${"%,.2f".format(usdtBalance)} USDT • ${ownedNfts.size} NFTs (${"%,.2f".format(nftsUsdt)} USDT)",
+                        text = "Main Wallet ${"%,.2f".format(usdtBalance)} USDT • Earnings ${"%,.2f".format(withdrawableEarningsUsdt)} USDT • ${ownedNfts.size} NFTs",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -354,13 +331,14 @@ fun WalletPortfolioScreen(
             }
         }
 
-        // Total Withdrawable Balance Card (Deposit + Referral + NFT Sales — Anytime, 1/Day, 0 Fee)
+        // Withdrawable Earnings Wallet Card (Strictly Earnings Wallet • Min 100 USDT • Repeatable • 1 Pending at a Time • 2% Fee)
         item {
-            Text("Withdrawable USDT (Deposit + Earnings)", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+            Text("Earnings Wallet (Withdrawable)", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
         }
 
         item {
-            val hasBalance = totalWithdrawableUsdt >= effectiveMinWithdraw
+            val hasBalance = withdrawableEarningsUsdt >= effectiveMinWithdraw
+            val neededMore = (effectiveMinWithdraw - withdrawableEarningsUsdt).coerceAtLeast(0.0)
             Surface(
                 color = ObsidianCard,
                 shape = RoundedCornerShape(20.dp),
@@ -368,7 +346,11 @@ fun WalletPortfolioScreen(
                     .fillMaxWidth()
                     .border(
                         1.dp,
-                        if (canWithdrawNow) AcidMint.copy(alpha = 0.7f) else AmberGold.copy(alpha = 0.55f),
+                        when {
+                            hasPendingWithdrawal -> AmberGold.copy(alpha = 0.75f)
+                            canWithdrawNow -> AcidMint.copy(alpha = 0.7f)
+                            else -> AmberGold.copy(alpha = 0.5f)
+                        },
                         RoundedCornerShape(20.dp)
                     )
                     .testTag("withdrawable_earnings_card")
@@ -380,9 +362,9 @@ fun WalletPortfolioScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("TOTAL WITHDRAWABLE USDT", style = MaterialTheme.typography.labelSmall, color = AmberGold)
+                            Text("EARNINGS WALLET (WITHDRAWABLE)", style = MaterialTheme.typography.labelSmall, color = AmberGold)
                             Text(
-                                text = "${"%,.2f".format(totalWithdrawableUsdt)} USDT",
+                                text = "${"%,.2f".format(withdrawableEarningsUsdt)} USDT",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (canWithdrawNow) AcidMint else TextPrimary
@@ -394,9 +376,9 @@ fun WalletPortfolioScreen(
                         ) {
                             Text(
                                 text = when {
-                                    !hasPriorWithdrawal -> "1ST MAX: 100 USDT"
-                                    inCooldown -> "UNLOCKS IN $cooldownLabel"
-                                    else -> "UNLIMITED • $feePctText FEE"
+                                    hasPendingWithdrawal -> "1ST PENDING"
+                                    hasBalance -> "MIN ${"%.0f".format(effectiveMinWithdraw)} • $feePctText FEE"
+                                    else -> "MIN: ${"%.0f".format(effectiveMinWithdraw)} USDT"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -415,7 +397,7 @@ fun WalletPortfolioScreen(
                                 .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Deposit Wallet", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Text("Main (Trade/P2P)", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${"%,.2f".format(usdtBalance)}",
@@ -433,7 +415,7 @@ fun WalletPortfolioScreen(
                                 .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Referral", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Text("Referral Bonus", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${"%,.2f".format(referralEarningsUsdt)}",
@@ -451,7 +433,7 @@ fun WalletPortfolioScreen(
                                 .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("NFT Profit", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                Text("Trade Profit", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${"%,.2f".format(nftSalesEarningsUsdt)}",
@@ -465,15 +447,15 @@ fun WalletPortfolioScreen(
 
                     Text(
                         text = when {
-                            !hasPriorWithdrawal ->
-                                "First withdrawal: up to 100 USDT ($feePctText fee). 24 hours after your first withdrawal, unlimited full-balance withdrawals unlock!"
-                            inCooldown ->
-                                "First withdrawal complete! Unlimited full-balance withdrawals ($feePctText fee) unlock in $cooldownLabel."
+                            hasPendingWithdrawal ->
+                                "Your previous withdrawal is pending approval. Place your next withdrawal only after the first withdrawal succeeds (otherwise rejected)."
+                            hasBalance ->
+                                "Ready! Withdraw ${"%.0f".format(effectiveMinWithdraw)}+ USDT from Earnings Wallet ($feePctText fee). Repeatable again whenever Earnings reaches ${"%.0f".format(effectiveMinWithdraw)} USDT."
                             else ->
-                                "Unlimited withdrawals unlocked! Withdraw your entire USDT balance (Deposit + Earnings) anytime • $feePctText withdrawal fee."
+                                "Need ${"%,.2f".format(neededMore)} more USDT in Earnings Wallet (Min ${"%.0f".format(effectiveMinWithdraw)} USDT). Trade with your Main Wallet USDT to earn profits; P2P & Deposits go to Main Wallet."
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (inCooldown) AmberGold else TextSecondary
+                        color = if (hasPendingWithdrawal) AmberGold else TextSecondary
                     )
 
                     Button(
@@ -488,12 +470,11 @@ fun WalletPortfolioScreen(
                             .height(46.dp)
                             .testTag("earnings_withdraw_cta_button")
                     ) {
-                        val effectiveCap = if (hasPriorWithdrawal) totalWithdrawableUsdt else minOf(totalWithdrawableUsdt, maxWithdrawLimitUsdt)
                         Text(
                             text = when {
-                                inCooldown -> "Unlimited Unlocks in $cooldownLabel"
-                                hasBalance -> "Withdraw Now (Up to ${"%,.2f".format(effectiveCap)} USDT)"
-                                else -> "Deposit or Earn USDT to Withdraw"
+                                hasPendingWithdrawal -> "Previous Withdrawal Pending Approval"
+                                hasBalance -> "Withdraw Earnings (${"%,.2f".format(withdrawableEarningsUsdt)} USDT)"
+                                else -> "Earn ${"%,.2f".format(neededMore)} More USDT to Withdraw"
                             },
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
@@ -797,9 +778,9 @@ fun WalletPortfolioScreen(
         }
     }
 
-    // Customer-to-Customer USDT Transfer Sheet (Admin Approval • 0 Fee)
+    // Customer-to-Customer USDT Transfer Sheet (Admin Approval • 0 Fee • Credits Recipient Main Wallet • No Referral Bonus)
     if (showSendSheet && profile != null) {
-        val totalAvailableUsdt = profile.totalWithdrawableUsdt
+        val totalAvailableUsdt = profile.totalWalletUsdt
         var recipient by remember { mutableStateOf("") }
         var amountText by remember { mutableStateOf(if (totalAvailableUsdt >= 10.0) "10" else "") }
         val parsedAmount = amountText.toDoubleOrNull() ?: 0.0
@@ -836,7 +817,7 @@ fun WalletPortfolioScreen(
                     }
                 }
                 Text(
-                    "Send USDT directly to another LunaNFT user using their 9-digit Unique Wallet Number. Admin verifies & approves before crediting.",
+                    "Send USDT directly to another LunaNFT user using their 9-digit Wallet Number. P2P transfers credit recipient's Main Trading Wallet (no referral bonus). Recipient trades to earn 100+ USDT in Earnings Wallet to withdraw.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -1106,7 +1087,7 @@ fun WalletPortfolioScreen(
                         .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "Only send $activeNetworkLabel assets to this address. Sending on another network may result in permanent loss. After transferring, enter your TxID & amount below for admin approval.",
+                        text = "Only send $activeNetworkLabel assets to this address. Deposits credit your Main Trading Wallet. Joined via a referral link? Deposit 100+ USDT to unlock +20 USDT in your Earnings Wallet!",
                         style = MaterialTheme.typography.labelSmall,
                         color = AmberGold,
                         modifier = Modifier.padding(10.dp)
@@ -1245,15 +1226,14 @@ fun WalletPortfolioScreen(
         }
     }
 
-    // Withdraw USDT Sheet (1st: Max 100 USDT • 24h Later: Unlimited Full Wallet Balance • 2% Fee)
+    // Withdraw USDT Sheet (Earnings Wallet ONLY • Min 100 USDT • Repeatable • 1 Pending at a Time • 2% Fee)
     if (showWithdrawSheet && profile != null) {
         val minReq = effectiveMinWithdraw
-        val availTotal = profile.totalWithdrawableUsdt
-        val maxAllowedNow = if (hasPriorWithdrawal) availTotal else minOf(availTotal, UserProfile.FIRST_WITHDRAWAL_MAX_USDT)
+        val availEarnings = profile.totalWithdrawableEarningsUsdt
         var withdrawAmount by remember {
             mutableStateOf(
-                if (maxAllowedNow >= minReq) {
-                    "%.2f".format(maxAllowedNow)
+                if (availEarnings >= minReq) {
+                    "%.2f".format(availEarnings)
                 } else {
                     ""
                 }
@@ -1264,12 +1244,10 @@ fun WalletPortfolioScreen(
         val parsedAmount = withdrawAmount.toDoubleOrNull() ?: 0.0
         val estimatedFeeUsdt = UserProfile.calculateWithdrawalFeeUsdt(parsedAmount, effectiveWithdrawFeePct)
         val estimatedNetPayoutUsdt = (parsedAmount - estimatedFeeUsdt).coerceAtLeast(0.0)
-        val exceedsFirstLimit = !hasPriorWithdrawal && parsedAmount > UserProfile.FIRST_WITHDRAWAL_MAX_USDT + 0.0001
-        val meetsRules = !inCooldown &&
-            availTotal >= minReq &&
+        val meetsRules = !hasPendingWithdrawal &&
+            availEarnings >= minReq &&
             parsedAmount >= minReq &&
-            !exceedsFirstLimit &&
-            parsedAmount <= availTotal + 0.0001
+            parsedAmount <= availEarnings + 0.0001
 
         ModalBottomSheet(
             onDismissRequest = { showWithdrawSheet = false },
@@ -1288,39 +1266,35 @@ fun WalletPortfolioScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Withdraw USDT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("Withdraw Earnings USDT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                         Text(
                             when {
-                                !hasPriorWithdrawal ->
-                                    "Available: ${"%,.2f".format(availTotal)} USDT • 1st Max: 100 USDT"
-                                inCooldown ->
-                                    "Unlimited withdrawals unlock in $cooldownLabel"
+                                hasPendingWithdrawal ->
+                                    "Previous withdrawal is PENDING — wait until it succeeds"
+                                availEarnings >= minReq ->
+                                    "Earnings Wallet: ${"%,.2f".format(availEarnings)} USDT • Min ${"%.0f".format(minReq)} USDT"
                                 else ->
-                                    "Available: ${"%,.2f".format(availTotal)} USDT • Unlimited Withdrawal"
+                                    "Earnings Wallet: ${"%,.2f".format(availEarnings)} USDT (Min ${"%.0f".format(minReq)} USDT required)"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (!inCooldown && availTotal >= minReq) AcidMint else AmberGold
+                            color = if (!hasPendingWithdrawal && availEarnings >= minReq) AcidMint else AmberGold
                         )
                     }
                     Surface(
-                        color = if (inCooldown) AmberGold.copy(alpha = 0.2f) else AcidMint.copy(alpha = 0.2f),
+                        color = if (hasPendingWithdrawal) AmberGold.copy(alpha = 0.2f) else AcidMint.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = when {
-                                !hasPriorWithdrawal -> "1ST: 100 USDT"
-                                inCooldown -> "WAIT $cooldownLabel"
-                                else -> "UNLIMITED"
-                            },
+                            text = if (hasPendingWithdrawal) "1ST PENDING" else "MIN ${"%.0f".format(minReq)} USDT",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (inCooldown) AmberGold else AcidMint,
+                            color = if (hasPendingWithdrawal) AmberGold else AcidMint,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                // Breakdown Box inside Withdraw Sheet (Deposit + Referral + NFT Sales + Limit Rules)
+                // Breakdown Box inside Withdraw Sheet (Strictly Earnings Wallet vs Main Trading Wallet)
                 Surface(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(14.dp),
@@ -1330,25 +1304,24 @@ fun WalletPortfolioScreen(
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Deposit Wallet Balance", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text("${"%,.2f".format(profile.usdcBalance)} USDT", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                            Text("Main Wallet (Trading / P2P Only)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("${"%,.2f".format(profile.usdcBalance)} USDT", style = MaterialTheme.typography.labelLarge, color = TextMuted)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Referral Earnings", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Referral Earnings (Withdrawable)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text("${"%,.2f".format(profile.referralEarningsUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = NeonCyan)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("NFT Sales / Profit Earnings", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("NFT Trade Profit (Withdrawable)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text("${"%,.2f".format(profile.nftSalesEarningsUsdt)} USDT", style = MaterialTheme.typography.labelLarge, color = AcidMint)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Withdrawal Limit", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            Text(
-                                text = if (!hasPriorWithdrawal) "100 USDT (1st) → Unlimited after 24h" else "Unlimited (Full Wallet Balance)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = NeonCyan
-                            )
+                            Text("Total Withdrawable Earnings", style = MaterialTheme.typography.bodySmall, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("${"%,.2f".format(availEarnings)} USDT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AcidMint)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Minimum Withdrawal", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("${"%.0f".format(minReq)} USDT (Repeatable)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = NeonCyan)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Withdrawal Fee ($feePctText)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
@@ -1369,18 +1342,31 @@ fun WalletPortfolioScreen(
                             )
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Withdrawal Status", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Withdrawal Rule", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
-                                text = when {
-                                    inCooldown -> "Unlocks in $cooldownLabel (24h after 1st)"
-                                    !hasPriorWithdrawal -> "Ready Now (1st Withdrawal)"
-                                    else -> "Unlimited Unlocked (Anytime)"
-                                },
+                                text = if (hasPendingWithdrawal) "Locked until 1st succeeds" else "1 pending at a time",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (inCooldown) AmberGold else AcidMint
+                                color = if (hasPendingWithdrawal) AmberGold else AcidMint
                             )
                         }
+                    }
+                }
+
+                if (hasPendingWithdrawal) {
+                    Surface(
+                        color = AmberGold.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, AmberGold.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                    ) {
+                        Text(
+                            text = "Your previous withdrawal is still PENDING approval. Place a new withdrawal only after your first withdrawal succeeds — duplicate requests are rejected.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberGold,
+                            modifier = Modifier.padding(10.dp)
+                        )
                     }
                 }
 
@@ -1412,9 +1398,9 @@ fun WalletPortfolioScreen(
                 OutlinedTextField(
                     value = withdrawAmount,
                     onValueChange = { withdrawAmount = it },
-                    label = { Text("Withdraw Amount (Max ${"%,.2f".format(maxAllowedNow)} USDT) *") },
+                    label = { Text("Withdraw Amount (Min ${"%.0f".format(minReq)} • Max ${"%,.2f".format(availEarnings)} USDT) *") },
                     trailingIcon = {
-                        TextButton(onClick = { withdrawAmount = "%.2f".format(maxAllowedNow) }) {
+                        TextButton(onClick = { withdrawAmount = "%.2f".format(availEarnings) }) {
                             Text("MAX", color = AcidMint, fontWeight = FontWeight.Bold)
                         }
                     },
@@ -1444,11 +1430,10 @@ fun WalletPortfolioScreen(
                 ) {
                     Text(
                         text = when {
-                            inCooldown -> "Unlimited Unlocks in $cooldownLabel"
-                            availTotal < minReq -> "Minimum Withdrawal is ${"%,.2f".format(minReq)} USDT"
-                            parsedAmount < minReq -> "Enter at Least ${"%,.2f".format(minReq)} USDT"
-                            exceedsFirstLimit -> "1st Withdrawal Max Limit is 100.00 USDT"
-                            parsedAmount > availTotal + 0.0001 -> "Exceeds Available USDT Balance"
+                            hasPendingWithdrawal -> "Wait for Previous Withdrawal to Succeed"
+                            availEarnings < minReq -> "Minimum ${"%.0f".format(minReq)} USDT Earnings Required"
+                            parsedAmount < minReq -> "Enter at Least ${"%.0f".format(minReq)} USDT"
+                            parsedAmount > availEarnings + 0.0001 -> "Exceeds Earnings Wallet Balance"
                             withdrawUsdtAddress.trim().length < 10 -> "Enter Valid USDT Address"
                             else -> "Confirm Withdrawal (Net ${"%,.2f".format(estimatedNetPayoutUsdt)} USDT)"
                         },

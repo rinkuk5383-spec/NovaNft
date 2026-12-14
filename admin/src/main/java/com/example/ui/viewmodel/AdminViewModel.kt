@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,66 @@ class AdminViewModel(
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     private val _selectedLedgerUserId = MutableStateFlow<String?>(null)
+    private val _usersLimit = MutableStateFlow(50L)
+    val usersLimit: StateFlow<Long> = _usersLimit.asStateFlow()
+
+    private val _transactionsLimit = MutableStateFlow(60L)
+    val transactionsLimit: StateFlow<Long> = _transactionsLimit.asStateFlow()
+
+    private val _totalCloudUsersCount = MutableStateFlow<Long?>(null)
+    val totalCloudUsersCount: StateFlow<Long?> = _totalCloudUsersCount.asStateFlow()
+
+    private val _cloudSearchedUsers = MutableStateFlow<List<UserProfile>>(emptyList())
+    private val _isSearchingCloudUser = MutableStateFlow(false)
+    val isSearchingCloudUser: StateFlow<Boolean> = _isSearchingCloudUser.asStateFlow()
+
+    init {
+        refreshTotalCloudUserCount()
+    }
+
+    fun refreshTotalCloudUserCount() {
+        if (!isCloudAdmin || repository == null) return
+        viewModelScope.launch {
+            val count = repository.fetchTotalUserCountForAdmin()
+            if (count != null) {
+                _totalCloudUsersCount.value = count
+            }
+        }
+    }
+
+    fun loadMoreUsers() {
+        _usersLimit.value = (_usersLimit.value + 50L).coerceAtMost(1000L)
+    }
+
+    fun loadMoreTransactions() {
+        _transactionsLimit.value = (_transactionsLimit.value + 60L).coerceAtMost(1000L)
+    }
+
+    fun searchCustomerInCloud(query: String) {
+        val clean = query.trim()
+        if (clean.length < 3) {
+            _statusMessage.value = "Enter at least 3 characters (9-digit Wallet ID, email, username, or referral code)."
+            return
+        }
+        if (!isCloudAdmin || repository == null) return
+        viewModelScope.launch {
+            _isSearchingCloudUser.value = true
+            repository.findUsersByQueryForAdmin(clean)
+                .onSuccess { found ->
+                    if (found.isEmpty()) {
+                        _statusMessage.value = "No cloud customer found for '$clean'."
+                    } else {
+                        val merged = (found + _cloudSearchedUsers.value).distinctBy { it.userId.ifBlank { it.id } }
+                        _cloudSearchedUsers.value = merged
+                        _statusMessage.value = "Found ${found.size} customer(s) in Cloud."
+                    }
+                }
+                .onFailure {
+                    _statusMessage.value = it.localizedMessage ?: "Cloud search failed"
+                }
+            _isSearchingCloudUser.value = false
+        }
+    }
 
     val platformConfig: StateFlow<PlatformConfig> =
         (if (isCloudAdmin && repository != null) repository.observePlatformConfig() else localStore.platformConfig)
@@ -64,15 +125,25 @@ class AdminViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), PlatformConfig())
 
     val usersState: StateFlow<UiState<List<UserProfile>>> =
-        (if (isCloudAdmin && repository != null) repository.observeAllUsersForAdmin() else localStore.users)
-            .toUiState("admin_users")
+        combine(
+            _usersLimit.flatMapLatest { limit ->
+                if (isCloudAdmin && repository != null) repository.observeAllUsersForAdmin(limit) else localStore.users
+            },
+            _cloudSearchedUsers
+        ) { liveUsers, searched ->
+            if (searched.isEmpty()) liveUsers
+            else (liveUsers + searched).distinctBy { it.userId.ifBlank { it.id } }
+        }.toUiState("admin_users")
 
     val nftsState: StateFlow<UiState<List<NftItem>>> =
         (if (isCloudAdmin && repository != null) repository.observeAllNftsForAdmin() else localStore.nfts)
             .toUiState("admin_nfts")
 
     val transactionsState: StateFlow<UiState<List<WalletTransaction>>> =
-        (if (isCloudAdmin && repository != null) repository.observeAllTransactionsForAdmin() else localStore.transactions)
+        _transactionsLimit
+            .flatMapLatest { limit ->
+                if (isCloudAdmin && repository != null) repository.observeAllTransactionsForAdmin(limit) else localStore.transactions
+            }
             .toUiState("admin_transactions")
 
     val selectedCustomerTransactionsState: StateFlow<UiState<List<WalletTransaction>>> =
@@ -448,14 +519,25 @@ class AdminViewModel(
     fun reviewDeposit(tx: WalletTransaction, targetStatus: String) {
         viewModelScope.launch {
             val normalized = targetStatus.uppercase()
+            val cfg = masterSettings.value
             val res = if (isCloudAdmin && repository != null) {
-                repository.adminReviewDeposit(tx, normalized)
+                repository.adminReviewDeposit(
+                    tx = tx,
+                    targetStatus = normalized,
+                    welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
+                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                )
             } else {
-                localStore.adminReviewDeposit(tx.id, normalized)
+                localStore.adminReviewDeposit(
+                    txId = tx.id,
+                    targetStatus = normalized,
+                    welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
+                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                )
             }
             res.onSuccess { amountUsdt ->
                 _statusMessage.value = when (normalized) {
-                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited to customer"
+                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited to Main Wallet (referral bonus auto-credited if 100+ USDT)"
                     "PENDING" -> "Deposit moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
                     else -> "Deposit request rejected (${"%,.2f".format(amountUsdt)} USDT)"
                 }
@@ -477,7 +559,7 @@ class AdminViewModel(
                 _statusMessage.value = when (normalized) {
                     "CONFIRMED" -> "Withdrawal approved! ${"%,.2f".format(amountUsdt)} USDT marked PAID"
                     "PENDING" -> "Withdrawal moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
-                    else -> "Withdrawal rejected & ${"%,.2f".format(amountUsdt)} USDT refunded to customer"
+                    else -> "Withdrawal rejected & ${"%,.2f".format(amountUsdt)} USDT refunded to customer's Earnings Wallet"
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Withdrawal review failed"

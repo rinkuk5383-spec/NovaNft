@@ -651,7 +651,8 @@ fun AdminAppControlTab(
             Button(
                 onClick = {
                     val updated = draft.copy(
-                        minWithdrawalUsdt = minWithdrawInput.toDoubleOrNull() ?: draft.minWithdrawalUsdt,
+                        minWithdrawalUsdt = (minWithdrawInput.toDoubleOrNull() ?: draft.minWithdrawalUsdt)
+                            .coerceAtLeast(com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT),
                         withdrawalFeePercent = (withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeePercent).coerceIn(0.0, 50.0),
                         referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
