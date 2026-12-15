@@ -78,6 +78,7 @@ service cloud.firestore {
         d.get('nftSalesEarningsUsdt', 0) >= 0 &&
         d.get('lastWithdrawalDay', 0) >= 0 &&
         d.get('lastWithdrawalAtMillis', 0) >= 0 &&
+        (!('lastSoldNftId' in d) || (d.lastSoldNftId is string && d.lastSoldNftId.size() <= 128)) &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
         d.updatedAt is timestamp && d.updatedAt <= request.time;
     }
@@ -105,6 +106,19 @@ service cloud.firestore {
         d.get('referredByCode', '') != d.referralCode;
     }
 
+    // Atomic NFT sale principal return guard: customer usdcBalance can ONLY increase inside a batch
+    // that transfers an NFT currently owned by request.auth.uid back to luna_liquidity_pool,
+    // and by at most that NFT's locked server priceCrypto.
+    function isValidNftSaleUsdcReturn(inc, ext) {
+      return 'lastSoldNftId' in inc &&
+        inc.lastSoldNftId is string &&
+        isValidId(inc.lastSoldNftId) &&
+        exists(/databases/$(database)/documents/nfts/$(inc.lastSoldNftId)) &&
+        get(/databases/$(database)/documents/nfts/$(inc.lastSoldNftId)).data.ownerId == request.auth.uid &&
+        getAfter(/databases/$(database)/documents/nfts/$(inc.lastSoldNftId)).data.ownerId == 'luna_liquidity_pool' &&
+        inc.usdcBalance <= ext.usdcBalance + get(/databases/$(database)/documents/nfts/$(inc.lastSoldNftId)).data.priceCrypto + 0.0001;
+    }
+
     // Strict owner update guard: customers can NEVER self-credit wallet balances, deposit counters, or alter referral codes
     function isValidCustomerUserUpdate(inc, ext) {
       let prevRef = ext.get('referredByCode', '');
@@ -125,7 +139,7 @@ service cloud.firestore {
         inc.maticBalance <= ext.maticBalance &&
         inc.bnbBalance <= ext.bnbBalance &&
         inc.solBalance <= ext.solBalance &&
-        inc.usdcBalance <= ext.usdcBalance &&
+        (inc.usdcBalance <= ext.usdcBalance || isValidNftSaleUsdcReturn(inc, ext)) &&
         (prevRef == '' || nextRef == prevRef) &&
         nextRef != ext.referralCode &&
         (nextRefEarn <= prevRefEarn || (isFirstRef && nextRefEarn <= prevRefEarn + 100)) &&

@@ -813,3 +813,73 @@ test("Hardened server defenses: anti-self-mint, email binding, referral lock, au
   );
   await assertSucceeds(realAdminDb.collection("users").doc(ALICE_UID).delete());
 });
+
+test("Atomic NFT sell returns principal to Main Wallet (usdcBalance) and credits 3% profit to Earnings Wallet", async () => {
+  const past = new Date(Date.now() - 5000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set(
+      buildUserProfilePayload(ALICE_UID, past, { email: "alice@gmail.com", usdcBalance: 0.0 })
+    )
+  );
+  await assertSucceeds(
+    aliceDb.collection("nfts").doc("nft_sell_split_1").set(
+      buildNftPayload(ALICE_UID, past, { currencySymbol: "USDT", priceCrypto: 100.0, listed: false })
+    )
+  );
+
+  // 1. Standalone usdcBalance self-credit without selling NFT must FAIL
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 100.0,
+      lastSoldNftId: "nft_sell_split_1",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // 2. Atomic batch trying to inflate usdcBalance beyond NFT priceCrypto (150 > 100) must FAIL
+  const badBatch = aliceDb.batch();
+  badBatch.update(aliceDb.collection("nfts").doc("nft_sell_split_1"), {
+    ownerId: "luna_liquidity_pool",
+    ownerName: "LunaNFT Marketplace",
+    listed: true,
+    updatedAt: new Date(Date.now() - 300),
+  });
+  badBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    usdcBalance: 150.0,
+    nftSalesEarningsUsdt: 3.0,
+    lastSoldNftId: "nft_sell_split_1",
+    updatedAt: new Date(Date.now() - 300),
+  });
+  await assertFails(badBatch.commit());
+
+  // 3. Valid atomic batch returning 100 USDT principal to Main Wallet and crediting 3 USDT (3%) to Earnings Wallet must SUCCEED
+  const goodBatch = aliceDb.batch();
+  goodBatch.update(aliceDb.collection("nfts").doc("nft_sell_split_1"), {
+    ownerId: "luna_liquidity_pool",
+    ownerName: "LunaNFT Marketplace",
+    listed: true,
+    updatedAt: new Date(Date.now() - 200),
+  });
+  goodBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    usdcBalance: 100.0,
+    nftSalesEarningsUsdt: 3.0,
+    lastSoldNftId: "nft_sell_split_1",
+    updatedAt: new Date(Date.now() - 200),
+  });
+  await assertSucceeds(goodBatch.commit());
+
+  // 4. Reusing already-sold lastSoldNftId to mint more usdcBalance must FAIL
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 200.0,
+      lastSoldNftId: "nft_sell_split_1",
+      updatedAt: new Date(Date.now() - 100),
+    })
+  );
+});
+

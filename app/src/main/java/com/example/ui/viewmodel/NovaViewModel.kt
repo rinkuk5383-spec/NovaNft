@@ -491,21 +491,87 @@ class NovaViewModel(
         }
     }
 
-    val lastSellAtMillis: StateFlow<Long> = vaultFeaturesStore.lastSellByUser
-        .map { it[currentUserId] ?: 0L }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0L)
+    val lastReserveAtMillis: StateFlow<Long> = combine(
+        vaultFeaturesStore.lastReserveByUser,
+        reservations,
+        transactionsState
+    ) { reserveMap, resList, txState ->
+        val localMapMs = reserveMap[currentUserId] ?: 0L
+        val localResMs = resList
+            .filter { it.status != "CANCELLED" }
+            .maxOfOrNull { it.createdAtMillis } ?: 0L
+        val txMs = (txState as? UiState.Success)?.data
+            ?.filter {
+                it.txType == "PURCHASE" && (
+                    it.title.startsWith("Instant Reserve:", ignoreCase = true) ||
+                        it.counterpartyAddress.equals("LunaNFT Instant Reserve", ignoreCase = true)
+                    )
+            }
+            ?.mapNotNull { it.createdAt?.toDate()?.time }
+            ?.maxOrNull() ?: 0L
+        maxOf(localMapMs, localResMs, txMs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0L)
+
+    val lastSellAtMillis: StateFlow<Long> = combine(
+        vaultFeaturesStore.lastSellByUser,
+        transactionsState
+    ) { sellMap, txState ->
+        val localMs = sellMap[currentUserId] ?: 0L
+        val txMs = (txState as? UiState.Success)?.data
+            ?.filter { it.txType == "SALE" && !it.title.contains("Auto-Sold", ignoreCase = true) }
+            ?.mapNotNull { it.createdAt?.toDate()?.time }
+            ?.maxOrNull() ?: 0L
+        maxOf(localMs, txMs)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), 0L)
+
+    private fun remainingReserveCooldownMillisNow(): Long {
+        val nowMillis = System.currentTimeMillis()
+        val storeMs = vaultFeaturesStore.remainingDailyReserveCooldownMillis(currentUserId, nowMillis)
+        val syncedLastMs = lastReserveAtMillis.value
+        val syncedMs = if (syncedLastMs > 0L) {
+            (NftReservation.WINDOW_24H_MILLIS - (nowMillis - syncedLastMs).coerceAtLeast(0L)).coerceAtLeast(0L)
+        } else 0L
+        return maxOf(storeMs, syncedMs)
+    }
+
+    private fun remainingSellCooldownMillisNow(): Long {
+        val nowMillis = System.currentTimeMillis()
+        val storeMs = vaultFeaturesStore.remainingDailySellCooldownMillis(currentUserId, nowMillis)
+        val syncedLastMs = lastSellAtMillis.value
+        val syncedMs = if (syncedLastMs > 0L) {
+            (NftReservation.WINDOW_24H_MILLIS - (nowMillis - syncedLastMs).coerceAtLeast(0L)).coerceAtLeast(0L)
+        } else 0L
+        return maxOf(storeMs, syncedMs)
+    }
+
+    private fun hasActive24hReserveInTransactions(nft: NftItem): Boolean {
+        val nowMillis = System.currentTimeMillis()
+        val txs = (transactionsState.value as? UiState.Success)?.data ?: return false
+        return txs.any { tx ->
+            val isReserveTx = tx.txType == "PURCHASE" && (
+                tx.title.startsWith("Instant Reserve:", ignoreCase = true) ||
+                    tx.counterpartyAddress.equals("LunaNFT Instant Reserve", ignoreCase = true)
+                )
+            if (!isReserveTx) return@any false
+            val matchesNft = (tx.nftId != null && tx.nftId == nft.id) ||
+                tx.title.equals("Instant Reserve: ${nft.title}", ignoreCase = true)
+            if (!matchesNft) return@any false
+            val ts = tx.createdAt?.toDate()?.time ?: return@any false
+            (nowMillis - ts).coerceAtLeast(0L) <= NftReservation.WINDOW_24H_MILLIS
+        }
+    }
 
     fun sellOwnedNft(profile: UserProfile, nft: NftItem) {
-        if (!checkAllowed(masterSettings.value.tradingEnabled, "NFT Sales")) return
+        if (!checkAllowed(masterSettings.value.tradingEnabled, "Sell NFT")) return
         if (vaultFeaturesStore.isNftActivelyStaked(currentUserId, nft.id, nft.title)) {
             _statusMessage.value =
                 "${nft.title} is currently staked and will automatically sell to your wallet after 30 days. Unstake first to sell manually."
             return
         }
-        val sellCooldownMs = vaultFeaturesStore.remainingDailySellCooldownMillis(currentUserId)
-        if (sellCooldownMs > 0L) {
+        val cooldownMs = remainingSellCooldownMillisNow()
+        if (cooldownMs > 0L) {
             _statusMessage.value =
-                "Daily limit: You can sell only 1 NFT per day (24H). Please wait ${vaultFeaturesStore.formatCooldown(sellCooldownMs)}."
+                "24-hour Sell limit: You can sell 1 NFT every 24 hours. Please wait ${vaultFeaturesStore.formatCooldown(cooldownMs)}."
             return
         }
         viewModelScope.launch {
@@ -515,30 +581,31 @@ class NovaViewModel(
                 nftId = nft.id,
                 nftTitle = nft.title
             )
-            val profitPct = if (eligibleReserve != null) {
+            val profitPct = if (masterSettings.value.reservesEnabled) {
                 masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
             } else {
                 0.0
             }
-            val feePct = if (eligibleReserve != null) 0.0 else platformConfig.value.commissionPercent
+            val feePct = if (profitPct > 0.0) 0.0 else platformConfig.value.commissionPercent
             val result = if (isCloudBacked) {
                 repository!!.sellOwnedNft(profile, nft, nft.priceCrypto, feePct, profitPct)
             } else {
                 localStore.sellOwnedNft(currentUserId, profile, nft, nft.priceCrypto, feePct, profitPct)
             }
-            result.onSuccess { (totalCredited, profitBonusUsdt) ->
+            result.onSuccess { (principalReturnedUsdt, profitBonusUsdt) ->
                 vaultFeaturesStore.recordDailyNftSale(currentUserId)
-                if (eligibleReserve != null && profitBonusUsdt > 0.0) {
+                if (eligibleReserve != null) {
                     vaultFeaturesStore.markReservationSoldWithProfit(
                         userId = currentUserId,
                         reservationId = eligibleReserve.id,
                         profitPercent = profitPct,
                         profitUsdt = profitBonusUsdt
                     )
-                    _statusMessage.value =
-                        "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT (includes +${"%,.2f".format(profitBonusUsdt)} USDT • ${"%.1f".format(profitPct)}% Reserve Profit) added to Withdrawable Earnings!"
+                }
+                _statusMessage.value = if (profitBonusUsdt > 0.0) {
+                    "Sold ${nft.title} instantly! +${"%,.2f".format(profitBonusUsdt)} USDT (+${"%.1f".format(profitPct)}%) added to Earnings Wallet & ${"%,.2f".format(principalReturnedUsdt)} USDT returned to Main Wallet."
                 } else {
-                    _statusMessage.value = "Sold ${nft.title}! +${"%,.2f".format(totalCredited)} USDT added to Withdrawable Earnings."
+                    "Sold ${nft.title} instantly! ${"%,.2f".format(principalReturnedUsdt)} USDT returned to Main Wallet. Next sell in 24H."
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Sale failed"
@@ -778,21 +845,44 @@ class NovaViewModel(
     }
 
     fun reserveNft(profile: UserProfile, nft: NftItem, @Suppress("UNUSED_PARAMETER") offerPriceCrypto: Double) {
-        if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
-        val lockedPrice = nft.priceCrypto
+        if (!checkAllowed(masterSettings.value.tradingEnabled && masterSettings.value.reservesEnabled, "Reserve NFT")) return
+        val cooldownMs = remainingReserveCooldownMillisNow()
+        if (cooldownMs > 0L) {
+            _statusMessage.value =
+                "24-hour Reserve limit: You can reserve 1 NFT every 24 hours. Please wait ${vaultFeaturesStore.formatCooldown(cooldownMs)}."
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
-            vaultFeaturesStore.createReservation(currentUserId, nft, lockedPrice)
-                .onSuccess {
-                    _statusMessage.value = "Reserved ${nft.title} at ${"%,.2f".format(lockedPrice)} USDT"
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Reservation failed" }
+            val profitPct = masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
+            val result = if (isCloudBacked) {
+                repository!!.instantReserveDrop(profile, nft)
+            } else {
+                localStore.instantReserveDrop(currentUserId, profile, nft)
+            }
+            result.onSuccess { ownedNftId ->
+                vaultFeaturesStore.recordInstantDropReserve(
+                    userId = currentUserId,
+                    nft = nft,
+                    ownedNftId = ownedNftId
+                )
+                _statusMessage.value =
+                    "Reserved ${nft.title} instantly! Added to My NFTs — sell anytime at your choice for +${"%.1f".format(profitPct)}% profit. Next reserve in 24H."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Instant Reserve failed"
+            }
             _isBusy.value = false
         }
     }
 
     fun completeReservation(profile: UserProfile, reservation: NftReservation, matchingNft: NftItem?) {
-        if (!checkAllowed(masterSettings.value.tradingEnabled && masterSettings.value.reservesEnabled, "NFT Settlement")) return
+        if (!checkAllowed(masterSettings.value.tradingEnabled && masterSettings.value.reservesEnabled, "Reserve NFT")) return
+        val cooldownMs = remainingReserveCooldownMillisNow()
+        if (cooldownMs > 0L) {
+            _statusMessage.value =
+                "24-hour Reserve limit: You can reserve 1 NFT every 24 hours. Please wait ${vaultFeaturesStore.formatCooldown(cooldownMs)}."
+            return
+        }
         viewModelScope.launch {
             _isBusy.value = true
             val targetNft = matchingNft ?: NftItem(
@@ -806,37 +896,58 @@ class NovaViewModel(
                 listed = true
             )
             val authoritativePrice = matchingNft?.priceCrypto ?: reservation.reservedPrice
+            val profitPct = masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
             val result = if (isCloudBacked) {
-                repository!!.buyNft(profile, targetNft.copy(priceCrypto = authoritativePrice))
+                repository!!.instantReserveDrop(profile, targetNft.copy(priceCrypto = authoritativePrice))
             } else {
-                localStore.buyNft(currentUserId, profile, targetNft.copy(priceCrypto = authoritativePrice))
+                localStore.instantReserveDrop(currentUserId, profile, targetNft.copy(priceCrypto = authoritativePrice))
             }
-            result.onSuccess {
+            result.onSuccess { ownedNftId ->
                 vaultFeaturesStore.updateReservationStatus(currentUserId, reservation.id, "COMPLETED")
-                _statusMessage.value = "Reservation settled! ${reservation.nftTitle} is now in your Assets."
+                vaultFeaturesStore.recordInstantDropReserve(
+                    userId = currentUserId,
+                    nft = targetNft.copy(priceCrypto = authoritativePrice),
+                    ownedNftId = ownedNftId
+                )
+                _statusMessage.value =
+                    "Reserve completed! ${targetNft.title} is now in My NFTs — tap Sell whenever you wish for +${"%.1f".format(profitPct)}% profit."
             }.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Insufficient balance to settle reservation"
+                _statusMessage.value = it.localizedMessage ?: "Insufficient Main Wallet USDT to complete reserve"
             }
             _isBusy.value = false
         }
     }
 
     fun reserveOwnedNft(profile: UserProfile, nft: NftItem) {
-        if (!checkAllowed(masterSettings.value.reservesEnabled, "NFT Reserves")) return
-        if (vaultFeaturesStore.isNftActivelyStaked(currentUserId, nft.id, nft.title)) {
+        if (!checkAllowed(masterSettings.value.reservesEnabled, "Reserve NFT")) return
+        if (vaultFeaturesStore.findEligible24hReservation(currentUserId, nft.id, nft.title) != null ||
+            hasActive24hReserveInTransactions(nft)
+        ) {
+            _statusMessage.value = "${nft.title} is already reserved! Tap Sell whenever you wish."
+            return
+        }
+        val cooldownMs = remainingReserveCooldownMillisNow()
+        if (cooldownMs > 0L) {
             _statusMessage.value =
-                "${nft.title} is currently staked and will automatically sell to your wallet after 30 days."
+                "24-hour Reserve limit: You can reserve 1 NFT every 24 hours. Please wait ${vaultFeaturesStore.formatCooldown(cooldownMs)}."
             return
         }
         viewModelScope.launch {
             _isBusy.value = true
             val profitPct = masterSettings.value.reserve24hSellProfitPercent.coerceIn(0.0, 100.0)
-            vaultFeaturesStore.createOwnedNftReservation(currentUserId, nft)
-                .onSuccess {
-                    _statusMessage.value =
-                        "Reserved ${nft.title} for 24H Profit! Sell within 24 hours to earn +${"%.1f".format(profitPct)}% extra USDT profit."
-                }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Unable to reserve NFT" }
+            val result = if (isCloudBacked) {
+                repository!!.instantReserveOwnedNft(profile, nft)
+            } else {
+                localStore.instantReserveOwnedNft(currentUserId, profile, nft)
+            }
+            result.onSuccess {
+                vaultFeaturesStore.createOwnedNftReservation(currentUserId, nft)
+                vaultFeaturesStore.recordDailyReserve(currentUserId)
+                _statusMessage.value =
+                    "Reserved ${nft.title} instantly! Tap Sell whenever you choose for +${"%.1f".format(profitPct)}% profit. Next reserve in 24H."
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Reserve failed"
+            }
             _isBusy.value = false
         }
     }

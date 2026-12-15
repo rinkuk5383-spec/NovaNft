@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sell
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,10 +93,13 @@ fun ReserveScreen(
     ownedNfts: List<NftItem> = emptyList(),
     reservations: List<NftReservation>,
     reserve24hProfitPercent: Double = 3.0,
+    commissionPercent: Double = 0.0,
+    lastReserveAtMillis: Long = 0L,
     lastSellAtMillis: Long = 0L,
     isBusy: Boolean,
     onReserveNft: (UserProfile, NftItem, Double) -> Unit,
     onReserveOwnedNft: (UserProfile, NftItem) -> Unit = { _, _ -> },
+    onSellOwnedNft: (UserProfile, NftItem) -> Unit = { _, _ -> },
     onCompleteReservation: (UserProfile, NftReservation, NftItem?) -> Unit,
     onSellReservedOwnedNft: (UserProfile, NftReservation, NftItem?) -> Unit = { _, _, _ -> },
     onCancelReservation: (String) -> Unit,
@@ -104,6 +109,7 @@ fun ReserveScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedZone by remember { mutableStateOf("All Zones") }
     var reservingNft by remember { mutableStateOf<NftItem?>(null) }
+    var sellingOwnedNft by remember { mutableStateOf<Pair<NftItem, Boolean>?>(null) }
 
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -114,12 +120,16 @@ fun ReserveScreen(
     }
 
     val activeReservationsCount = reservations.count { it.status == "RESERVED" }
-    val latestDailyReservation = reservations
-        .filter { it.status != "CANCELLED" && it.isWithin24Hours(nowMillis) }
-        .maxByOrNull { it.createdAtMillis }
-    val dailyReserveCooldownMs = latestDailyReservation?.remaining24hMillis(nowMillis) ?: 0L
+    val soldReservationsCount = reservations.count { it.status == "SOLD_24H" }
+    val latestLocalReserveMs = reservations
+        .filter { it.status != "CANCELLED" }
+        .maxOfOrNull { it.createdAtMillis } ?: 0L
+    val effectiveLastReserveMs = maxOf(lastReserveAtMillis, latestLocalReserveMs)
+    val dailyReserveCooldownMs = if (effectiveLastReserveMs > 0L) {
+        (NftReservation.WINDOW_24H_MILLIS - (nowMillis - effectiveLastReserveMs).coerceAtLeast(0L)).coerceAtLeast(0L)
+    } else 0L
     val dailySellCooldownMs = if (lastSellAtMillis > 0L) {
-        (NftReservation.WINDOW_24H_MILLIS - (nowMillis - lastSellAtMillis)).coerceAtLeast(0L)
+        (NftReservation.WINDOW_24H_MILLIS - (nowMillis - lastSellAtMillis).coerceAtLeast(0L)).coerceAtLeast(0L)
     } else 0L
     val zones = listOf("All Zones", "Zone 1 ($1–$500)", "Zone 2 ($500–$2K)", "Zone 3 ($2K+)")
 
@@ -164,8 +174,8 @@ fun ReserveScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("Reserve & 24H Profit", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
-                        Text("Reserve & sell within 24H for extra USDT", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
+                        Text("Reserve & Sell", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                        Text("Separate instant options • 1 Reserve & 1 Sell / 24H", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                     }
                 }
                 Surface(
@@ -177,92 +187,119 @@ fun ReserveScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
-                        Icon(Icons.Rounded.BookmarkAdded, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(16.dp))
+                        Icon(
+                            Icons.Rounded.BookmarkAdded,
+                            contentDescription = null,
+                            tint = NeonCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(modifier = Modifier.width(5.dp))
-                        Text("$activeReservationsCount Active", style = MaterialTheme.typography.labelMedium, color = TextPrimary)
+                        Text(
+                            "${activeReservationsCount} Active",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextPrimary
+                        )
                     }
                 }
             }
         }
 
-        // Daily 1-NFT Reserve & Sell Profit Banner
-        if (reserve24hProfitPercent > 0.0) {
-            item {
-                Surface(
-                    color = AcidMint.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                        .testTag("reserve_24h_profit_banner")
+        // Separate Instant Reserve (1/24H) & Instant Sell (1/24H) Status Banner
+        item {
+            val bothReady = dailyReserveCooldownMs == 0L && dailySellCooldownMs == 0L
+            Surface(
+                color = if (bothReady) AcidMint.copy(alpha = 0.12f) else ObsidianCard,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        if (bothReady) AcidMint.copy(alpha = 0.55f) else NeonCyan.copy(alpha = 0.45f),
+                        RoundedCornerShape(16.dp)
+                    )
+                    .testTag("reserve_24h_profit_banner")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(14.dp)
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(14.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AcidMint.copy(alpha = 0.2f))
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(AcidMint.copy(alpha = 0.2f))
-                            ) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = AcidMint, modifier = Modifier.size(22.dp))
-                            }
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "1 NFT / Day Reserve & Sell: +${"%.1f".format(reserve24hProfitPercent)}% USDT",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AcidMint
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = AcidMint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Instant Reserve & Instant Sell (+${"%.1f".format(reserve24hProfitPercent)}% Profit)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AcidMint
+                            )
+                            Text(
+                                text = "Reserve 1 NFT anytime in 24H & Sell 1 NFT anytime in 24H. On Sell, your NFT principal returns to Main Wallet and +${"%.1f".format(reserve24hProfitPercent)}% profit adds instantly to your Earnings Wallet.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val resReady = dailyReserveCooldownMs == 0L
+                        Surface(
+                            color = (if (resReady) NeonCyan else AmberGold).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(
+                                    1.dp,
+                                    (if (resReady) NeonCyan else AmberGold).copy(alpha = 0.45f),
+                                    RoundedCornerShape(10.dp)
                                 )
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                Text("RESERVE (1 / 24H)", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Text(
-                                    text = "Reserve 1 NFT per day and sell 1 NFT per day to earn +${"%.1f".format(reserve24hProfitPercent)}% USDT profit in Withdrawable Earnings.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary
+                                    text = if (resReady) "Ready Now" else formatRemaining24h(dailyReserveCooldownMs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (resReady) NeonCyan else AmberGold
                                 )
                             }
                         }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Surface(
-                                color = if (dailyReserveCooldownMs > 0L) AmberGold.copy(alpha = 0.15f) else ObsidianCard,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = if (dailyReserveCooldownMs > 0L) {
-                                        "Reserve: Used (${formatRemaining24h(dailyReserveCooldownMs)})"
-                                    } else {
-                                        "Today Reserve: 1/1 Ready"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (dailyReserveCooldownMs > 0L) AmberGold else AcidMint,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        val sellReady = dailySellCooldownMs == 0L
+                        Surface(
+                            color = (if (sellReady) AcidMint else AmberGold).copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .border(
+                                    1.dp,
+                                    (if (sellReady) AcidMint else AmberGold).copy(alpha = 0.45f),
+                                    RoundedCornerShape(10.dp)
                                 )
-                            }
-                            Surface(
-                                color = if (dailySellCooldownMs > 0L) AmberGold.copy(alpha = 0.15f) else ObsidianCard,
-                                shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
+                        ) {
+                            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                                Text("SELL (1 / 24H)", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                 Text(
-                                    text = if (dailySellCooldownMs > 0L) {
-                                        "Sell: Used (${formatRemaining24h(dailySellCooldownMs)})"
-                                    } else {
-                                        "Today Sell: 1/1 Ready"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (dailySellCooldownMs > 0L) AmberGold else NeonCyan,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    text = if (sellReady) "Ready Now" else formatRemaining24h(dailySellCooldownMs),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (sellReady) AcidMint else AmberGold
                                 )
                             }
                         }
@@ -271,7 +308,7 @@ fun ReserveScreen(
             }
         }
 
-        // Reserve Sub-tab switcher (3 tabs: Drops | My NFTs | My Reserves)
+        // Reserve Sub-tab switcher (3 tabs: Drops | My NFTs | History)
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -280,7 +317,7 @@ fun ReserveScreen(
                 listOf(
                     "Drops" to 0,
                     "My NFTs (${ownedNfts.size})" to 1,
-                    "Reserves ($activeReservationsCount)" to 2
+                    "History (${soldReservationsCount + activeReservationsCount})" to 2
                 ).forEach { (title, idx) ->
                     val selected = selectedSubTab == idx
                     Surface(
@@ -464,9 +501,9 @@ fun ReserveScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = when {
-                                                alreadyReserved -> "Reserved in My Reserves"
-                                                dailyReserveLocked -> "1/Day Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
-                                                else -> "Reserve 1 NFT Today (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                                alreadyReserved -> "Reserved ✓ • Open My NFTs to Sell"
+                                                dailyReserveLocked -> "Reserve Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
+                                                else -> "Instant Reserve NFT"
                                             },
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = when {
@@ -551,85 +588,103 @@ fun ReserveScreen(
                                     }
                                 }
 
-                                if (activeRes != null) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                val isReservedNow = activeRes != null
+                                val reserveLocked = !isReservedNow && dailyReserveCooldownMs > 0L
+                                val sellLocked = dailySellCooldownMs > 0L
+                                if (isReservedNow && reserve24hProfitPercent > 0.0) {
+                                    Surface(
+                                        color = AcidMint.copy(alpha = 0.14f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
                                         Text(
-                                            text = "24H Profit Lock Active • ${formatRemaining24h(activeRes.remaining24hMillis(nowMillis))}",
+                                            text = "Reserved ✓ (${formatRemaining24h(activeRes.remaining24hMillis(nowMillis))}) • Tap Sell anytime for +${"%.1f".format(reserve24hProfitPercent)}% (+${"%,.2f".format(estBonusUsdt)} USDT)",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = AcidMint
+                                            color = AcidMint,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (profile != null) {
+                                                onReserveOwnedNft(profile, nft)
+                                            }
+                                        },
+                                        enabled = !isBusy && !isReservedNow && !reserveLocked && profile != null,
+                                        shape = RoundedCornerShape(22.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(46.dp)
+                                            .testTag("reserve_owned_nft_btn_${nft.id}")
+                                    ) {
+                                        Icon(
+                                            if (isReservedNow) Icons.Rounded.BookmarkAdded else if (reserveLocked) Icons.Rounded.Timer else Icons.Rounded.Gavel,
+                                            contentDescription = null,
+                                            tint = when {
+                                                isReservedNow -> AcidMint
+                                                reserveLocked -> AmberGold
+                                                else -> NeonCyan
+                                            },
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when {
+                                                isReservedNow -> "Reserved ✓"
+                                                reserveLocked -> formatRemaining24h(dailyReserveCooldownMs)
+                                                else -> "Reserve (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = when {
+                                                isReservedNow -> AcidMint
+                                                reserveLocked -> AmberGold
+                                                else -> NeonCyan
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     Button(
                                         onClick = {
-                                            if (profile != null) {
-                                                onSellReservedOwnedNft(profile, activeRes, nft)
-                                            }
+                                            sellingOwnedNft = nft to isReservedNow
                                         },
-                                        enabled = !isBusy && profile != null && dailySellCooldownMs == 0L,
+                                        enabled = !isBusy && !sellLocked && profile != null,
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (dailySellCooldownMs > 0L) ObsidianElevated else AcidMint,
-                                            contentColor = if (dailySellCooldownMs > 0L) AmberGold else ObsidianVoid
+                                            containerColor = if (sellLocked) ObsidianElevated else AcidMint,
+                                            contentColor = if (sellLocked) AmberGold else ObsidianVoid,
+                                            disabledContainerColor = ObsidianElevated,
+                                            disabledContentColor = AmberGold
                                         ),
                                         shape = RoundedCornerShape(22.dp),
                                         modifier = Modifier
-                                            .fillMaxWidth()
+                                            .weight(1f)
                                             .height(46.dp)
-                                            .testTag("sell_24h_owned_nft_${nft.id}")
+                                            .testTag("sell_owned_nft_btn_${nft.id}")
                                     ) {
-                                        Icon(Icons.Rounded.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (dailySellCooldownMs > 0L) {
-                                                "1/Day Sell Used • Wait ${formatRemaining24h(dailySellCooldownMs)}"
-                                            } else {
-                                                "Sell Now & Claim +${"%.1f".format(reserve24hProfitPercent)}% (+${"%,.2f".format(estBonusUsdt)} USDT)"
-                                            },
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold
+                                        Icon(
+                                            if (sellLocked) Icons.Rounded.Timer else Icons.Rounded.Sell,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                    }
-                                } else {
-                                    val onCooldown = dailyReserveCooldownMs > 0L
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(46.dp)
-                                            .clip(RoundedCornerShape(22.dp))
-                                            .background(
-                                                brush = if (onCooldown) SolidColor(ObsidianElevated) else NovaPillGradient
-                                            )
-                                            .clickable(enabled = !isBusy && !onCooldown && profile != null) {
-                                                if (profile != null) {
-                                                    onReserveOwnedNft(profile, nft)
-                                                    selectedSubTab = 2
-                                                }
-                                            }
-                                            .testTag("reserve_owned_nft_btn_${nft.id}")
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                Icons.Rounded.Timer,
-                                                contentDescription = null,
-                                                tint = if (onCooldown) AmberGold else ObsidianVoid,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = if (onCooldown) {
-                                                    "1/Day Reserve Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
-                                                } else {
-                                                    "Reserve 1 NFT Today (+${"%.1f".format(reserve24hProfitPercent)}%)"
-                                                },
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = if (onCooldown) AmberGold else ObsidianVoid
-                                            )
-                                        }
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = when {
+                                                sellLocked -> formatRemaining24h(dailySellCooldownMs)
+                                                reserve24hProfitPercent > 0.0 -> "Sell (+${"%.1f".format(reserve24hProfitPercent)}%)"
+                                                else -> "Sell Now"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
@@ -793,17 +848,19 @@ fun ReserveScreen(
                                                     .weight(1.3f)
                                                     .height(44.dp)
                                                     .clip(RoundedCornerShape(22.dp))
-                                                    .background(NovaPillGradient)
-                                                    .clickable(enabled = !isBusy) {
+                                                    .background(
+                                                        if (dailyReserveCooldownMs > 0L) SolidColor(ObsidianElevated) else NovaPillGradient
+                                                    )
+                                                    .clickable(enabled = !isBusy && dailyReserveCooldownMs == 0L) {
                                                         val match = nfts.firstOrNull { it.id == res.nftId }
                                                         onCompleteReservation(profile, res, match)
                                                     }
                                                     .testTag("complete_reserve_${res.id}")
                                             ) {
                                                 Text(
-                                                    "Buy & Settle",
+                                                    if (dailyReserveCooldownMs > 0L) "Wait ${formatRemaining24h(dailyReserveCooldownMs)}" else "Complete Reserve",
                                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                    color = ObsidianVoid
+                                                    color = if (dailyReserveCooldownMs > 0L) AmberGold else ObsidianVoid
                                                 )
                                             }
                                         }
@@ -830,6 +887,10 @@ fun ReserveScreen(
     reservingNft?.let { nft ->
         val lockedPriceUsdt = nft.priceCrypto
         val estBonusUsdt = lockedPriceUsdt * (reserve24hProfitPercent / 100.0)
+        val mainWalletBal = profile?.usdcBalance ?: 0.0
+        val hasEnoughBalance = mainWalletBal + 0.0001 >= lockedPriceUsdt
+        val onReserveCooldown = dailyReserveCooldownMs > 0L
+
         ModalBottomSheet(
             onDismissRequest = { reservingNft = null },
             containerColor = ObsidianSurface
@@ -840,7 +901,7 @@ fun ReserveScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Text("Reserve Collectible", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text("Instant Reserve NFT", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                 Text(
                     "${nft.title} • ${nft.collectionName}",
                     style = MaterialTheme.typography.bodyMedium,
@@ -856,7 +917,7 @@ fun ReserveScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Official Market Price (Locked)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Official Market Price (Main Wallet)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                             Text(
                                 text = "${"%,.2f".format(lockedPriceUsdt)} USDT",
                                 style = MaterialTheme.typography.titleMedium,
@@ -864,9 +925,18 @@ fun ReserveScreen(
                                 color = NeonCyan
                             )
                         }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Your Main Wallet Balance", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text(
+                                text = "${"%,.2f".format(mainWalletBal)} USDT",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (hasEnoughBalance) AcidMint else CoralCrimson
+                            )
+                        }
                         if (reserve24hProfitPercent > 0.0) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Est. 24H Sell Profit (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("Bonus Profit When You Sell (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                 Text(
                                     text = "+${"%,.2f".format(estBonusUsdt)} USDT",
                                     style = MaterialTheme.typography.labelLarge,
@@ -878,19 +948,27 @@ fun ReserveScreen(
                     }
                 }
                 Text(
-                    "Settle & sell this reserved NFT within 24 hours to receive +${"%.1f".format(reserve24hProfitPercent)}% extra USDT profit in your Withdrawable Earnings.",
+                    when {
+                        onReserveCooldown -> "24-hour Reserve limit active. Next Instant Reserve unlocks in ${formatRemaining24h(dailyReserveCooldownMs)}."
+                        !hasEnoughBalance -> "Need ${"%,.2f".format((lockedPriceUsdt - mainWalletBal).coerceAtLeast(0.0))} more USDT in your Main Wallet to Reserve this NFT."
+                        else -> "Instant Reserve adds this NFT immediately to your My NFTs list. When you Sell it anytime in 24H, your ${"%,.2f".format(lockedPriceUsdt)} USDT principal returns to Main Wallet and +${"%.1f".format(reserve24hProfitPercent)}% (+${"%,.2f".format(estBonusUsdt)} USDT) profit adds instantly to your Earnings Wallet."
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = AcidMint
+                    color = if (!hasEnoughBalance || onReserveCooldown) AmberGold else AcidMint
                 )
                 Button(
                     onClick = {
                         if (profile != null && lockedPriceUsdt > 0.0) {
                             onReserveNft(profile, nft, lockedPriceUsdt)
                             reservingNft = null
-                            selectedSubTab = 2
+                            selectedSubTab = 1
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    enabled = !isBusy && !onReserveCooldown && hasEnoughBalance && profile != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = ObsidianElevated
+                    ),
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(26.dp),
                     modifier = Modifier
@@ -902,18 +980,116 @@ fun ReserveScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(NovaPillGradient, RoundedCornerShape(26.dp))
+                            .background(
+                                brush = if (!onReserveCooldown && hasEnoughBalance) NovaPillGradient else SolidColor(ObsidianElevated),
+                                shape = RoundedCornerShape(26.dp)
+                            )
                     ) {
                         Text(
-                            "Confirm Reserve (${"%,.2f".format(lockedPriceUsdt)} USDT)",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ObsidianVoid
+                            text = when {
+                                onReserveCooldown -> "Reserve Limit • Wait ${formatRemaining24h(dailyReserveCooldownMs)}"
+                                !hasEnoughBalance -> "Insufficient Main Wallet USDT"
+                                else -> "Confirm Instant Reserve (${"%,.2f".format(lockedPriceUsdt)} USDT)"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (!onReserveCooldown && hasEnoughBalance) ObsidianVoid else AmberGold
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
         }
+    }
+
+    // Separate Instant Sell Confirmation Dialog for My NFTs
+    sellingOwnedNft?.let { (nft, _) ->
+        val officialPrice = nft.priceCrypto
+        val bonus24hUsdt = if (reserve24hProfitPercent > 0.0) {
+            officialPrice * (reserve24hProfitPercent / 100.0)
+        } else 0.0
+        val effectiveFeePct = if (reserve24hProfitPercent > 0.0) 0.0 else commissionPercent
+        val feeUsdt = officialPrice * (effectiveFeePct / 100.0)
+        val principalReturnUsdt = (officialPrice - feeUsdt).coerceAtLeast(0.0)
+        val onSellCooldown = dailySellCooldownMs > 0L
+
+        AlertDialog(
+            onDismissRequest = { sellingOwnedNft = null },
+            containerColor = ObsidianSurface,
+            title = { Text("Instant Sell: ${nft.title}", color = TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        color = ObsidianCard,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Principal → Main Wallet", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("${"%,.2f".format(principalReturnUsdt)} USDT", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = NeonCyan)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    if (effectiveFeePct <= 0.0) "Marketplace Fee (0%)" else "Marketplace Fee (${"%.1f".format(effectiveFeePct)}%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                                Text(
+                                    if (feeUsdt <= 0.0) "0.00 USDT" else "-${"%,.2f".format(feeUsdt)} USDT",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (feeUsdt <= 0.0) AcidMint else CoralCrimson
+                                )
+                            }
+                            Surface(color = ObsidianBorder, modifier = Modifier.fillMaxWidth().height(1.dp)) {}
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Instant Profit (+${"%.1f".format(reserve24hProfitPercent)}%) → Earnings", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = AcidMint)
+                                Text("+${"%,.2f".format(bonus24hUsdt)} USDT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = AcidMint)
+                            }
+                        }
+                    }
+                    Text(
+                        text = if (onSellCooldown) {
+                            "24-hour Sell limit active. Next Sell unlocks in ${formatRemaining24h(dailySellCooldownMs)}."
+                        } else {
+                            "Instant Settlement: ${"%,.2f".format(principalReturnUsdt)} USDT returns to your Main Wallet and +${"%,.2f".format(bonus24hUsdt)} USDT (+${"%.1f".format(reserve24hProfitPercent)}%) adds immediately to your Earnings Wallet."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (onSellCooldown) AmberGold else AcidMint
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (profile != null) {
+                            onSellOwnedNft(profile, nft)
+                        }
+                        sellingOwnedNft = null
+                    },
+                    enabled = !isBusy && !onSellCooldown && profile != null,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcidMint,
+                        contentColor = ObsidianVoid,
+                        disabledContainerColor = ObsidianElevated,
+                        disabledContentColor = AmberGold
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("confirm_sell_owned_nft_dialog_btn")
+                ) {
+                    Text(
+                        if (onSellCooldown) "Wait ${formatRemaining24h(dailySellCooldownMs)}" else "Confirm Instant Sell",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sellingOwnedNft = null }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 }
 

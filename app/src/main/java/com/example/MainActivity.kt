@@ -445,6 +445,7 @@ private fun NovaAuthenticatedShell(
     val announcements by viewModel.announcements.collectAsStateWithLifecycle()
     val reservations by viewModel.reservations.collectAsStateWithLifecycle()
     val activeStakes by viewModel.activeStakes.collectAsStateWithLifecycle()
+    val lastReserveAtMillis by viewModel.lastReserveAtMillis.collectAsStateWithLifecycle()
     val lastSellAtMillis by viewModel.lastSellAtMillis.collectAsStateWithLifecycle()
     val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
     val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
@@ -800,11 +801,14 @@ private fun NovaAuthenticatedShell(
                                     nfts = allNfts,
                                     ownedNfts = ownedNfts,
                                     reservations = reservations,
+                                    lastReserveAtMillis = lastReserveAtMillis,
                                     lastSellAtMillis = lastSellAtMillis,
                                     reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
+                                    commissionPercent = platformConfig.commissionPercent,
                                     isBusy = isBusy,
                                     onReserveNft = viewModel::reserveNft,
                                     onReserveOwnedNft = viewModel::reserveOwnedNft,
+                                    onSellOwnedNft = viewModel::sellOwnedNft,
                                     onCompleteReservation = viewModel::completeReservation,
                                     onSellReservedOwnedNft = viewModel::sellReservedOwnedNft,
                                     onCancelReservation = viewModel::cancelReservation,
@@ -874,6 +878,8 @@ private fun NovaAuthenticatedShell(
                                     ownedNftsState = ownedNftsState,
                                     transactionsState = transactionsState,
                                     reservations = reservations,
+                                    lastReserveAtMillis = lastReserveAtMillis,
+                                    lastSellAtMillis = lastSellAtMillis,
                                     reserve24hProfitPercent = masterSettings.reserve24hSellProfitPercent,
                                     commissionPercent = platformConfig.commissionPercent,
                                     minWithdrawalUsdt = masterSettings.minWithdrawalUsdt,

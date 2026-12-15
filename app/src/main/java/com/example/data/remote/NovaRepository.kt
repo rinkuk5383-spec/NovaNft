@@ -646,6 +646,192 @@ class NovaRepository(
         }
     }
 
+    private suspend fun enforceReserve24hCooldown(uid: String) {
+        val purchaseSnap = db.collection("users").document(uid)
+            .collection("transactions")
+            .whereEqualTo("txType", "PURCHASE")
+            .limit(25)
+            .get()
+            .await()
+        val nowMillis = System.currentTimeMillis()
+        val latestReserveMs = purchaseSnap.documents
+            .filter { doc ->
+                val title = doc.getString("title").orEmpty()
+                val cp = doc.getString("counterpartyAddress").orEmpty()
+                title.startsWith("Instant Reserve:", ignoreCase = true) ||
+                    cp.equals("LunaNFT Instant Reserve", ignoreCase = true)
+            }
+            .mapNotNull { it.getTimestamp("createdAt")?.toDate()?.time }
+            .maxOrNull() ?: 0L
+        if (latestReserveMs > 0L) {
+            val elapsed = (nowMillis - latestReserveMs).coerceAtLeast(0L)
+            val remainingMs = (com.example.data.model.NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
+            if (remainingMs > 0L) {
+                val totalMinutes = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+                val hours = totalMinutes / 60L
+                val minutes = totalMinutes % 60L
+                val waitLabel = if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+                throw IllegalArgumentException(
+                    "24-hour Reserve limit: You can reserve 1 NFT every 24 hours. Please wait $waitLabel."
+                )
+            }
+        }
+    }
+
+    private suspend fun enforceSell24hCooldown(uid: String) {
+        val saleSnap = db.collection("users").document(uid)
+            .collection("transactions")
+            .whereEqualTo("txType", "SALE")
+            .limit(25)
+            .get()
+            .await()
+        val nowMillis = System.currentTimeMillis()
+        val latestManualSaleMs = saleSnap.documents
+            .filter { doc ->
+                val title = doc.getString("title").orEmpty()
+                !title.contains("Auto-Sold", ignoreCase = true)
+            }
+            .mapNotNull { it.getTimestamp("createdAt")?.toDate()?.time }
+            .maxOrNull() ?: 0L
+        if (latestManualSaleMs > 0L) {
+            val elapsed = (nowMillis - latestManualSaleMs).coerceAtLeast(0L)
+            val remainingMs = (com.example.data.model.NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
+            if (remainingMs > 0L) {
+                val totalMinutes = ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L)
+                val hours = totalMinutes / 60L
+                val minutes = totalMinutes % 60L
+                val waitLabel = if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
+                throw IllegalArgumentException(
+                    "24-hour Sell limit: You can sell 1 NFT every 24 hours. Please wait $waitLabel."
+                )
+            }
+        }
+    }
+
+    suspend fun instantReserveDrop(
+        profile: UserProfile,
+        nft: NftItem
+    ): Result<String> {
+        return try {
+            val uid = requireUserId()
+            enforceReserve24hCooldown(uid)
+
+            val lockedPriceUsdt = if (!nft.showcaseOnly && nft.id.isNotBlank()) {
+                val snap = db.collection("nfts").document(nft.id).get().await()
+                if (snap.exists()) (snap.getDouble("priceCrypto") ?: nft.priceCrypto) else nft.priceCrypto
+            } else {
+                nft.priceCrypto
+            }
+            require(lockedPriceUsdt > 0.0) { "NFT market price is invalid." }
+
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.get().await()
+            val curUsdc = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
+            require(curUsdc + 0.0001 >= lockedPriceUsdt) {
+                "Insufficient Main Wallet USDT (need ${"%,.2f".format(lockedPriceUsdt)} USDT, available ${"%,.2f".format(curUsdc)} USDT)."
+            }
+
+            var targetNftId = nft.id
+            if (!nft.showcaseOnly && nft.ownerId != uid && nft.listed && nft.listingType == "BUY_NOW") {
+                db.collection("nfts").document(nft.id).update(
+                    mapOf(
+                        "ownerId" to uid,
+                        "ownerName" to profile.displayName.take(80),
+                        "listed" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val newDocRef = db.collection("nfts").document()
+                targetNftId = newDocRef.id
+                val payload = mapOf(
+                    "creatorId" to uid,
+                    "creatorName" to nft.creatorName.take(80),
+                    "originCreator" to nft.originCreator.ifBlank { nft.creatorName }.take(80),
+                    "ownerId" to uid,
+                    "ownerName" to profile.displayName.take(80),
+                    "title" to nft.title.take(80),
+                    "description" to nft.description.take(600),
+                    "collectionName" to nft.collectionName.take(80),
+                    "category" to nft.category,
+                    "rarity" to nft.rarity,
+                    "mediaType" to nft.mediaType,
+                    "mediaResKey" to nft.mediaResKey,
+                    "ipfsCid" to nft.ipfsCid,
+                    "blockchain" to nft.blockchain,
+                    "listingType" to "BUY_NOW",
+                    "priceCrypto" to lockedPriceUsdt,
+                    "currencySymbol" to "USDT",
+                    "highestBid" to 0.0,
+                    "royaltyPercent" to nft.royaltyPercent,
+                    "listed" to false,
+                    "verified" to false,
+                    "featured" to false,
+                    "visibility" to "PUBLIC",
+                    "traits" to nft.traits.take(12),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                newDocRef.set(payload).await()
+            }
+
+            userRef.update(
+                mapOf(
+                    "usdcBalance" to (curUsdc - lockedPriceUsdt).coerceAtLeast(0.0),
+                    "novaPoints" to FieldValue.increment(75L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "PURCHASE",
+                title = "Instant Reserve: ${nft.title}".take(100),
+                amount = lockedPriceUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = nft.blockchain,
+                counterpartyAddress = "LunaNFT Instant Reserve",
+                nftId = targetNftId
+            )
+            Result.success(targetNftId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "users/${profile.userId}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun instantReserveOwnedNft(
+        profile: UserProfile,
+        nft: NftItem
+    ): Result<Unit> {
+        return try {
+            val uid = requireUserId()
+            require(!nft.showcaseOnly && nft.ownerId == uid) { "Only your owned NFTs can be reserved." }
+            enforceReserve24hCooldown(uid)
+
+            recordTransactionInternal(
+                uid = uid,
+                txType = "PURCHASE",
+                title = "Instant Reserve: ${nft.title}".take(100),
+                amount = 0.0,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = nft.blockchain,
+                counterpartyAddress = "LunaNFT Instant Reserve",
+                nftId = nft.id
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "users/${profile.userId}/transactions")
+            Result.failure(e)
+        }
+    }
+
     suspend fun sellOwnedNft(
         profile: UserProfile,
         nft: NftItem,
@@ -656,6 +842,8 @@ class NovaRepository(
         return try {
             val uid = requireUserId()
             require(!nft.showcaseOnly) { "Only your owned NFTs can be sold." }
+            enforceSell24hCooldown(uid)
+
             val nftDocRef = db.collection("nfts").document(nft.id)
             val snap = nftDocRef.get().await()
             require(snap.exists()) { "NFT record not found." }
@@ -667,55 +855,64 @@ class NovaRepository(
             val clampedProfitPct = reserve24hProfitPercent.coerceIn(0.0, 100.0)
             val feePct = if (clampedProfitPct > 0.0) 0.0 else commissionPercent.coerceIn(0.0, 20.0)
             val fee = lockedPriceUsdt * (feePct / 100.0)
-            val netProceeds = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
+            val principalReturnUsdt = (lockedPriceUsdt - fee).coerceAtLeast(0.0)
             val profitBonusUsdt = if (clampedProfitPct > 0.0) (lockedPriceUsdt * (clampedProfitPct / 100.0)) else 0.0
-            val totalCredited = netProceeds + profitBonusUsdt
 
-            nftDocRef.update(
+            val userRef = db.collection("users").document(uid)
+            val userSnap = userRef.get().await()
+            val curUsdc = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
+            val curSalesEarnings = userSnap.getDouble("nftSalesEarningsUsdt") ?: profile.nftSalesEarningsUsdt
+
+            val batch = db.batch()
+            batch.update(
+                nftDocRef,
                 mapOf(
                     "ownerId" to "luna_liquidity_pool",
                     "ownerName" to "LunaNFT Marketplace",
                     "listed" to true,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
-
-            db.collection("users").document(uid).update(
+            )
+            batch.update(
+                userRef,
                 mapOf(
-                    "nftSalesEarningsUsdt" to (profile.nftSalesEarningsUsdt + totalCredited),
+                    "usdcBalance" to (curUsdc + principalReturnUsdt),
+                    "nftSalesEarningsUsdt" to (curSalesEarnings + profitBonusUsdt),
+                    "lastSoldNftId" to nft.id,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
 
             recordTransactionInternal(
                 uid = uid,
                 txType = "SALE",
                 title = if (profitBonusUsdt > 0.0) {
-                    "Sold ${nft.title} (+${"%.1f".format(clampedProfitPct)}% 24H Reserve Profit)"
+                    "Sold ${nft.title} (+${"%.1f".format(clampedProfitPct)}% to Earnings)".take(100)
                 } else {
-                    "Sold ${nft.title}"
+                    "Sold ${nft.title}".take(100)
                 },
-                amount = netProceeds,
+                amount = principalReturnUsdt,
                 currency = "USDT",
                 gasFee = fee,
                 chain = nft.blockchain,
-                counterpartyAddress = "LunaNFT Marketplace",
+                counterpartyAddress = "Main Wallet Principal Return",
                 nftId = nft.id
             )
             if (profitBonusUsdt > 0.0) {
                 recordTransactionInternal(
                     uid = uid,
                     txType = "REWARD",
-                    title = "24H Reserve Sell Profit (${nft.title} • +${"%.1f".format(clampedProfitPct)}%)",
+                    title = "Instant Sell Profit (${nft.title} • +${"%.1f".format(clampedProfitPct)}%)".take(100),
                     amount = profitBonusUsdt,
                     currency = "USDT",
                     gasFee = 0.0,
                     chain = nft.blockchain,
-                    counterpartyAddress = "LunaNFT 24H Reserve Bonus",
+                    counterpartyAddress = "Earnings Wallet Instant Credit",
                     nftId = nft.id
                 )
             }
-            Result.success(totalCredited to profitBonusUsdt)
+            Result.success(principalReturnUsdt to profitBonusUsdt)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

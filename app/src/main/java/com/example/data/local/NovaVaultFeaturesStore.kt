@@ -54,6 +54,9 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
     private val _lastSellByUser = MutableStateFlow<Map<String, Long>>(emptyMap())
     val lastSellByUser = _lastSellByUser.asStateFlow()
 
+    private val _lastReserveByUser = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val lastReserveByUser = _lastReserveByUser.asStateFlow()
+
     init {
         synchronized(lock) {
             _reservations.value = parseReservations(prefs.getString(KEY_RESERVATIONS, null))
@@ -71,6 +74,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             _masterSettings.value = parseMasterSettings(prefs.getString(KEY_MASTER_SETTINGS, null))
             _graphOverrides.value = parseGraphOverrides(prefs.getString(KEY_GRAPH_OVERRIDES, null))
             _lastSellByUser.value = parseLastSellMap(prefs.getString(KEY_LAST_SELL_BY_USER, null))
+            _lastReserveByUser.value = parseLastSellMap(prefs.getString(KEY_LAST_RESERVE_BY_USER, null))
         }
     }
 
@@ -317,10 +321,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         userId: String,
         nowMillis: Long = System.currentTimeMillis()
     ): Long = synchronized(lock) {
-        val latest = _reservations.value
+        val latestResMs = _reservations.value
             .filter { it.userId == userId && it.status != "CANCELLED" }
-            .maxByOrNull { it.createdAtMillis } ?: return 0L
-        val elapsed = nowMillis - latest.createdAtMillis
+            .maxOfOrNull { it.createdAtMillis } ?: 0L
+        val recordedReserveMs = _lastReserveByUser.value[userId] ?: 0L
+        val latestMs = maxOf(latestResMs, recordedReserveMs)
+        if (latestMs <= 0L) return 0L
+        val elapsed = (nowMillis - latestMs).coerceAtLeast(0L)
         (NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
     }
 
@@ -330,8 +337,18 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
     ): Long = synchronized(lock) {
         val recordedSellMs = _lastSellByUser.value[userId] ?: 0L
         if (recordedSellMs <= 0L) return 0L
-        val elapsed = nowMillis - recordedSellMs
+        val elapsed = (nowMillis - recordedSellMs).coerceAtLeast(0L)
         (NftReservation.WINDOW_24H_MILLIS - elapsed).coerceAtLeast(0L)
+    }
+
+    fun recordDailyReserve(
+        userId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) = synchronized(lock) {
+        val updated = _lastReserveByUser.value.toMutableMap()
+        updated[userId] = nowMillis
+        _lastReserveByUser.value = updated
+        prefs.edit().putString(KEY_LAST_RESERVE_BY_USER, serializeLastSellMap(updated)).apply()
     }
 
     fun recordDailyNftSale(
@@ -344,8 +361,39 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         prefs.edit().putString(KEY_LAST_SELL_BY_USER, serializeLastSellMap(updated)).apply()
     }
 
+    fun recordInstantDropReserve(
+        userId: String,
+        nft: NftItem,
+        ownedNftId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): NftReservation = synchronized(lock) {
+        val price = nft.priceCrypto.coerceAtLeast(0.0)
+        val item = NftReservation(
+            id = "res_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+            userId = userId,
+            nftId = ownedNftId.ifBlank { nft.id },
+            nftTitle = nft.title,
+            collectionName = nft.collectionName,
+            mediaResKey = nft.mediaResKey,
+            blockchain = nft.blockchain,
+            currency = "USDT",
+            reservedPrice = price,
+            priceUsd = price,
+            status = "RESERVED",
+            createdAtMillis = nowMillis,
+            isOwnedReserve = true
+        )
+        _reservations.value = listOf(item) + _reservations.value
+        val updated = _lastReserveByUser.value.toMutableMap()
+        updated[userId] = nowMillis
+        _lastReserveByUser.value = updated
+        prefs.edit().putString(KEY_LAST_RESERVE_BY_USER, serializeLastSellMap(updated)).apply()
+        persistLocked()
+        item
+    }
+
     fun formatCooldown(ms: Long): String {
-        val totalMinutes = (ms / 60_000L).coerceAtLeast(1L)
+        val totalMinutes = ((ms + 59_999L) / 60_000L).coerceAtLeast(1L)
         val hours = totalMinutes / 60L
         val minutes = totalMinutes % 60L
         return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
@@ -419,6 +467,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 )
             )
         }
+        val nowMillis = System.currentTimeMillis()
         val price = nft.priceCrypto.coerceAtLeast(1.0)
         val item = NftReservation(
             id = "res_${UUID.randomUUID().toString().replace("-", "").take(12)}",
@@ -432,10 +481,14 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             reservedPrice = price,
             priceUsd = price,
             status = "RESERVED",
-            createdAtMillis = System.currentTimeMillis(),
+            createdAtMillis = nowMillis,
             isOwnedReserve = true
         )
         _reservations.value = listOf(item) + _reservations.value
+        val updated = _lastReserveByUser.value.toMutableMap()
+        updated[userId] = nowMillis
+        _lastReserveByUser.value = updated
+        prefs.edit().putString(KEY_LAST_RESERVE_BY_USER, serializeLastSellMap(updated)).apply()
         persistLocked()
         Result.success(item)
     }
@@ -902,6 +955,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_MASTER_SETTINGS = "app_master_settings_json"
         private const val KEY_GRAPH_OVERRIDES = "nft_graph_overrides_json"
         private const val KEY_LAST_SELL_BY_USER = "last_nft_sell_by_user_json"
+        private const val KEY_LAST_RESERVE_BY_USER = "last_nft_reserve_by_user_json"
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null
