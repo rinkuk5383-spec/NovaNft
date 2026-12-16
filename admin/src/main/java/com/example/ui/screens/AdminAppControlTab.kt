@@ -352,7 +352,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = refInviteInput,
                             onValueChange = { refInviteInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Invite Bonus (USDT)") },
+                            label = { Text("Referrer Bonus (USDT)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -508,7 +508,7 @@ fun AdminAppControlTab(
                                 }
                             },
                             label = { Text("Latest Version Code") },
-                            placeholder = { Text("5") },
+                            placeholder = { Text("6") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -525,7 +525,7 @@ fun AdminAppControlTab(
                                 }
                             },
                             label = { Text("Version Name") },
-                            placeholder = { Text("2.3") },
+                            placeholder = { Text("2.4") },
                             singleLine = true,
                             modifier = Modifier
                                 .weight(1f)

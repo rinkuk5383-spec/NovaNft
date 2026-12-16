@@ -1156,7 +1156,7 @@ fun WalletPortfolioScreen(
                         .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "Only send $activeNetworkLabel assets to this address. Deposits credit your Main Trading Wallet. Joined via a referral link? Deposit 100+ USDT to unlock +20 USDT in your Earnings Wallet!",
+                        text = "Only send $activeNetworkLabel assets to this address. Deposits credit your Main Trading Wallet. Joined via a referral link? Deposit 100+ USDT to unlock +5 USDT ($5) for you & +15 USDT ($15) for your referrer in Earnings Wallet!",
                         style = MaterialTheme.typography.labelSmall,
                         color = AmberGold,
                         modifier = Modifier.padding(10.dp)

@@ -257,6 +257,12 @@
       letter-spacing: 1px;
       color: var(--text);
     }
+    .ref-bonus {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--mint);
+      margin-top: 4px;
+    }
     .copy-ref-btn {
       background: var(--mint);
       color: #04101A;
@@ -838,8 +844,9 @@
           <!-- Dynamic Referral Code Banner (?ref=CODE) -->
           <div id="refBanner" class="ref-banner">
             <div>
-              <div class="ref-eyebrow" data-i18n="ref_eyebrow">Your Friend's Invite Code</div>
+              <div class="ref-eyebrow" data-i18n="ref_eyebrow">Your Friend's Invite Code • +15 USDT Referrer Bonus</div>
               <div id="refCodeValue" class="ref-code-val"></div>
+              <div class="ref-bonus" data-i18n="ref_bonus">Deposit 100+ USDT: Referrer earns +15 USDT ($15) &amp; Joining User earns +5 USDT ($5) in Earnings Wallet (No bonus on P2P)</div>
             </div>
             <button id="copyRefBtn" class="copy-ref-btn" type="button" data-i18n="ref_copy">Copy Invite Code</button>
           </div>
@@ -1032,13 +1039,13 @@
           <!-- 3. Referral & Affiliate Earn -->
           <article class="earn-card accent-gold">
             <span class="earn-badge badge-gold" data-i18n="er3_badge">03 • Referral Earn</span>
-            <h3 data-i18n="er3_title">Invite Friends &amp; Earn USDT</h3>
-            <p class="earn-desc" data-i18n="er3_desc">Share your personal invite code or direct APK download link to build your collector network and earn affiliate USDT.</p>
-            <div class="earn-highlight" data-i18n="er3_highlight">+20 USDT Referral Bonus • +20 USDT Friend Bonus • 5% Trade Commission</div>
+            <h3 data-i18n="er3_title">Refer Friends &amp; Earn +15 USDT</h3>
+            <p class="earn-desc" data-i18n="er3_desc">Share your personal invite code or direct APK referral link. When your friend deposits 100+ USDT, the referring user earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet.</p>
+            <div class="earn-highlight" data-i18n="er3_highlight">Referrer Earns +15 USDT ($15) • Joining User Earns +5 USDT ($5) (on 100+ USDT Deposit)</div>
             <ul class="earn-list">
               <li><span class="earn-dot">▸</span><span data-i18n="er3_p1">Open Profile → Referral &amp; Affiliate USDT to copy your unique invite code or tap Share APK.</span></li>
-              <li><span class="earn-dot">▸</span><span data-i18n="er3_p2">When friends install LunaNFT and link your invite code, both accounts receive referral USDT bonuses plus trade commission rewards.</span></li>
-              <li><span class="earn-dot">▸</span><span data-i18n="er3_p3">Track Referral Earnings, NFT Sales, and Withdrawable USDT live — withdraw directly to your USDT wallet once you reach the minimum threshold.</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er3_p2">When your friend joins via your referral link and deposits 100+ USDT, only the referrer earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet (no referral bonus on P2P).</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er3_p3">Track Referral Earnings, NFT Profit, and Withdrawable Earnings live — withdraw anytime once Earnings reach 100+ USDT.</span></li>
             </ul>
           </article>
         </div>
@@ -1219,7 +1226,8 @@
           btn_how: 'How to Install',
           meta_android: 'Android 7.0+ Supported',
           meta_direct: 'Direct APK • No Play Store',
-          ref_eyebrow: "Your Friend's Invite Code",
+          ref_eyebrow: "Your Friend's Invite Code • +15 USDT Referrer Bonus",
+          ref_bonus: 'Deposit 100+ USDT: Referrer earns +15 USDT ($15) & Joining User earns +5 USDT ($5) in Earnings Wallet (No bonus on P2P)',
           ref_copy: 'Copy Invite Code',
           stat_1: 'Direct APK Download',
           stat_2: 'TRC20 / BEP20 / ERC20',
@@ -1258,12 +1266,12 @@
           er2_p2: 'Stake an owned NFT or USDT balance for 30 days to activate daily 5% USDT earnings.',
           er2_p3: 'Claim 5% USDT every 24 hours, and after 30 days your staked NFT is automatically sold with its full USDT value credited directly to your wallet.',
           er3_badge: '03 • Referral Earn',
-          er3_title: 'Invite Friends & Earn USDT',
-          er3_desc: 'Share your personal invite code or direct APK download link to build your collector network and earn affiliate USDT.',
-          er3_highlight: '+20 USDT Referral Bonus • +20 USDT Friend Bonus • 5% Trade Commission',
+          er3_title: 'Refer Friends & Earn +15 USDT',
+          er3_desc: 'Share your personal invite code or direct APK referral link. When your friend deposits 100+ USDT, the referring user earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet.',
+          er3_highlight: 'Referrer Earns +15 USDT ($15) • Joining User Earns +5 USDT ($5) (on 100+ USDT Deposit)',
           er3_p1: 'Open Profile → Referral & Affiliate USDT to copy your unique invite code or tap Share APK.',
-          er3_p2: 'When friends install LunaNFT and link your invite code, both accounts receive referral USDT bonuses plus trade commission rewards.',
-          er3_p3: 'Track Referral Earnings, NFT Sales, and Withdrawable USDT live — withdraw directly to your USDT wallet once you reach the minimum threshold.',
+          er3_p2: 'When your friend joins via your referral link and deposits 100+ USDT, only the referrer earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet (no referral bonus on P2P).',
+          er3_p3: 'Track Referral Earnings, NFT Profit, and Withdrawable Earnings live — withdraw anytime once Earnings reach 100+ USDT.',
           inst_eyebrow: '3 SIMPLE STEPS',
           inst_title: 'How to Install LunaNFT APK',
           inst_sub: 'Installing directly on Android takes less than 30 seconds — no Google Play Store needed.',
@@ -1303,7 +1311,8 @@
           btn_how: 'इंस्टॉल कैसे करें',
           meta_android: 'Android 7.0+ सपोर्टेड',
           meta_direct: 'डायरेक्ट APK • Play Store की ज़रूरत नहीं',
-          ref_eyebrow: 'आपके दोस्त का रेफरल कोड',
+          ref_eyebrow: 'आपके दोस्त का रेफरल कोड • रेफर करने वाले को +15 USDT ($15)',
+          ref_bonus: '100+ USDT डिपॉज़िट पर: केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलेंगे (P2P पर बोनस नहीं)',
           ref_copy: 'कोड कॉपी करें',
           stat_1: 'डायरेक्ट APK डाउनलोड',
           stat_2: 'TRC20 / BEP20 / ERC20',
@@ -1342,12 +1351,12 @@
           er2_p2: 'अपना NFT या USDT बैलेंस 30 दिन के लिए स्टैक करें।',
           er2_p3: 'हर 24 घंटे बाद 5% USDT क्लेम करें, और 30 दिन बाद स्टेक किया गया NFT ऑटोमैटिक सेल होकर पूरा अमाउंट आपके वॉलेट में क्रेडिट हो जाएगा।',
           er3_badge: '03 • रेफरल अर्न',
-          er3_title: 'दोस्तों को इनवाइट करें और USDT कमाएं',
-          er3_desc: 'अपना पर्सनल इनवाइट कोड या डायरेक्ट APK लिंक शेयर करके टीम बनाएं और रेफरल व ट्रेड कमीशन कमाएं।',
-          er3_highlight: '+20 USDT रेफरल बोनस • +20 USDT वेलकम बोनस • 5% ट्रेड कमीशन',
+          er3_title: 'दोस्तों को रेफर करें और +15 USDT ($15) कमाएं',
+          er3_desc: 'अपना रेफरल लिंक या इनवाइट कोड शेयर करें। जब आपका दोस्त 100+ USDT डिपॉज़िट करता है, तो केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलते हैं।',
+          er3_highlight: 'रेफर करने वाले को +15 USDT ($15) • जुड़ने वाले को +5 USDT ($5) (100+ USDT डिपॉज़िट पर)',
           er3_p1: 'ऐप में Profile → Referral & Affiliate USDT पर जाएं और अपना Invite Code कॉपी करें या Share APK बटन दबाएं।',
-          er3_p2: 'जब आपका दोस्त LunaNFT इंस्टॉल करके आपका कोड लिंक करता है, तो दोनों को रेफरल बोनस और ट्रेड कमीशन मिलता है।',
-          er3_p3: 'Profile में अपनी Referral Earnings, NFT Sales और Withdrawable USDT लाइव देखें — न्यूनतम सीमा पूरी होने पर सीधे USDT वॉलेट में विदड्रॉ करें।',
+          er3_p2: 'जब आपका दोस्त आपके रेफरल लिंक से जुड़कर 100+ USDT डिपॉज़िट करता है, तो केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलते हैं (P2P पर रेफरल बोनस नहीं)।',
+          er3_p3: 'Profile में अपनी Referral Earnings, NFT Profit और Withdrawable Earnings लाइव देखें — 100+ USDT अर्निंग होने पर सीधे विदड्रॉ करें।',
           inst_eyebrow: 'सिर्फ 3 आसान स्टेप्स',
           inst_title: 'LunaNFT APK कैसे इंस्टॉल करें',
           inst_sub: 'Android फोन में सीधे इंस्टॉल करने में 30 सेकंड से भी कम समय लगता है।',

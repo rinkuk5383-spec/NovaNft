@@ -322,8 +322,10 @@ fun ProfileRewardsScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     val withdrawFeeLabel = UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)
+                    val referrerBonusLabel = "%.0f".format(masterSettings.referrerInviteBonusUsdt)
+                    val welcomeBonusLabel = "%.0f".format(masterSettings.referralWelcomeBonusUsdt)
                     Text(
-                        "Invite friends via your link. When they deposit 100+ USDT, both earn +${"%.0f".format(masterSettings.referralWelcomeBonusUsdt)} USDT in Earnings Wallet (no referral bonus on P2P). Trade from Main Wallet to build Earnings and withdraw anytime at 100+ USDT ($withdrawFeeLabel fee; place next withdrawal after previous succeeds).",
+                        "Share your referral link. When a new user joins via your link and deposits 100+ USDT, ONLY the Referrer (you) earns +${referrerBonusLabel} USDT ($${referrerBonusLabel}) and the Joining User earns +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) in Earnings Wallet (no referral bonus on P2P). Trade from Main Wallet to build Earnings and withdraw anytime at 100+ USDT ($withdrawFeeLabel fee; place next withdrawal after previous succeeds).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -386,7 +388,25 @@ fun ProfileRewardsScreen(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.Link, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
-                                Text("DIRECT APK DOWNLOAD & REFER LINK", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = AcidMint)
+                                Text(
+                                    "REFER & EARN +${referrerBonusLabel} USDT ($${referrerBonusLabel}) • DIRECT APK LINK",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AcidMint
+                                )
+                            }
+                            Surface(
+                                color = AcidMint.copy(alpha = 0.12f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Referrer Bonus: +${referrerBonusLabel} USDT ($${referrerBonusLabel}) • Joining User Bonus: +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) in Earnings Wallet (on 100+ USDT deposit)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = AcidMint,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
                             }
                             Text(
                                 text = referDownloadLink,
@@ -400,7 +420,7 @@ fun ProfileRewardsScreen(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT APK Download Link", referDownloadLink))
-                                        onNotify("Direct APK download link copied")
+                                        onNotify("Referral link copied (Referrer +$${referrerBonusLabel} • Joining +$${welcomeBonusLabel})")
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -417,10 +437,10 @@ fun ProfileRewardsScreen(
                                             type = "text/plain"
                                             putExtra(
                                                 Intent.EXTRA_TEXT,
-                                                "Download LunaNFT Android APK directly (No Play Store needed) and earn USDT bonus!\n$referDownloadLink\nInvite Code: $referCode"
+                                                "Download LunaNFT Android APK directly (No Play Store needed)!\nJoin with my referral link & deposit 100+ USDT: Joining User gets +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) & Referrer gets +${referrerBonusLabel} USDT ($${referrerBonusLabel}) in Earnings Wallet!\n$referDownloadLink\nInvite Code: $referCode"
                                             )
                                         }
-                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT APK Link"))
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Referral Link"))
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                                     shape = RoundedCornerShape(12.dp),

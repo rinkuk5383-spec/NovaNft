@@ -10,10 +10,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,11 +52,15 @@ import com.example.data.remote.signOut
 import com.example.ui.notifications.AdminDepositNotifier
 import com.example.ui.screens.AdminAuthScreen
 import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NovaNftTheme
+import com.example.ui.theme.ObsidianVoid
+import com.example.ui.theme.TextSecondary
 import com.example.ui.viewmodel.AdminViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
 
 /**
  * Standalone LunaNFT Admin App Activity (independent Android package com.novanft.marketplace.admin).
@@ -95,15 +108,63 @@ private fun AdminAppRoot() {
         }
     }
 
-    val isVerifiedGoogleAdmin = firebaseUser != null &&
+    val isPrimaryAdminEmail = firebaseUser != null &&
         firebaseUser?.email.equals("rinkuk5383@gmail.com", ignoreCase = true) &&
         firebaseUser?.isEmailVerified == true
 
-    val deniedMsg = if (firebaseUser != null && !isVerifiedGoogleAdmin) {
-        "Access denied for ${firebaseUser?.email ?: "current user"}. Admin privileges require rinkuk5383@gmail.com."
+    var firestoreAdminCheckUid by remember { mutableStateOf<String?>(null) }
+    var isFirestoreListedAdmin by remember { mutableStateOf(false) }
+
+    LaunchedEffect(firebaseUser?.uid, isPrimaryAdminEmail) {
+        val currentUser = firebaseUser
+        if (currentUser == null || isPrimaryAdminEmail) {
+            firestoreAdminCheckUid = currentUser?.uid
+            isFirestoreListedAdmin = false
+            return@LaunchedEffect
+        }
+        isFirestoreListedAdmin = false
+        firestoreAdminCheckUid = null
+        val existsInAdmins = runCatching {
+            val dbId = context.getString(R.string.firestore_database_id)
+            FirebaseFirestore.getInstance(dbId)
+                .collection("admins")
+                .document(currentUser.uid)
+                .get()
+                .await()
+                .exists()
+        }.getOrDefault(false)
+        isFirestoreListedAdmin = existsInAdmins
+        firestoreAdminCheckUid = currentUser.uid
+    }
+
+    val isCheckingAdminAccess = firebaseUser != null && !isPrimaryAdminEmail && firestoreAdminCheckUid != firebaseUser?.uid
+    val isVerifiedGoogleAdmin = isPrimaryAdminEmail || (firebaseUser != null && isFirestoreListedAdmin)
+
+    val deniedMsg = if (firebaseUser != null && !isCheckingAdminAccess && !isVerifiedGoogleAdmin) {
+        "Access denied for ${firebaseUser?.email ?: "current user"}. To authorize this Admin account, add UID ${firebaseUser?.uid} to the Firebase 'admins' collection."
     } else null
 
-    if (isVerifiedGoogleAdmin) {
+    if (isCheckingAdminAccess) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianVoid)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                CircularProgressIndicator(color = NeonCyan)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Verifying Admin access...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+        }
+    } else if (isVerifiedGoogleAdmin) {
         val uid = firebaseUser!!.uid
         key("admin_cloud_$uid") {
             AdminDashboardHost(

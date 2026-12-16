@@ -55,8 +55,6 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
-private const val AUTHORIZED_ADMIN_EMAIL = "rinkuk5383@gmail.com"
-
 @Composable
 fun AdminAuthScreen(
     accessDeniedMessage: String?,
@@ -146,7 +144,7 @@ fun AdminAuthScreen(
                     }
 
                     Text(
-                        "Sign in with the authorized Admin Google account ($AUTHORIZED_ADMIN_EMAIL) to view live customer profiles, full transaction ledgers, deposits, withdrawals, NFTs, and app controls.",
+                        "Sign in with an authorized Admin Google account to view live customer profiles, full transaction ledgers, deposits, withdrawals, NFTs, and app controls.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )

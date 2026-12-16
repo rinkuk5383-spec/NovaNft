@@ -230,7 +230,7 @@ class LocalNovaStore private constructor(context: Context) {
         }
         _installs.value = installsList
 
-        // Referral +20 USDT bonus unlocks in Earnings Wallet only after 100+ USDT deposit is approved (not on signup or P2P)
+        // Referral bonus (+15 USDT referrer, +5 USDT joiner) unlocks in Earnings Wallet only after 100+ USDT deposit is approved (not on signup or P2P)
         persistLocked()
         Result.success(_users.value.firstOrNull { it.userId == uid } ?: profile)
     }
@@ -1091,8 +1091,8 @@ class LocalNovaStore private constructor(context: Context) {
     fun adminReviewDeposit(
         txId: String,
         targetStatus: String,
-        welcomeBonusUsdt: Double = 20.0,
-        referrerBonusUsdt: Double = 20.0
+        welcomeBonusUsdt: Double = 5.0,
+        referrerBonusUsdt: Double = 15.0
     ): Result<Double> = synchronized(lock) {
         val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "DEPOSIT" }
             ?: return Result.failure(IllegalArgumentException("Deposit request not found."))
@@ -1135,18 +1135,20 @@ class LocalNovaStore private constructor(context: Context) {
                 )
             }
 
-            if (grantReferralBonus && safeWelcome > 0.0) {
-                appendTxLocked(
-                    uid = tx.userId,
-                    txType = "REWARD",
-                    title = "Referral Deposit Bonus ($refCode • 100+ USDT)",
-                    amount = safeWelcome,
-                    currency = "USDT",
-                    gasFee = 0.0,
-                    chain = tx.chain,
-                    counterparty = refCode,
-                    nftId = null
-                )
+            if (grantReferralBonus) {
+                if (safeWelcome > 0.0) {
+                    appendTxLocked(
+                        uid = tx.userId,
+                        txType = "REWARD",
+                        title = "Referral Deposit Bonus ($refCode • 100+ USDT)",
+                        amount = safeWelcome,
+                        currency = "USDT",
+                        gasFee = 0.0,
+                        chain = tx.chain,
+                        counterparty = refCode,
+                        nftId = null
+                    )
+                }
                 val referrer = _users.value.firstOrNull { it.referralCode.equals(refCode, ignoreCase = true) && it.userId != tx.userId }
                 val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
                 if (referrer != null && safeReferrerBonus > 0.0) {
@@ -1459,8 +1461,8 @@ class LocalNovaStore private constructor(context: Context) {
         profile: UserProfile,
         code: String,
         @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
-        welcomeBonusUsdt: Double = 20.0,
-        referrerBonusUsdt: Double = 20.0
+        welcomeBonusUsdt: Double = 5.0,
+        referrerBonusUsdt: Double = 15.0
     ): Result<Boolean> = synchronized(lock) {
         val cleanCode = code.trim().uppercase()
         if (cleanCode.length !in 4..24) return Result.failure(IllegalArgumentException("Enter a valid referral code."))

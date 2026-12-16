@@ -238,9 +238,9 @@ fun ExploreScreen(
             add(
                 LunaTopSlide(
                     id = "referral_promo",
-                    badge = "REFER & EARN",
-                    title = "Invite Friends • Earn USDT",
-                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} with friends to earn USDT referral rewards.",
+                    badge = "REFER & EARN +15 USDT",
+                    title = "Refer Friends • Earn +15 USDT",
+                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} — Referrer earns +15 USDT ($15) & joining user earns +5 USDT ($5) on 100+ USDT deposit.",
                     ctaLabel = "Invite Now",
                     accent = AcidMint,
                     icon = Icons.Rounded.CardGiftcard,

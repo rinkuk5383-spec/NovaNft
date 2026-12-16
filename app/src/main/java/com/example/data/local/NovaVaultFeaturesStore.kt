@@ -101,7 +101,12 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 synchronized(lock) {
                     val parsed = parseMasterSettings(raw)
                     _masterSettings.value = parsed
-                    prefs.edit().putString(KEY_MASTER_SETTINGS, serializeMasterSettings(parsed)).apply()
+                    val serialized = serializeMasterSettings(parsed)
+                    prefs.edit().putString(KEY_MASTER_SETTINGS, serialized).apply()
+                    val remoteSchemaVersion = runCatching { JSONObject(raw).optInt("referralBonusSchemaVersion", 1) }.getOrDefault(1)
+                    if (cloudAdminWriter && remoteSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION) {
+                        pushCloudControlLocked("master_settings", serialized)
+                    }
                 }
             }
 
@@ -835,6 +840,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("withdrawalFeePercent", s.withdrawalFeePercent)
             put("referralWelcomeBonusUsdt", s.referralWelcomeBonusUsdt)
             put("referrerInviteBonusUsdt", s.referrerInviteBonusUsdt)
+            put("referralBonusSchemaVersion", REFERRAL_BONUS_SCHEMA_VERSION)
             put("referralTradeCommissionPercent", s.referralTradeCommissionPercent)
             put("reserve24hSellProfitPercent", s.reserve24hSellProfitPercent)
             put("stake30dDailyYieldPercent", s.stake30dDailyYieldPercent)
@@ -873,7 +879,18 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     blockedDevArr.optString(i)?.takeIf { it.isNotBlank() }?.let(blockedDevices::add)
                 }
             }
-            AppMasterSettings(
+                val refSchemaVersion = o.optInt("referralBonusSchemaVersion", 1)
+                val parsedWelcomeBonus = if (refSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION) {
+                    5.0
+                } else {
+                    o.optDouble("referralWelcomeBonusUsdt", 5.0).coerceAtLeast(0.0)
+                }
+                val parsedReferrerBonus = if (refSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION) {
+                    15.0
+                } else {
+                    o.optDouble("referrerInviteBonusUsdt", 15.0).coerceAtLeast(0.0)
+                }
+                AppMasterSettings(
                 maintenanceMode = o.optBoolean("maintenanceMode", false),
                 maintenanceMessage = o.optString("maintenanceMessage", "LunaNFT is undergoing scheduled maintenance. Please check back shortly."),
                 tradingEnabled = o.optBoolean("tradingEnabled", true),
@@ -888,8 +905,8 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     .coerceAtLeast(com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT),
                 withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 0.0).coerceAtLeast(0.0),
                 withdrawalFeePercent = o.optDouble("withdrawalFeePercent", com.example.data.model.UserProfile.WITHDRAWAL_FEE_PERCENT).coerceIn(0.0, 50.0),
-                referralWelcomeBonusUsdt = o.optDouble("referralWelcomeBonusUsdt", 20.0).coerceAtLeast(0.0),
-                referrerInviteBonusUsdt = o.optDouble("referrerInviteBonusUsdt", 20.0).coerceAtLeast(0.0),
+                referralWelcomeBonusUsdt = parsedWelcomeBonus,
+                referrerInviteBonusUsdt = parsedReferrerBonus,
                 referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 3.0).coerceIn(0.0, 100.0),
                 stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),
@@ -897,11 +914,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
                 apkDownloadUrl = o.optString("apkDownloadUrl", "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk")
                     .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
-                latestAppVersionCode = o.optInt("latestAppVersionCode", 5).coerceAtLeast(1),
-                latestAppVersionName = o.optString("latestAppVersionName", "2.3").ifBlank { "2.3" },
+                latestAppVersionCode = o.optInt("latestAppVersionCode", 6).coerceAtLeast(1),
+                latestAppVersionName = o.optString("latestAppVersionName", "2.4").ifBlank { "2.4" },
                 updateReleaseNotes = o.optString(
                     "updateReleaseNotes",
-                    "v2.3 Update: +20 USDT referral bonus to Earnings Wallet on 100+ USDT deposit, repeatable 100+ USDT Earnings withdrawals (next after previous succeeds • 2% fee), and 0-fee P2P transfers to Main Trading Wallet."
+                    "v2.4 Update: Separate instant Reserve & Sell (1/24H each) with instant 3% selling profit to Earnings Wallet, +15 USDT Referrer & +5 USDT Join bonus on 100+ USDT deposit, and unlimited-user cloud scaling."
                 ),
                 forceUpdateRequired = o.optBoolean("forceUpdateRequired", false),
                 frozenUserIds = frozen,
@@ -956,6 +973,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_GRAPH_OVERRIDES = "nft_graph_overrides_json"
         private const val KEY_LAST_SELL_BY_USER = "last_nft_sell_by_user_json"
         private const val KEY_LAST_RESERVE_BY_USER = "last_nft_reserve_by_user_json"
+        private const val REFERRAL_BONUS_SCHEMA_VERSION = 2
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null

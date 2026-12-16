@@ -1282,7 +1282,7 @@ class NovaRepository(
         profile: UserProfile,
         code: String,
         @Suppress("UNUSED_PARAMETER") bonusPoints: Long = 0L,
-        welcomeBonusUsdt: Double = 20.0
+        welcomeBonusUsdt: Double = 5.0
     ): Result<Boolean> {
         val path = "users/${profile.userId}"
         return try {
@@ -2144,8 +2144,8 @@ class NovaRepository(
     suspend fun adminReviewDeposit(
         tx: WalletTransaction,
         targetStatus: String,
-        welcomeBonusUsdt: Double = 20.0,
-        referrerBonusUsdt: Double = 20.0
+        welcomeBonusUsdt: Double = 5.0,
+        referrerBonusUsdt: Double = 15.0
     ): Result<Double> {
         val txPath = "users/${tx.userId}/transactions/${tx.id}"
         return try {
@@ -2185,7 +2185,7 @@ class NovaRepository(
                 var nextComm = curComm
                 var grantReferralBonusNow = false
 
-                // Credit +20 USDT referral bonus to Earnings Wallet strictly when confirmed deposits reach 100+ USDT (not on P2P)
+                // Credit +15 USDT referrer bonus & +5 USDT joiner bonus to Earnings Wallet strictly when confirmed deposits reach 100+ USDT (not on P2P)
                 if (shouldCredit &&
                     referredByCode.isNotBlank() &&
                     curDep < UserProfile.REFERRAL_MIN_DEPOSIT_USDT &&
@@ -2203,9 +2203,12 @@ class NovaRepository(
                     } == true
                     if (!alreadyPaid) {
                         val safeWelcome = welcomeBonusUsdt.coerceAtLeast(0.0)
+                        val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
                         if (safeWelcome > 0.0) {
                             nextRefEarn += safeWelcome
                             nextComm += safeWelcome
+                        }
+                        if (safeWelcome > 0.0 || safeReferrerBonus > 0.0) {
                             grantReferralBonusNow = true
                         }
                     }
@@ -2224,17 +2227,19 @@ class NovaRepository(
 
                 if (grantReferralBonusNow) {
                     val safeWelcome = welcomeBonusUsdt.coerceAtLeast(0.0)
-                    recordTransactionInternal(
-                        uid = tx.userId,
-                        txType = "REWARD",
-                        title = "Referral Deposit Bonus ($referredByCode • 100+ USDT)",
-                        amount = safeWelcome,
-                        currency = "USDT",
-                        gasFee = 0.0,
-                        chain = tx.chain,
-                        counterpartyAddress = referredByCode,
-                        nftId = null
-                    )
+                    if (safeWelcome > 0.0) {
+                        recordTransactionInternal(
+                            uid = tx.userId,
+                            txType = "REWARD",
+                            title = "Referral Deposit Bonus ($referredByCode • 100+ USDT)",
+                            amount = safeWelcome,
+                            currency = "USDT",
+                            gasFee = 0.0,
+                            chain = tx.chain,
+                            counterpartyAddress = referredByCode,
+                            nftId = null
+                        )
+                    }
                     // Also credit referrer's Earnings Wallet via indexed referralCode lookup
                     val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
                     val referrerDoc = runCatching {
