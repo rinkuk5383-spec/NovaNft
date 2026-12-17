@@ -16,10 +16,10 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Set up JDK 17
+    - name: Set up JDK 21
       uses: actions/setup-java@v4
       with:
-        java-version: '17'
+        java-version: '21'
         distribution: 'temurin'
         cache: gradle
 
@@ -29,7 +29,7 @@ jobs:
       run: |
         if [ ! -f debug.keystore ]; then
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "Restored debug.keystore from repository debug.keystore.base64"
           elif [ -n "$DEBUG_KEYSTORE_BASE64_SECRET" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
@@ -74,22 +74,35 @@ jobs:
         echo "Verified Firebase google-services.json for both app and admin modules."
 
     - name: Accept Android SDK licenses
+      shell: bash
       run: |
+        set +o pipefail
         SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+        SDKMGR=""
         if [ -n "$SDK_ROOT" ] && [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          SDKMGR="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+        elif [ -n "$SDK_ROOT" ]; then
+          SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+        fi
+        if [ -n "$SDKMGR" ]; then
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          echo "Accepted Android SDK licenses via $SDKMGR"
         fi
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
-    - name: Build Customer & Admin Debug APKs
-      run: ./gradlew :app:assembleDebug :admin:assembleDebug --no-daemon --stacktrace
+    - name: Build Customer Debug APK
+      run: ./gradlew :app:assembleDebug --no-daemon --no-parallel --no-configuration-cache --stacktrace
+
+    - name: Build Admin Debug APK
+      run: ./gradlew :admin:assembleDebug --no-daemon --no-parallel --no-configuration-cache --stacktrace
 
     - name: Prepare Public Customer APK
       run: |
         cp app/build/outputs/apk/debug/app-debug.apk LunaNFT-Customer.apk
-        ls -lh LunaNFT-Customer.apk
+        cp admin/build/outputs/apk/debug/admin-debug.apk LunaNFT-Admin.apk
+        ls -lh LunaNFT-Customer.apk LunaNFT-Admin.apk
 
     - name: Upload LunaNFT Customer APK
       uses: actions/upload-artifact@v4
@@ -102,7 +115,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: LunaNFT-Admin-APK
-        path: admin/build/outputs/apk/debug/admin-debug.apk
+        path: LunaNFT-Admin.apk
         if-no-files-found: error
 
     - name: Publish Direct Customer APK to GitHub Releases
@@ -111,7 +124,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         RELEASE_TAG="latest"
-        RELEASE_TITLE="LunaNFT Official Android APK"
+        RELEASE_TITLE="LunaNFT Official Android APK (v2.4)"
         RELEASE_NOTES="Direct Android APK download for customers (no Play Store required). Download LunaNFT-Customer.apk and tap Install."
         if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
           gh release upload "$RELEASE_TAG" LunaNFT-Customer.apk --clobber
@@ -123,4 +136,5 @@ jobs:
             --latest
         fi
         echo "Direct Customer APK Link: https://github.com/${{ github.repository }}/releases/latest/download/LunaNFT-Customer.apk"
+
 
