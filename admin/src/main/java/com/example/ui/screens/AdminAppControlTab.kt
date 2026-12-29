@@ -491,7 +491,7 @@ fun AdminAppControlTab(
                         value = draft.apkDownloadUrl,
                         onValueChange = { draft = draft.copy(apkDownloadUrl = it.trim()) },
                         label = { Text("Customer Direct APK Download URL") },
-                        placeholder = { Text("https://lunanft-official.netlify.app") },
+                        placeholder = { Text("https://your-domain.com/LunaNFT-Customer.apk") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -659,7 +659,7 @@ fun AdminAppControlTab(
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
                         reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
                         stake30dDailyYieldPercent = stake30dDailyInput.toDoubleOrNull() ?: draft.stake30dDailyYieldPercent,
-                        apkDownloadUrl = draft.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
+                        apkDownloadUrl = draft.apkDownloadUrl.trim(),
                         latestAppVersionCode = (latestVersionCodeInput.toIntOrNull() ?: draft.latestAppVersionCode).coerceAtLeast(1),
                         latestAppVersionName = latestVersionNameInput.trim().ifBlank { draft.latestAppVersionName }
                     )

@@ -50,7 +50,7 @@ fun InAppUpdateDialog(
     onDownloadFailed: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val downloadUrl = settings.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
+    val downloadUrl = settings.apkDownloadUrl.trim()
     val isMandatory = settings.forceUpdateRequired
 
     AlertDialog(
@@ -130,6 +130,10 @@ fun InAppUpdateDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (downloadUrl.isBlank()) {
+                        onDownloadFailed("Download link not configured by Admin yet")
+                        return@Button
+                    }
                     val safeUrl = if (downloadUrl.startsWith("http://", true) || downloadUrl.startsWith("https://", true)) {
                         downloadUrl
                     } else {

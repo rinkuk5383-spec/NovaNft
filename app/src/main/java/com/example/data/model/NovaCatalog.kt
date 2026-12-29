@@ -11,7 +11,7 @@ object NovaCatalog {
     val rarities = listOf("All", "Common", "Rare", "Epic", "Legendary")
 
     val usdtNetworks = listOf("BEP20 (BNB)", "TRC20 (Tron)", "ERC20 (Ethereum)")
-    const val DEFAULT_PLATFORM_USDT_ADDRESS = "0x6dD003C9D950707801898c5270b5736035b4A3e2"
+    const val DEFAULT_PLATFORM_USDT_ADDRESS = ""
     const val DEFAULT_PLATFORM_USDT_NETWORK = "BEP20 (BNB)"
     const val LEGACY_PLACEHOLDER_USDT_ADDRESS = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2"
 

@@ -663,10 +663,13 @@ class AdminViewModel(
             val defaultConfig = PlatformConfig()
             vaultFeaturesStore.updateMasterSettings(defaultSettings)
             vaultFeaturesStore.resetAllGraphOverrides()
-            vaultFeaturesStore.updatePlatformUsdtConfig(
-                NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS,
-                NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
-            )
+            val currentUsdtAddr = vaultFeaturesStore.platformUsdtAddress.value.trim()
+            if (currentUsdtAddr.length >= 10) {
+                vaultFeaturesStore.updatePlatformUsdtConfig(
+                    currentUsdtAddr,
+                    NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
+                )
+            }
             val cfgRes = if (isCloudAdmin && repository != null) {
                 repository.adminUpdatePlatformConfig(
                     commissionPercent = defaultConfig.commissionPercent,

@@ -86,7 +86,7 @@ import com.example.BuildConfig
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
-private const val APP_REFER_DOWNLOAD_BASE_URL = "https://lunanft-official.netlify.app/?ref="
+private const val APP_REFER_DOWNLOAD_BASE_URL = "lunanft://join?ref="
 
 @Composable
 fun ProfileRewardsScreen(
@@ -622,7 +622,7 @@ fun ProfileRewardsScreen(
         // In-App Auto-Updater & Version Status Card
         item {
             val hasUpdate = masterSettings.latestAppVersionCode > BuildConfig.VERSION_CODE
-            val updateUrl = masterSettings.apkDownloadUrl.trim().ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
+            val updateUrl = masterSettings.apkDownloadUrl.trim()
             Surface(
                 color = ObsidianCard,
                 shape = RoundedCornerShape(20.dp),
@@ -675,15 +675,19 @@ fun ProfileRewardsScreen(
                     Button(
                         onClick = {
                             if (hasUpdate) {
-                                val safeUrl = if (updateUrl.startsWith("http://", true) || updateUrl.startsWith("https://", true)) {
-                                    updateUrl
+                                if (updateUrl.isBlank()) {
+                                    onNotify("Download link not configured by Admin yet")
                                 } else {
-                                    "https://$updateUrl"
-                                }
-                                runCatching {
-                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
-                                }.onFailure {
-                                    onNotify("Unable to open update link")
+                                    val safeUrl = if (updateUrl.startsWith("http://", true) || updateUrl.startsWith("https://", true)) {
+                                        updateUrl
+                                    } else {
+                                        "https://$updateUrl"
+                                    }
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
+                                    }.onFailure {
+                                        onNotify("Unable to open update link")
+                                    }
                                 }
                             } else {
                                 onNotify("LunaNFT v${BuildConfig.VERSION_NAME} is already up to date")

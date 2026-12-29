@@ -1085,12 +1085,13 @@ fun WalletPortfolioScreen(
                 }
 
                 // Real Scannable USDT QR Code + Copyable Platform USDT Address
+                val hasDepositWallet = platformUsdtAddress.trim().length >= 10
                 Surface(
                     color = ObsidianCard,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                        .border(1.dp, (if (hasDepositWallet) AcidMint else AmberGold).copy(alpha = 0.45f), RoundedCornerShape(18.dp))
                         .testTag("deposit_usdt_qr_card")
                 ) {
                     Column(
@@ -1099,18 +1100,22 @@ fun WalletPortfolioScreen(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            "Scan USDT QR Code ($platformUsdtNetwork)",
+                            if (hasDepositWallet) "Scan USDT QR Code ($platformUsdtNetwork)" else "USDT Deposit Wallet Setup Pending",
                             style = MaterialTheme.typography.labelLarge,
-                            color = NeonCyan
+                            color = if (hasDepositWallet) NeonCyan else AmberGold
                         )
                         WalletQrCanvas(
                             address = platformUsdtAddress,
                             modifier = Modifier.size(196.dp)
                         )
                         Text(
-                            text = "Scannable with Binance, Trust Wallet & MetaMask",
+                            text = if (hasDepositWallet) {
+                                "Scannable with Binance, Trust Wallet & MetaMask"
+                            } else {
+                                "Official receiving USDT wallet has not been set by Admin yet. Please ask Admin to configure it in the Admin App."
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary
+                            color = if (hasDepositWallet) TextSecondary else AmberGold
                         )
                         Surface(
                             color = ObsidianVoid,
@@ -1126,22 +1131,27 @@ fun WalletPortfolioScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("OFFICIAL USDT DEPOSIT ADDRESS ($platformUsdtNetwork)", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                     Text(
-                                        text = platformUsdtAddress,
+                                        text = if (hasDepositWallet) platformUsdtAddress else "Not configured yet by Admin",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = AcidMint,
+                                        color = if (hasDepositWallet) AcidMint else TextSecondary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 IconButton(
                                     onClick = {
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Platform USDT Address", platformUsdtAddress))
-                                        onNotify("USDT deposit address copied")
+                                        if (!hasDepositWallet) {
+                                            onNotify("Deposit wallet not configured by Admin yet")
+                                        } else {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            clipboard.setPrimaryClip(ClipData.newPlainText("Platform USDT Address", platformUsdtAddress))
+                                            onNotify("USDT deposit address copied")
+                                        }
                                     },
+                                    enabled = hasDepositWallet,
                                     modifier = Modifier.testTag("copy_platform_usdt_address")
                                 ) {
-                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy USDT address", tint = NeonCyan)
+                                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy USDT address", tint = if (hasDepositWallet) NeonCyan else TextMuted)
                                 }
                             }
                         }
@@ -1192,7 +1202,11 @@ fun WalletPortfolioScreen(
                             color = NeonCyan
                         )
                         Text(
-                            text = "Opens your wallet with our USDT ($platformUsdtNetwork) address & amount pre-filled.",
+                            text = if (hasDepositWallet) {
+                                "Opens your wallet with our USDT ($platformUsdtNetwork) address & amount pre-filled."
+                            } else {
+                                "Available once Admin configures the official receiving USDT wallet."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
@@ -1211,6 +1225,7 @@ fun WalletPortfolioScreen(
                                         onStatus = onNotify
                                     )
                                 },
+                                enabled = hasDepositWallet,
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, NeonViolet.copy(alpha = 0.7f)),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -1232,6 +1247,7 @@ fun WalletPortfolioScreen(
                                         onStatus = onNotify
                                     )
                                 },
+                                enabled = hasDepositWallet,
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, NeonCyan.copy(alpha = 0.7f)),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -1251,6 +1267,7 @@ fun WalletPortfolioScreen(
                                         onStatus = onNotify
                                     )
                                 },
+                                enabled = hasDepositWallet,
                                 shape = RoundedCornerShape(12.dp),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, AmberGold.copy(alpha = 0.75f)),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 10.dp),
@@ -1277,10 +1294,15 @@ fun WalletPortfolioScreen(
                 )
                 Button(
                     onClick = {
+                        if (!hasDepositWallet) {
+                            onNotify("Deposit wallet not configured by Admin yet")
+                            return@Button
+                        }
                         val amt = depositAmount.toDoubleOrNull() ?: 0.0
                         onDepositFunds("USDT", amt, senderUsdtAddress, selectedNetwork)
                         showDepositSheet = false
                     },
+                    enabled = hasDepositWallet,
                     colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier

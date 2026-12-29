@@ -61,9 +61,18 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         synchronized(lock) {
             _reservations.value = parseReservations(prefs.getString(KEY_RESERVATIONS, null))
             _stakes.value = parseStakes(prefs.getString(KEY_STAKES, null))
-            val cachedAddr = prefs.getString(KEY_PLATFORM_USDT_ADDRESS, null)
-                ?.trim()
-                ?.takeIf { it.isNotBlank() && it != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS }
+            val usdtSchemaVer = prefs.getInt(KEY_USDT_CONFIG_SCHEMA_VERSION, 1)
+            val cachedAddr = if (usdtSchemaVer < USDT_CONFIG_SCHEMA_VERSION) {
+                prefs.edit()
+                    .remove(KEY_PLATFORM_USDT_ADDRESS)
+                    .putInt(KEY_USDT_CONFIG_SCHEMA_VERSION, USDT_CONFIG_SCHEMA_VERSION)
+                    .apply()
+                null
+            } else {
+                prefs.getString(KEY_PLATFORM_USDT_ADDRESS, null)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && it != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS }
+            }
             _platformUsdtAddress.value = cachedAddr ?: NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS
             _platformUsdtNetwork.value = if (cachedAddr == null) {
                 NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK
@@ -104,7 +113,8 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     val serialized = serializeMasterSettings(parsed)
                     prefs.edit().putString(KEY_MASTER_SETTINGS, serialized).apply()
                     val remoteSchemaVersion = runCatching { JSONObject(raw).optInt("referralBonusSchemaVersion", 1) }.getOrDefault(1)
-                    if (cloudAdminWriter && remoteSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION) {
+                    val remoteConfigSchemaVersion = runCatching { JSONObject(raw).optInt("configSchemaVersion", 1) }.getOrDefault(1)
+                    if (cloudAdminWriter && (remoteSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION || remoteConfigSchemaVersion < CONFIG_HANDOVER_SCHEMA_VERSION)) {
                         pushCloudControlLocked("master_settings", serialized)
                     }
                 }
@@ -133,15 +143,17 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 val raw = snap?.getString("payloadJson") ?: return@addSnapshotListener
                 runCatching {
                     val o = JSONObject(raw)
+                    val schemaVer = o.optInt("schemaVersion", 1)
                     val addr = o.optString("address").trim()
                     val net = o.optString("network").trim()
-                    if (addr.length >= 10 && addr != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS) {
+                    if (schemaVer >= USDT_CONFIG_SCHEMA_VERSION && addr.length >= 10 && addr != NovaCatalog.LEGACY_PLACEHOLDER_USDT_ADDRESS) {
                         synchronized(lock) {
                             _platformUsdtAddress.value = addr
                             _platformUsdtNetwork.value = net.ifBlank { NovaCatalog.DEFAULT_PLATFORM_USDT_NETWORK }
                             prefs.edit()
                                 .putString(KEY_PLATFORM_USDT_ADDRESS, _platformUsdtAddress.value)
                                 .putString(KEY_PLATFORM_USDT_NETWORK, _platformUsdtNetwork.value)
+                                .putInt(KEY_USDT_CONFIG_SCHEMA_VERSION, USDT_CONFIG_SCHEMA_VERSION)
                                 .apply()
                         }
                     }
@@ -181,9 +193,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
             globalGraphBiasPercent = settings.globalGraphBiasPercent.coerceIn(-100f, 100f),
             supportContact = settings.supportContact.trim().ifBlank { "support@lunanft.app" }.take(120),
-            apkDownloadUrl = settings.apkDownloadUrl.trim()
-                .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" }
-                .take(300),
+            apkDownloadUrl = settings.apkDownloadUrl.trim().take(300),
             latestAppVersionCode = settings.latestAppVersionCode.coerceAtLeast(1),
             latestAppVersionName = settings.latestAppVersionName.trim().ifBlank { "1.0" }.take(24),
             updateReleaseNotes = settings.updateReleaseNotes.trim().take(500)
@@ -303,10 +313,12 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         prefs.edit()
             .putString(KEY_PLATFORM_USDT_ADDRESS, cleanAddr)
             .putString(KEY_PLATFORM_USDT_NETWORK, cleanNet)
+            .putInt(KEY_USDT_CONFIG_SCHEMA_VERSION, USDT_CONFIG_SCHEMA_VERSION)
             .apply()
         val json = JSONObject().apply {
             put("address", cleanAddr)
             put("network", cleanNet)
+            put("schemaVersion", USDT_CONFIG_SCHEMA_VERSION)
         }.toString()
         pushCloudControlLocked("usdt_config", json)
         Result.success(Unit)
@@ -841,6 +853,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("referralWelcomeBonusUsdt", s.referralWelcomeBonusUsdt)
             put("referrerInviteBonusUsdt", s.referrerInviteBonusUsdt)
             put("referralBonusSchemaVersion", REFERRAL_BONUS_SCHEMA_VERSION)
+            put("configSchemaVersion", CONFIG_HANDOVER_SCHEMA_VERSION)
             put("referralTradeCommissionPercent", s.referralTradeCommissionPercent)
             put("reserve24hSellProfitPercent", s.reserve24hSellProfitPercent)
             put("stake30dDailyYieldPercent", s.stake30dDailyYieldPercent)
@@ -880,6 +893,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 }
             }
                 val refSchemaVersion = o.optInt("referralBonusSchemaVersion", 1)
+                val configSchemaVersion = o.optInt("configSchemaVersion", 1)
                 val parsedWelcomeBonus = if (refSchemaVersion < REFERRAL_BONUS_SCHEMA_VERSION) {
                     5.0
                 } else {
@@ -889,6 +903,11 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                     15.0
                 } else {
                     o.optDouble("referrerInviteBonusUsdt", 15.0).coerceAtLeast(0.0)
+                }
+                val parsedApkDownloadUrl = if (configSchemaVersion < CONFIG_HANDOVER_SCHEMA_VERSION) {
+                    ""
+                } else {
+                    o.optString("apkDownloadUrl", "").trim()
                 }
                 AppMasterSettings(
                 maintenanceMode = o.optBoolean("maintenanceMode", false),
@@ -912,8 +931,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
                 supportContact = o.optString("supportContact", "support@lunanft.app"),
-                apkDownloadUrl = o.optString("apkDownloadUrl", "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk")
-                    .ifBlank { "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk" },
+                apkDownloadUrl = parsedApkDownloadUrl,
                 latestAppVersionCode = o.optInt("latestAppVersionCode", 6).coerceAtLeast(1),
                 latestAppVersionName = o.optString("latestAppVersionName", "2.4").ifBlank { "2.4" },
                 updateReleaseNotes = o.optString(
@@ -969,11 +987,14 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_STAKES = "active_stakes_json"
         private const val KEY_PLATFORM_USDT_ADDRESS = "platform_usdt_deposit_address"
         private const val KEY_PLATFORM_USDT_NETWORK = "platform_usdt_deposit_network"
+        private const val KEY_USDT_CONFIG_SCHEMA_VERSION = "platform_usdt_config_schema_version"
         private const val KEY_MASTER_SETTINGS = "app_master_settings_json"
         private const val KEY_GRAPH_OVERRIDES = "nft_graph_overrides_json"
         private const val KEY_LAST_SELL_BY_USER = "last_nft_sell_by_user_json"
         private const val KEY_LAST_RESERVE_BY_USER = "last_nft_reserve_by_user_json"
         private const val REFERRAL_BONUS_SCHEMA_VERSION = 2
+        private const val USDT_CONFIG_SCHEMA_VERSION = 2
+        private const val CONFIG_HANDOVER_SCHEMA_VERSION = 3
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null

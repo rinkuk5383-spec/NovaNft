@@ -1838,7 +1838,7 @@ private fun AdminOverviewAndRulesTab(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         WalletQrCanvas(
-                            address = usdtAddressInput.ifBlank { NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS },
+                            address = usdtAddressInput.trim(),
                             modifier = Modifier.size(104.dp)
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1871,6 +1871,7 @@ private fun AdminOverviewAndRulesTab(
                         value = usdtAddressInput,
                         onValueChange = { usdtAddressInput = it },
                         label = { Text("Platform Receiving USDT Address ($usdtNetworkInput)") },
+                        placeholder = { Text("Paste your official receiving USDT wallet address") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()

@@ -39,6 +39,15 @@ beforeEach(async () => {
   }
 });
 
+async function seedAdmin(uid = ADMIN_UID) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("admins").doc(uid).set({
+      role: "admin",
+      grantedAt: new Date(),
+    });
+  });
+}
+
 function buildUserProfilePayload(uid, createdDate, overrides = {}) {
   return {
     userId: uid,
@@ -296,13 +305,29 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
     })
   );
 
-  // Email spoofing check: unverified email with admin email must FAIL
-  const spoofAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "rinkuk5383@gmail.com",
+  // Unlisted admin check: user NOT in /admins/{uid} must FAIL even with verified email
+  const unlistedAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "owner@example.com",
+    email_verified: true,
+  }).firestore();
+  await assertFails(
+    unlistedAdminDb.collection("platform_config").doc("marketplace").set({
+      publicConfig: true,
+      commissionPercent: 2.5,
+      referralBonusPoints: 250,
+      dailyCheckInPoints: 50,
+      featuredBannerTitle: "Unauthorized",
+      updatedAt: past,
+    })
+  );
+
+  // Unverified spoof of primary client admin email must FAIL
+  const unverifiedClientAdminDb = testEnv.authenticatedContext("client_admin_unverified", {
+    email: "Sonamnft648@gmail.com",
     email_verified: false,
   }).firestore();
   await assertFails(
-    spoofAdminDb.collection("platform_config").doc("marketplace").set({
+    unverifiedClientAdminDb.collection("platform_config").doc("marketplace").set({
       publicConfig: true,
       commissionPercent: 2.5,
       referralBonusPoints: 250,
@@ -312,9 +337,26 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
     })
   );
 
-  // Verified admin succeeds
+  // Verified primary client admin email succeeds without needing /admins/{uid}
+  const verifiedClientAdminDb = testEnv.authenticatedContext("client_admin_verified", {
+    email: "Sonamnft648@gmail.com",
+    email_verified: true,
+  }).firestore();
+  await assertSucceeds(
+    verifiedClientAdminDb.collection("platform_config").doc("marketplace").set({
+      publicConfig: true,
+      commissionPercent: 2.2,
+      referralBonusPoints: 260,
+      dailyCheckInPoints: 60,
+      featuredBannerTitle: "Client Admin Live",
+      updatedAt: past,
+    })
+  );
+
+  // Admin listed in Firestore /admins/{uid} succeeds
+  await seedAdmin(ADMIN_UID);
   const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "rinkuk5383@gmail.com",
+    email: "owner@example.com",
     email_verified: true,
   }).firestore();
   await assertSucceeds(
@@ -331,9 +373,10 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
 
 test("Admin panel permissions: list users, adjust points, monitor collectionGroup transactions, moderate NFTs & announcements", async () => {
   const past = new Date(Date.now() - 5000);
+  await seedAdmin(ADMIN_UID);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "rinkuk5383@gmail.com",
+    email: "owner@example.com",
     email_verified: true,
   }).firestore();
 
@@ -694,12 +737,13 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
 
 test("Hardened server defenses: anti-self-mint, email binding, referral lock, audit preservation, device ID lock", async () => {
   const past = new Date(Date.now() - 5000);
+  await seedAdmin(ADMIN_UID);
   const aliceVerifiedDb = testEnv.authenticatedContext(ALICE_UID, {
     email: "alice@gmail.com",
     email_verified: true,
   }).firestore();
   const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "rinkuk5383@gmail.com",
+    email: "owner@example.com",
     email_verified: true,
   }).firestore();
 

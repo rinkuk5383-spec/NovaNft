@@ -363,43 +363,62 @@ fun WalletQrCanvas(
     address: String,
     modifier: Modifier = Modifier
 ) {
-    val cleanAddress = address.trim().ifBlank { "0x6dD003C9D950707801898c5270b5736035b4A3e2" }
+    val cleanAddress = address.trim()
     val qrMatrix = remember(cleanAddress) {
-        runCatching {
-            val hints = mapOf(
-                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 1,
-                EncodeHintType.CHARACTER_SET to "UTF-8"
-            )
-            QRCodeWriter().encode(cleanAddress, BarcodeFormat.QR_CODE, 0, 0, hints)
-        }.getOrNull()
+        if (cleanAddress.length < 10) {
+            null
+        } else {
+            runCatching {
+                val hints = mapOf(
+                    EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                    EncodeHintType.MARGIN to 1,
+                    EncodeHintType.CHARACTER_SET to "UTF-8"
+                )
+                QRCodeWriter().encode(cleanAddress, BarcodeFormat.QR_CODE, 0, 0, hints)
+            }.getOrNull()
+        }
     }
 
     Surface(
-        color = Color.White,
+        color = if (qrMatrix != null) Color.White else ObsidianElevated,
         shape = RoundedCornerShape(18.dp),
         modifier = modifier
     ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp)
-        ) {
-            val matrix = qrMatrix ?: return@Canvas
-            val cols = matrix.width.coerceAtLeast(1)
-            val rows = matrix.height.coerceAtLeast(1)
-            val moduleSize = minOf(size.width / cols, size.height / rows)
-            val offsetX = (size.width - moduleSize * cols) / 2f
-            val offsetY = (size.height - moduleSize * rows) / 2f
+        if (qrMatrix == null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = "Wallet Not\nConfigured",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        } else {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(12.dp)
+            ) {
+                val cols = qrMatrix.width.coerceAtLeast(1)
+                val rows = qrMatrix.height.coerceAtLeast(1)
+                val moduleSize = minOf(size.width / cols, size.height / rows)
+                val offsetX = (size.width - moduleSize * cols) / 2f
+                val offsetY = (size.height - moduleSize * rows) / 2f
 
-            for (y in 0 until rows) {
-                for (x in 0 until cols) {
-                    if (matrix.get(x, y)) {
-                        drawRect(
-                            color = Color.Black,
-                            topLeft = Offset(offsetX + x * moduleSize, offsetY + y * moduleSize),
-                            size = Size(moduleSize + 0.4f, moduleSize + 0.4f)
-                        )
+                for (y in 0 until rows) {
+                    for (x in 0 until cols) {
+                        if (qrMatrix.get(x, y)) {
+                            drawRect(
+                                color = Color.Black,
+                                topLeft = Offset(offsetX + x * moduleSize, offsetY + y * moduleSize),
+                                size = Size(moduleSize + 0.4f, moduleSize + 0.4f)
+                            )
+                        }
                     }
                 }
             }

@@ -109,7 +109,7 @@ private fun AdminAppRoot() {
     }
 
     val isPrimaryAdminEmail = firebaseUser != null &&
-        firebaseUser?.email.equals("rinkuk5383@gmail.com", ignoreCase = true) &&
+        firebaseUser?.email.equals("sonamnft648@gmail.com", ignoreCase = true) &&
         firebaseUser?.isEmailVerified == true
 
     var firestoreAdminCheckUid by remember { mutableStateOf<String?>(null) }
@@ -141,7 +141,7 @@ private fun AdminAppRoot() {
     val isVerifiedGoogleAdmin = isPrimaryAdminEmail || (firebaseUser != null && isFirestoreListedAdmin)
 
     val deniedMsg = if (firebaseUser != null && !isCheckingAdminAccess && !isVerifiedGoogleAdmin) {
-        "Access denied for ${firebaseUser?.email ?: "current user"}. To authorize this Admin account, add UID ${firebaseUser?.uid} to the Firebase 'admins' collection."
+        "Access denied for ${firebaseUser?.email ?: "current user"}. Sign in with the authorized Admin account or add UID ${firebaseUser?.uid} to the Firebase 'admins' collection."
     } else null
 
     if (isCheckingAdminAccess) {

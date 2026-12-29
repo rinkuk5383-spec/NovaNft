@@ -425,7 +425,7 @@ data class AppMasterSettings(
     val stake30dDailyYieldPercent: Double = 5.0,
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
-    val apkDownloadUrl: String = "https://github.com/rinkuk5383-spec/NovaNft/releases/latest/download/LunaNFT-Customer.apk",
+    val apkDownloadUrl: String = "",
     val latestAppVersionCode: Int = 6,
     val latestAppVersionName: String = "2.4",
     val updateReleaseNotes: String = "v2.4 Update: Separate instant Reserve & Sell (1/24H each) with instant 3% selling profit to Earnings Wallet, +15 USDT Referrer & +5 USDT Join bonus on 100+ USDT deposit, and unlimited-user cloud scaling.",
