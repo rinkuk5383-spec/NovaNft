@@ -367,6 +367,7 @@ private fun AdminDashboardHost(
             onReviewDeposit = viewModel::reviewDeposit,
             onReviewWithdrawal = viewModel::reviewWithdrawal,
             onReviewTransfer = viewModel::reviewTransfer,
+            onPayChainMonthlySalary = viewModel::payChainMonthlySalary,
             onPublishAnnouncement = viewModel::publishAnnouncement,
             onToggleAnnouncement = viewModel::toggleAnnouncement,
             onDeleteAnnouncement = viewModel::deleteAnnouncement,

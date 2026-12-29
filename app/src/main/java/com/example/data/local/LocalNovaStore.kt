@@ -9,6 +9,7 @@ import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.PriceAlert
+import com.example.data.model.ReferralChainMember
 import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
 import com.example.data.model.UserProfile
@@ -1067,11 +1068,43 @@ class LocalNovaStore private constructor(context: Context) {
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         sourceMethod: String,
-        chain: String
-    ): Result<Unit> = synchronized(lock) {
-        if (amount <= 0.0) return Result.failure(IllegalArgumentException("Deposit amount must be greater than zero."))
+        chain: String,
+        verifiedAmountUsdt: Double? = null
+    ): Result<com.example.data.remote.DepositOutcome> = synchronized(lock) {
         val cleanSource = sourceMethod.trim()
-        if (cleanSource.length < 8) return Result.failure(IllegalArgumentException("Enter your USDT sender address or TxID."))
+        if (cleanSource.length < 8) return Result.failure(IllegalArgumentException("Enter your blockchain TxID or USDT sender address."))
+        if (verifiedAmountUsdt != null && verifiedAmountUsdt > 0.0) {
+            val now = Timestamp.now()
+            updateUserLocked(uid) { u ->
+                u.copy(
+                    usdcBalance = u.usdcBalance + verifiedAmountUsdt,
+                    totalDepositedUsd = u.totalDepositedUsd + verifiedAmountUsdt,
+                    depositCount = u.depositCount + 1L,
+                    updatedAt = now
+                )
+            }
+            appendTxLocked(
+                uid = uid,
+                txType = "DEPOSIT",
+                title = "Auto-Verified Deposit: ${"%,.2f".format(verifiedAmountUsdt)} USDT ($chain)",
+                amount = verifiedAmountUsdt,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = chain,
+                counterparty = cleanSource,
+                nftId = null,
+                status = "CONFIRMED"
+            )
+            persistLocked()
+            return Result.success(
+                com.example.data.remote.DepositOutcome(
+                    amountUsdt = verifiedAmountUsdt,
+                    autoCredited = true,
+                    detailMessage = "Payment verified on-chain! +${"%,.2f".format(verifiedAmountUsdt)} USDT automatically added to your Main Wallet."
+                )
+            )
+        }
+        if (amount <= 0.0) return Result.failure(IllegalArgumentException("Deposit amount must be greater than zero."))
         appendTxLocked(
             uid = uid,
             txType = "DEPOSIT",
@@ -1085,14 +1118,252 @@ class LocalNovaStore private constructor(context: Context) {
             status = "PENDING"
         )
         persistLocked()
-        Result.success(Unit)
+        Result.success(
+            com.example.data.remote.DepositOutcome(
+                amountUsdt = amount,
+                autoCredited = false,
+                detailMessage = "+${"%,.2f".format(amount)} USDT recorded as Incoming Deposit in your wallet."
+            )
+        )
+    }
+
+    private fun computeChainMembersLocked(usersList: List<UserProfile>, cleanCode: String): List<ReferralChainMember> {
+        if (cleanCode.isBlank()) return emptyList()
+        val byRefCode = usersList.associateBy { it.referralCode.trim().uppercase() }
+        val result = mutableListOf<ReferralChainMember>()
+        val l1Users = usersList.filter { it.referredByCode?.trim()?.uppercase() == cleanCode }
+        val l1Codes = l1Users.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+        l1Users.forEach { u ->
+            result += ReferralChainMember(
+                userId = u.userId,
+                displayName = u.displayName,
+                referralCode = u.referralCode,
+                walletNumber = u.effectiveWalletNumber,
+                level = 1,
+                level1UplineCode = cleanCode,
+                uplineCodes = listOf(cleanCode),
+                activeDepositor = u.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT,
+                totalDepositedUsd = u.totalDepositedUsd,
+                joinedAtMillis = u.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+            )
+        }
+        val l2Users = if (l1Codes.isNotEmpty()) {
+            usersList.filter {
+                val parent = it.referredByCode?.trim()?.uppercase().orEmpty()
+                parent in l1Codes && it.referralCode.trim().uppercase() != cleanCode
+            }
+        } else emptyList()
+        val l2Codes = l2Users.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+        l2Users.forEach { u ->
+            val l1 = u.referredByCode?.trim()?.uppercase().orEmpty()
+            result += ReferralChainMember(
+                userId = u.userId,
+                displayName = u.displayName,
+                referralCode = u.referralCode,
+                walletNumber = u.effectiveWalletNumber,
+                level = 2,
+                level1UplineCode = l1,
+                level2UplineCode = cleanCode,
+                uplineCodes = listOf(l1, cleanCode),
+                activeDepositor = u.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT,
+                totalDepositedUsd = u.totalDepositedUsd,
+                joinedAtMillis = u.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+            )
+        }
+        val l3Users = if (l2Codes.isNotEmpty()) {
+            usersList.filter {
+                val parent = it.referredByCode?.trim()?.uppercase().orEmpty()
+                val code = it.referralCode.trim().uppercase()
+                parent in l2Codes && code != cleanCode && code !in l1Codes
+            }
+        } else emptyList()
+        val l3Codes = l3Users.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+        l3Users.forEach { u ->
+            val l1 = u.referredByCode?.trim()?.uppercase().orEmpty()
+            val l2Parent = byRefCode[l1]?.referredByCode?.trim()?.uppercase().orEmpty()
+            result += ReferralChainMember(
+                userId = u.userId,
+                displayName = u.displayName,
+                referralCode = u.referralCode,
+                walletNumber = u.effectiveWalletNumber,
+                level = 3,
+                level1UplineCode = l1,
+                level2UplineCode = l2Parent,
+                level3UplineCode = cleanCode,
+                uplineCodes = listOf(l1, l2Parent, cleanCode).filter { it.isNotBlank() },
+                activeDepositor = u.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT,
+                totalDepositedUsd = u.totalDepositedUsd,
+                joinedAtMillis = u.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+            )
+        }
+        if (l3Codes.isNotEmpty()) {
+            usersList.filter {
+                val parent = it.referredByCode?.trim()?.uppercase().orEmpty()
+                val code = it.referralCode.trim().uppercase()
+                parent in l3Codes && code != cleanCode && code !in l1Codes && code !in l2Codes
+            }.forEach { u ->
+                val l1 = u.referredByCode?.trim()?.uppercase().orEmpty()
+                val l2Parent = byRefCode[l1]?.referredByCode?.trim()?.uppercase().orEmpty()
+                val l3Parent = byRefCode[l2Parent]?.referredByCode?.trim()?.uppercase().orEmpty()
+                result += ReferralChainMember(
+                    userId = u.userId,
+                    displayName = u.displayName,
+                    referralCode = u.referralCode,
+                    walletNumber = u.effectiveWalletNumber,
+                    level = 4,
+                    level1UplineCode = l1,
+                    level2UplineCode = l2Parent,
+                    level3UplineCode = l3Parent,
+                    level4UplineCode = cleanCode,
+                    uplineCodes = listOf(l1, l2Parent, l3Parent, cleanCode).filter { it.isNotBlank() },
+                    activeDepositor = u.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT,
+                    totalDepositedUsd = u.totalDepositedUsd,
+                    joinedAtMillis = u.createdAt?.toDate()?.time ?: System.currentTimeMillis()
+                )
+            }
+        }
+        return result.sortedWith(compareBy<ReferralChainMember> { it.level }.thenByDescending { it.joinedAtMillis })
+    }
+
+    fun observeReferralChainMembers(myReferralCode: String): Flow<List<ReferralChainMember>> {
+        val cleanCode = myReferralCode.trim().uppercase()
+        return _users.map { usersList -> computeChainMembersLocked(usersList, cleanCode) }
+    }
+
+    private fun evaluateLocalChainMilestonesLocked(
+        uplineUid: String,
+        uplineRefCode: String,
+        txChain: String,
+        membersPerLevel: Int,
+        level1RewardUsdt: Double,
+        level2RewardUsdt: Double,
+        level3RewardUsdt: Double,
+        monthlySalaryUsdt: Double,
+        now: Timestamp
+    ) {
+        val base = membersPerLevel.coerceIn(2, 10)
+        val targets = listOf(base, base * base, base * base * base, base * base * base * base)
+        val activeCount = computeChainMembersLocked(_users.value, uplineRefCode).count { it.activeDepositor }
+        val completedLevels = when {
+            activeCount >= targets[3] -> 4
+            activeCount >= targets[2] -> 3
+            activeCount >= targets[1] -> 2
+            activeCount >= targets[0] -> 1
+            else -> 0
+        }
+        if (completedLevels <= 0) return
+        val paidTags = _transactions.value
+            .filter { it.userId == uplineUid && it.txType == "REWARD" }
+            .map { it.counterpartyAddress.trim().uppercase() }
+            .toSet()
+        val levelBonuses = listOf(
+            level1RewardUsdt.coerceAtLeast(0.0),
+            level2RewardUsdt.coerceAtLeast(0.0),
+            level3RewardUsdt.coerceAtLeast(0.0)
+        )
+        for (lvl in 1..minOf(completedLevels, 3)) {
+            val bonus = levelBonuses[lvl - 1]
+            val target = targets[lvl - 1]
+            val tag = "CHAIN_LEVEL_$lvl"
+            if (bonus > 0.0 && tag !in paidTags) {
+                updateUserLocked(uplineUid) {
+                    it.copy(
+                        referralEarningsUsdt = it.referralEarningsUsdt + bonus,
+                        commissionEarnedEth = it.commissionEarnedEth + bonus,
+                        updatedAt = now
+                    )
+                }
+                appendTxLocked(
+                    uid = uplineUid,
+                    txType = "REWARD",
+                    title = "Level $lvl Complete Reward ($target/$target Team)".take(100),
+                    amount = bonus,
+                    currency = "USDT",
+                    gasFee = 0.0,
+                    chain = txChain,
+                    counterparty = tag,
+                    nftId = null
+                )
+            }
+        }
+        val safeSalary = monthlySalaryUsdt.coerceAtLeast(0.0)
+        if (completedLevels >= 4 && safeSalary > 0.0 && "CHAIN_MONTHLY_SALARY_1" !in paidTags) {
+            updateUserLocked(uplineUid) {
+                it.copy(
+                    referralEarningsUsdt = it.referralEarningsUsdt + safeSalary,
+                    commissionEarnedEth = it.commissionEarnedEth + safeSalary,
+                    updatedAt = now
+                )
+            }
+            appendTxLocked(
+                uid = uplineUid,
+                txType = "REWARD",
+                title = "Level 4 Monthly Salary (Month #1 • ${targets[3]} Team)",
+                amount = safeSalary,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = txChain,
+                counterparty = "CHAIN_MONTHLY_SALARY_1",
+                nftId = null
+            )
+        }
+    }
+
+    fun adminPayChainMonthlySalary(
+        targetUid: String,
+        salaryUsdt: Double = 250.0,
+        membersPerLevel: Int = 4
+    ): Result<Int> = synchronized(lock) {
+        val user = _users.value.firstOrNull { it.userId == targetUid }
+            ?: return Result.failure(IllegalArgumentException("Customer profile not found."))
+        val safeSalary = salaryUsdt.coerceAtLeast(1.0)
+        val base = membersPerLevel.coerceIn(2, 10)
+        val requiredMembers = base * base * base * base
+        val activeCount = computeChainMembersLocked(_users.value, user.referralCode.trim().uppercase()).count { it.activeDepositor }
+        if (activeCount < requiredMembers) {
+            return Result.failure(IllegalStateException("Customer has $activeCount/$requiredMembers active chain members. Monthly salary is for Level 4 ($requiredMembers members) only."))
+        }
+        val existingSalaries = _transactions.value.filter {
+            it.userId == targetUid && it.txType == "REWARD" &&
+                it.counterpartyAddress.trim().uppercase().startsWith("CHAIN_MONTHLY_SALARY_")
+        }
+        val nextMonth = existingSalaries.size + 1
+        val now = Timestamp.now()
+        updateUserLocked(targetUid) {
+            it.copy(
+                referralEarningsUsdt = it.referralEarningsUsdt + safeSalary,
+                commissionEarnedEth = it.commissionEarnedEth + safeSalary,
+                updatedAt = now
+            )
+        }
+        appendTxLocked(
+            uid = targetUid,
+            txType = "REWARD",
+            title = "Level 4 Monthly Salary (Month #$nextMonth)",
+            amount = safeSalary,
+            currency = "USDT",
+            gasFee = 0.0,
+            chain = "Chain Salary",
+            counterparty = "CHAIN_MONTHLY_SALARY_$nextMonth",
+            nftId = null
+        )
+        persistLocked()
+        Result.success(nextMonth)
     }
 
     fun adminReviewDeposit(
         txId: String,
         targetStatus: String,
         welcomeBonusUsdt: Double = 5.0,
-        referrerBonusUsdt: Double = 15.0
+        referrerBonusUsdt: Double = 15.0,
+        chainSystemEnabled: Boolean = true,
+        chainLevel2BonusUsdt: Double = 5.0,
+        chainLevel3BonusUsdt: Double = 2.0,
+        chainMembersPerLevel: Int = 4,
+        chainLevelCompletionBonusUsdt: Double = 30.0,
+        chainLevel2RewardUsdt: Double = 100.0,
+        chainLevel3RewardUsdt: Double = 200.0,
+        chainMonthlySalaryUsdt: Double = 250.0
     ): Result<Double> = synchronized(lock) {
         val tx = _transactions.value.firstOrNull { it.id == txId && it.txType == "DEPOSIT" }
             ?: return Result.failure(IllegalArgumentException("Deposit request not found."))
@@ -1136,6 +1407,8 @@ class LocalNovaStore private constructor(context: Context) {
             }
 
             if (grantReferralBonus) {
+                val visited = mutableSetOf(tx.userId)
+                val uplines = mutableListOf<Pair<String, String>>()
                 if (safeWelcome > 0.0) {
                     appendTxLocked(
                         uid = tx.userId,
@@ -1149,29 +1422,118 @@ class LocalNovaStore private constructor(context: Context) {
                         nftId = null
                     )
                 }
-                val referrer = _users.value.firstOrNull { it.referralCode.equals(refCode, ignoreCase = true) && it.userId != tx.userId }
+                val level1 = _users.value.firstOrNull { it.referralCode.equals(refCode, ignoreCase = true) && it.userId !in visited }
                 val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
-                if (referrer != null && safeReferrerBonus > 0.0) {
-                    updateUserLocked(referrer.userId) {
-                        it.copy(
-                            invitedCount = it.invitedCount + 1L,
-                            activeTradersCount = it.activeTradersCount + 1L,
-                            referralEarningsUsdt = it.referralEarningsUsdt + safeReferrerBonus,
-                            commissionEarnedEth = it.commissionEarnedEth + safeReferrerBonus,
-                            updatedAt = now
+                if (level1 != null) {
+                    visited += level1.userId
+                    uplines += level1.userId to level1.referralCode.trim().uppercase()
+                    if (safeReferrerBonus > 0.0) {
+                        updateUserLocked(level1.userId) {
+                            it.copy(
+                                invitedCount = it.invitedCount + 1L,
+                                activeTradersCount = it.activeTradersCount + 1L,
+                                referralEarningsUsdt = it.referralEarningsUsdt + safeReferrerBonus,
+                                commissionEarnedEth = it.commissionEarnedEth + safeReferrerBonus,
+                                updatedAt = now
+                            )
+                        }
+                        appendTxLocked(
+                            uid = level1.userId,
+                            txType = "REWARD",
+                            title = "L1 Referral Bonus (${prevUser?.displayName ?: tx.userId.take(10)} • 100+ USDT)".take(100),
+                            amount = safeReferrerBonus,
+                            currency = "USDT",
+                            gasFee = 0.0,
+                            chain = tx.chain,
+                            counterparty = prevUser?.referralCode ?: tx.userId.take(12),
+                            nftId = null
                         )
                     }
-                    appendTxLocked(
-                        uid = referrer.userId,
-                        txType = "REWARD",
-                        title = "Referral Bonus (${prevUser?.displayName ?: tx.userId.take(10)} deposited 100+ USDT)".take(100),
-                        amount = safeReferrerBonus,
-                        currency = "USDT",
-                        gasFee = 0.0,
-                        chain = tx.chain,
-                        counterparty = prevUser?.referralCode ?: tx.userId.take(12),
-                        nftId = null
-                    )
+                    if (chainSystemEnabled) {
+                        val l2Code = level1.referredByCode?.trim()?.uppercase().orEmpty()
+                        val level2 = if (l2Code.isNotBlank()) {
+                            _users.value.firstOrNull { it.referralCode.equals(l2Code, ignoreCase = true) && it.userId !in visited }
+                        } else null
+                        if (level2 != null) {
+                            visited += level2.userId
+                            uplines += level2.userId to level2.referralCode.trim().uppercase()
+                            val safeL2 = chainLevel2BonusUsdt.coerceAtLeast(0.0)
+                            if (safeL2 > 0.0) {
+                                updateUserLocked(level2.userId) {
+                                    it.copy(
+                                        activeTradersCount = it.activeTradersCount + 1L,
+                                        referralEarningsUsdt = it.referralEarningsUsdt + safeL2,
+                                        commissionEarnedEth = it.commissionEarnedEth + safeL2,
+                                        updatedAt = now
+                                    )
+                                }
+                                appendTxLocked(
+                                    uid = level2.userId,
+                                    txType = "REWARD",
+                                    title = "L2 Chain Bonus (${prevUser?.displayName ?: tx.userId.take(10)} • 100+ USDT)".take(100),
+                                    amount = safeL2,
+                                    currency = "USDT",
+                                    gasFee = 0.0,
+                                    chain = tx.chain,
+                                    counterparty = prevUser?.referralCode ?: tx.userId.take(12),
+                                    nftId = null
+                                )
+                            }
+                            val l3Code = level2.referredByCode?.trim()?.uppercase().orEmpty()
+                            val level3 = if (l3Code.isNotBlank()) {
+                                _users.value.firstOrNull { it.referralCode.equals(l3Code, ignoreCase = true) && it.userId !in visited }
+                            } else null
+                            if (level3 != null) {
+                                visited += level3.userId
+                                uplines += level3.userId to level3.referralCode.trim().uppercase()
+                                val safeL3 = chainLevel3BonusUsdt.coerceAtLeast(0.0)
+                                if (safeL3 > 0.0) {
+                                    updateUserLocked(level3.userId) {
+                                        it.copy(
+                                            activeTradersCount = it.activeTradersCount + 1L,
+                                            referralEarningsUsdt = it.referralEarningsUsdt + safeL3,
+                                            commissionEarnedEth = it.commissionEarnedEth + safeL3,
+                                            updatedAt = now
+                                        )
+                                    }
+                                    appendTxLocked(
+                                        uid = level3.userId,
+                                        txType = "REWARD",
+                                        title = "L3 Chain Bonus (${prevUser?.displayName ?: tx.userId.take(10)} • 100+ USDT)".take(100),
+                                        amount = safeL3,
+                                        currency = "USDT",
+                                        gasFee = 0.0,
+                                        chain = tx.chain,
+                                        counterparty = prevUser?.referralCode ?: tx.userId.take(12),
+                                        nftId = null
+                                    )
+                                }
+                                val l4Code = level3.referredByCode?.trim()?.uppercase().orEmpty()
+                                val level4 = if (l4Code.isNotBlank()) {
+                                    _users.value.firstOrNull { it.referralCode.equals(l4Code, ignoreCase = true) && it.userId !in visited }
+                                } else null
+                                if (level4 != null) {
+                                    visited += level4.userId
+                                    uplines += level4.userId to level4.referralCode.trim().uppercase()
+                                }
+                            }
+                        }
+                    }
+                }
+                if (chainSystemEnabled) {
+                    uplines.forEach { (uUid, uCode) ->
+                        evaluateLocalChainMilestonesLocked(
+                            uplineUid = uUid,
+                            uplineRefCode = uCode,
+                            txChain = tx.chain,
+                            membersPerLevel = chainMembersPerLevel,
+                            level1RewardUsdt = chainLevelCompletionBonusUsdt,
+                            level2RewardUsdt = chainLevel2RewardUsdt,
+                            level3RewardUsdt = chainLevel3RewardUsdt,
+                            monthlySalaryUsdt = chainMonthlySalaryUsdt,
+                            now = now
+                        )
+                    }
                 }
             }
         }

@@ -115,12 +115,15 @@ fun AdminCustomerLedgerSheet(
     allTransactions: List<WalletTransaction>,
     directTransactionsState: com.example.data.model.UiState<List<WalletTransaction>> = com.example.data.model.UiState.Success(emptyList()),
     allNfts: List<NftItem> = emptyList(),
+    allUsers: List<UserProfile> = emptyList(),
+    masterSettings: com.example.data.model.AppMasterSettings = com.example.data.model.AppMasterSettings(),
     onModerateNft: (nftId: String, verified: Boolean, featured: Boolean, listed: Boolean, visibility: String) -> Unit = { _, _, _, _, _ -> },
     onInspectNftGraph: (NftItem) -> Unit = {},
     onDeleteNft: (NftItem) -> Unit = {},
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onPayChainMonthlySalary: (userId: String) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -132,6 +135,41 @@ fun AdminCustomerLedgerSheet(
     }
     val customerOwnedNfts = remember(customer.userId, allNfts) {
         allNfts.filter { it.ownerId == customer.userId }
+    }
+    val chainSummary = remember(customer.referralCode, allUsers, masterSettings.chainMembersPerLevel) {
+        val code = customer.referralCode.trim().uppercase()
+        if (code.isBlank() || allUsers.isEmpty()) {
+            listOf(0, 0, 0, 0, 0)
+        } else {
+            val l1 = allUsers.filter { it.referredByCode?.trim()?.uppercase() == code }
+            val l1Codes = l1.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+            val l2 = if (l1Codes.isNotEmpty()) allUsers.filter {
+                val p = it.referredByCode?.trim()?.uppercase().orEmpty()
+                p in l1Codes && it.referralCode.trim().uppercase() != code
+            } else emptyList()
+            val l2Codes = l2.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+            val l3 = if (l2Codes.isNotEmpty()) allUsers.filter {
+                val p = it.referredByCode?.trim()?.uppercase().orEmpty()
+                val c = it.referralCode.trim().uppercase()
+                p in l2Codes && c != code && c !in l1Codes
+            } else emptyList()
+            val l3Codes = l3.map { it.referralCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+            val l4 = if (l3Codes.isNotEmpty()) allUsers.filter {
+                val p = it.referredByCode?.trim()?.uppercase().orEmpty()
+                val c = it.referralCode.trim().uppercase()
+                p in l3Codes && c != code && c !in l1Codes && c !in l2Codes
+            } else emptyList()
+            val allDownline = (l1 + l2 + l3 + l4).distinctBy { it.userId }
+            val activeDownline = allDownline.count { it.totalDepositedUsd >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT }
+            listOf(l1.size, l2.size, l3.size, l4.size, activeDownline)
+        }
+    }
+    val l4Target = masterSettings.chainLevelTarget(4)
+    val activeChainCount = chainSummary[4]
+    val completedChainLevels = masterSettings.completedChainLevels(activeChainCount)
+    val salaryEligible = completedChainLevels >= 4
+    val paidSalaryMonths = remember(customerTxs) {
+        customerTxs.count { it.txType == "REWARD" && it.counterpartyAddress.trim().uppercase().startsWith("CHAIN_MONTHLY_SALARY_") }
     }
     val depositTxs = remember(customerTxs) { customerTxs.filter { it.txType == "DEPOSIT" } }
     val withdrawTxs = remember(customerTxs) { customerTxs.filter { it.txType == "WITHDRAW" } }
@@ -276,6 +314,31 @@ fun AdminCustomerLedgerSheet(
                     LedgerMetaRow("Referral Code", "${customer.referralCode} (Invited: ${customer.invitedCount})")
                     if (!customer.referredByCode.isNullOrBlank()) {
                         LedgerMetaRow("Referred By", customer.referredByCode)
+                    }
+                    LedgerMetaRow(
+                        "Chain Matrix (4/16/64/256)",
+                        "$completedChainLevels/4 Done • $activeChainCount/$l4Target Active (L1:${chainSummary[0]} L2:${chainSummary[1]} L3:${chainSummary[2]} L4:${chainSummary[3]})"
+                    )
+                    LedgerMetaRow(
+                        "Level 4 Salary ($${"%.0f".format(masterSettings.chainMonthlySalaryUsdt)}/mo)",
+                        if (salaryEligible) "UNLOCKED (Level 4) • $paidSalaryMonths month(s) paid" else "Level 4 Only (${(l4Target - activeChainCount).coerceAtLeast(0)} more active needed)"
+                    )
+                    if (salaryEligible) {
+                        Button(
+                            onClick = { onPayChainMonthlySalary(customer.userId) },
+                            colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp)
+                                .testTag("admin_pay_monthly_salary_button")
+                        ) {
+                            Text(
+                                text = "Pay Level 4 +$${"%.0f".format(masterSettings.chainMonthlySalaryUsdt)} Salary (Month #${paidSalaryMonths + 1})",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                     LedgerMetaRow("Wallet", "${customer.walletAddress.take(14)}... (${customer.connectedProvider})")
                     LedgerMetaRow("Main Wallet (Trade / P2P)", "${"%,.2f".format(usdtBalance)} USDT (Not directly withdrawable)")

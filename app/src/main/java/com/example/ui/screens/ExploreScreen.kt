@@ -186,6 +186,21 @@ fun ExploreScreen(
 
     val topSlides = remember(announcements, platformConfig, featuredNft, profile?.referralCode) {
         buildList {
+            // 0. Official 100% Real Platform & Upcoming Own Blockchain Slide
+            add(
+                LunaTopSlide(
+                    id = "official_real_blockchain_slide",
+                    badge = "100% REAL OFFICIAL PLATFORM",
+                    title = "Own Official Blockchain Launching Soon",
+                    subtitle = "100% रियल NFT प्लेटफॉर्म • फेक प्रोजेक्ट्स से सावधान रहें — जल्द ही हमारी खुद की ब्लॉकचेन लॉन्च होने वाली है!",
+                    ctaLabel = "Verified",
+                    accent = AcidMint,
+                    icon = Icons.Rounded.Verified,
+                    imageRes = R.drawable.img_hero_nebula,
+                    onClick = { showNoticeBoardSheet = true }
+                )
+            )
+
             // 1. Live Admin Notice / Announcement slides (or default LunaNFT Notice)
             if (announcements.isNotEmpty()) {
                 announcements.take(3).forEachIndexed { idx, ann ->
@@ -380,6 +395,108 @@ fun ExploreScreen(
         // Top Auto-Scrolling Banner Slider (Announcements, Referrals, New NFTs, USDT Payment)
         item(span = { GridItemSpan(maxLineSpan) }) {
             LunaTopBannerSlider(slides = topSlides)
+        }
+
+        // Official 100% Real Platform Authenticity, Anti-Fake Warning & Upcoming Own Blockchain Banner
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Surface(
+                color = ObsidianCard,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.2.dp,
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(AcidMint.copy(alpha = 0.75f), NeonCyan.copy(alpha = 0.75f), AmberGold.copy(alpha = 0.75f))
+                        ),
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                    .testTag("official_authenticity_trust_card")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    AcidMint.copy(alpha = 0.11f),
+                                    ObsidianCard,
+                                    AmberGold.copy(alpha = 0.08f)
+                                )
+                            )
+                        )
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Verified,
+                                contentDescription = "100% Real Official Platform",
+                                tint = AcidMint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "100% REAL OFFICIAL PLATFORM",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AcidMint,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Surface(
+                            color = NeonCyan.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.border(1.dp, NeonCyan.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "OWN BLOCKCHAIN SOON",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = NeonCyan,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = "यह NFT मार्केट का 100% रियल और ऑफिशियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आगे भी आते रहेंगे — कृपया फेक ऐप्स व फेक लिंक्स से सावधान रहें।",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Medium
+                    )
+
+                    Surface(
+                        color = AmberGold.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, AmberGold.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                    ) {
+                        Text(
+                            text = "🚀 जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है! • Beware of fake copycat projects — stay safe on the official LunaNFT app & website.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberGold,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+            }
         }
 
         // Quick Actions Bar (Reserve, Vaults, History, Market, Profile)

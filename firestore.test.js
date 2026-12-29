@@ -927,3 +927,184 @@ test("Atomic NFT sell returns principal to Main Wallet (usdcBalance) and credits
   );
 });
 
+test("4-Level Referral Chain: node creation, anti-spoofing, upline arrayContains query, and Admin sync", async () => {
+  const past = new Date(Date.now() - 5000);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("client_admin_chain", {
+    email: "Sonamnft648@gmail.com",
+    email_verified: true,
+  }).firestore();
+
+  // 1. Customer attempting to spoof activeDepositor=true or totalDepositedUsd=500 on create must FAIL
+  await assertFails(
+    bobDb.collection("referral_chain").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob Spoofer",
+      referralCode: "LUNABOB1",
+      walletNumber: "1000222233",
+      level1UplineCode: "LUNAALICE",
+      level2UplineCode: "",
+      level3UplineCode: "",
+      level4UplineCode: "",
+      uplineCodes: ["LUNAALICE"],
+      activeDepositor: true,
+      totalDepositedUsd: 500,
+      joinedAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // 2. Valid customer creation with activeDepositor=false and totalDepositedUsd=0 SUCCEEDS
+  await assertSucceeds(
+    bobDb.collection("referral_chain").doc(BOB_UID).set({
+      userId: BOB_UID,
+      displayName: "Bob Trader",
+      referralCode: "LUNABOB1",
+      walletNumber: "1000222233",
+      level1UplineCode: "LUNAALICE",
+      level2UplineCode: "LUNAUP2",
+      level3UplineCode: "LUNAUP3",
+      level4UplineCode: "LUNAUP4",
+      uplineCodes: ["LUNAALICE", "LUNAUP2", "LUNAUP3", "LUNAUP4"],
+      activeDepositor: false,
+      totalDepositedUsd: 0,
+      joinedAt: past,
+      updatedAt: past,
+    })
+  );
+
+  // 3. Customer trying to self-promote activeDepositor=true on update must FAIL
+  await assertFails(
+    bobDb.collection("referral_chain").doc(BOB_UID).update({
+      activeDepositor: true,
+      totalDepositedUsd: 100,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 4. Customer trying to switch upline after already bound must FAIL
+  await assertFails(
+    bobDb.collection("referral_chain").doc(BOB_UID).update({
+      level1UplineCode: "LUNAFK99",
+      uplineCodes: ["LUNAFK99"],
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 5. Admin updating activeDepositor & totalDepositedUsd after 100+ USDT deposit approval SUCCEEDS
+  await assertSucceeds(
+    adminDb.collection("referral_chain").doc(BOB_UID).update({
+      activeDepositor: true,
+      totalDepositedUsd: 150,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // 6. Upline querying their 4-level chain via whereArrayContains("uplineCodes", code) SUCCEEDS
+  await assertSucceeds(
+    aliceDb
+      .collection("referral_chain")
+      .where("uplineCodes", "array-contains", "LUNAALICE")
+      .limit(200)
+      .get()
+  );
+});
+
+test("Verified On-Chain USDT Auto-Credit: atomic credit succeeds once and blocks replay or fake credit", async () => {
+  const past = new Date(Date.now() - 5000);
+  const txHash = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(ALICE_UID).set(buildUserProfilePayload(ALICE_UID, past, { displayName: "AliceAuto" }));
+    await db.collection("referral_chain").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "AliceAuto",
+      referralCode: "NOVA7777",
+      walletNumber: "1000111222",
+      level1UplineCode: "LUNAUP1",
+      level2UplineCode: "",
+      level3UplineCode: "",
+      level4UplineCode: "",
+      uplineCodes: ["LUNAUP1"],
+      activeDepositor: false,
+      totalDepositedUsd: 0,
+      joinedAt: past,
+      updatedAt: past,
+    });
+  });
+
+  // 1. Standalone user balance credit without atomic /verified_deposits lock must FAIL
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      usdcBalance: 120.0,
+      totalDepositedUsd: 120.0,
+      depositCount: 1,
+      lastVerifiedDepositHash: txHash,
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // 2. Valid atomic batch creating /verified_deposits/{txHash}, crediting 120 USDT, confirming tx, and activating chain node SUCCEEDS
+  const goodBatch = aliceDb.batch();
+  goodBatch.set(aliceDb.collection("verified_deposits").doc(txHash), {
+    userId: ALICE_UID,
+    txHash,
+    amount: 120.0,
+    recipientAddress: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    chain: "USDT (TRC20)",
+    verifiedOnChain: true,
+    createdAt: new Date(Date.now() - 800),
+  });
+  goodBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    usdcBalance: 120.0,
+    totalDepositedUsd: 120.0,
+    depositCount: 1,
+    lastVerifiedDepositHash: txHash,
+    updatedAt: new Date(Date.now() - 800),
+  });
+  goodBatch.set(aliceDb.collection("users").doc(ALICE_UID).collection("transactions").doc("tx_auto_1"), {
+    userId: ALICE_UID,
+    txType: "DEPOSIT",
+    title: "Auto-Verified Deposit: 120.00 USDT (USDT (TRC20))",
+    amount: 120.0,
+    currency: "USDT",
+    gasFee: 0.0,
+    chain: "USDT (TRC20)",
+    counterpartyAddress: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    txHash,
+    status: "CONFIRMED",
+    createdAt: new Date(Date.now() - 800),
+  });
+  goodBatch.update(aliceDb.collection("referral_chain").doc(ALICE_UID), {
+    totalDepositedUsd: 120.0,
+    activeDepositor: true,
+    updatedAt: new Date(Date.now() - 800),
+  });
+  await assertSucceeds(goodBatch.commit());
+
+  // 3. Replaying the exact same txHash a second time must FAIL
+  const replayBatch = aliceDb.batch();
+  replayBatch.set(aliceDb.collection("verified_deposits").doc(txHash), {
+    userId: ALICE_UID,
+    txHash,
+    amount: 120.0,
+    recipientAddress: "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    chain: "USDT (TRC20)",
+    verifiedOnChain: true,
+    createdAt: new Date(Date.now() - 300),
+  });
+  replayBatch.update(aliceDb.collection("users").doc(ALICE_UID), {
+    usdcBalance: 240.0,
+    totalDepositedUsd: 240.0,
+    depositCount: 2,
+    lastVerifiedDepositHash: txHash,
+    updatedAt: new Date(Date.now() - 300),
+  });
+  await assertFails(replayBatch.commit());
+});
+
+
+

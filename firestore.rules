@@ -79,6 +79,7 @@ service cloud.firestore {
         d.get('lastWithdrawalDay', 0) >= 0 &&
         d.get('lastWithdrawalAtMillis', 0) >= 0 &&
         (!('lastSoldNftId' in d) || (d.lastSoldNftId is string && d.lastSoldNftId.size() <= 128)) &&
+        (!('lastVerifiedDepositHash' in d) || (d.lastVerifiedDepositHash is string && d.lastVerifiedDepositHash.size() <= 100)) &&
         d.createdAt is timestamp && d.createdAt <= request.time &&
         d.updatedAt is timestamp && d.updatedAt <= request.time;
     }
@@ -119,6 +120,31 @@ service cloud.firestore {
         inc.usdcBalance <= ext.usdcBalance + get(/databases/$(database)/documents/nfts/$(inc.lastSoldNftId)).data.priceCrypto + 0.0001;
     }
 
+    // Atomic on-chain verified deposit guard: customer usdcBalance + totalDepositedUsd + depositCount
+    // can ONLY increase inside an atomic batch that creates a brand-new /verified_deposits/{txHash}
+    // anti-replay lock doc matching the exact credited amount.
+    function isMatchingVerifiedDeposit(inc, ext, dep) {
+      return dep.userId == request.auth.uid &&
+        dep.verifiedOnChain == true &&
+        inc.usdcBalance <= ext.usdcBalance + dep.amount + 0.0001 &&
+        inc.get('totalDepositedUsd', 0) <= ext.get('totalDepositedUsd', 0) + dep.amount + 0.0001 &&
+        inc.get('depositCount', 0) <= ext.get('depositCount', 0) + 1;
+    }
+
+    function isValidVerifiedDepositCredit(inc, ext) {
+      return 'lastVerifiedDepositHash' in inc &&
+        inc.lastVerifiedDepositHash is string &&
+        inc.lastVerifiedDepositHash != ext.get('lastVerifiedDepositHash', '') &&
+        inc.lastVerifiedDepositHash.matches('^[0-9a-f]{64}$') &&
+        !exists(/databases/$(database)/documents/verified_deposits/$(inc.lastVerifiedDepositHash)) &&
+        existsAfter(/databases/$(database)/documents/verified_deposits/$(inc.lastVerifiedDepositHash)) &&
+        isMatchingVerifiedDeposit(
+          inc,
+          ext,
+          getAfter(/databases/$(database)/documents/verified_deposits/$(inc.lastVerifiedDepositHash)).data
+        );
+    }
+
     // Strict owner update guard: customers can NEVER self-credit wallet balances, deposit counters, or alter referral codes
     function isValidCustomerUserUpdate(inc, ext) {
       let prevRef = ext.get('referredByCode', '');
@@ -128,18 +154,21 @@ service cloud.firestore {
       let prevWdCount = ext.get('withdrawalCount', 0);
       let nextWdCount = inc.get('withdrawalCount', 0);
       let isFirstRef = prevRef == '' && nextRef != '' && nextRef != ext.referralCode;
+      let depUnchanged = inc.get('totalDepositedUsd', 0) == ext.get('totalDepositedUsd', 0) &&
+        inc.get('depositCount', 0) == ext.get('depositCount', 0);
       return inc.referralCode == ext.referralCode &&
         (ext.get('walletNumber', '') == '' || inc.get('walletNumber', '') == ext.get('walletNumber', '')) &&
         inc.invitedCount == ext.invitedCount &&
         inc.activeTradersCount == ext.activeTradersCount &&
-        inc.get('totalDepositedUsd', 0) == ext.get('totalDepositedUsd', 0) &&
-        inc.get('depositCount', 0) == ext.get('depositCount', 0) &&
         matchesAuthEmailIfPresent(inc) &&
         inc.ethBalance <= ext.ethBalance &&
         inc.maticBalance <= ext.maticBalance &&
         inc.bnbBalance <= ext.bnbBalance &&
         inc.solBalance <= ext.solBalance &&
-        (inc.usdcBalance <= ext.usdcBalance || isValidNftSaleUsdcReturn(inc, ext)) &&
+        (
+          (depUnchanged && (inc.usdcBalance <= ext.usdcBalance || isValidNftSaleUsdcReturn(inc, ext))) ||
+          isValidVerifiedDepositCredit(inc, ext)
+        ) &&
         (prevRef == '' || nextRef == prevRef) &&
         nextRef != ext.referralCode &&
         (nextRefEarn <= prevRefEarn || (isFirstRef && nextRefEarn <= prevRefEarn + 100)) &&
@@ -256,6 +285,33 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidReferralChainNode(d) {
+      return d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128 &&
+        d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 60 &&
+        d.referralCode is string && d.referralCode.size() >= 4 && d.referralCode.size() <= 24 &&
+        d.walletNumber is string && d.walletNumber.size() <= 20 &&
+        d.level1UplineCode is string && d.level1UplineCode.size() <= 24 &&
+        d.level2UplineCode is string && d.level2UplineCode.size() <= 24 &&
+        d.level3UplineCode is string && d.level3UplineCode.size() <= 24 &&
+        d.level4UplineCode is string && d.level4UplineCode.size() <= 24 &&
+        d.uplineCodes is list && d.uplineCodes.size() <= 4 &&
+        (d.uplineCodes.size() == 0 || d.uplineCodes[0] is string) &&
+        d.activeDepositor is bool &&
+        d.totalDepositedUsd is number && d.totalDepositedUsd >= 0 && d.totalDepositedUsd <= 100000000 &&
+        d.joinedAt is timestamp && d.joinedAt <= request.time &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time;
+    }
+
+    function isValidVerifiedDeposit(d) {
+      return d.userId is string && d.userId.size() >= 1 && d.userId.size() <= 128 &&
+        d.txHash is string && d.txHash.matches('^[0-9a-f]{64}$') &&
+        d.amount is number && d.amount > 0 && d.amount <= 50000 &&
+        d.recipientAddress is string && d.recipientAddress.size() >= 16 && d.recipientAddress.size() <= 100 &&
+        d.chain is string && d.chain.size() >= 1 && d.chain.size() <= 32 &&
+        d.verifiedOnChain == true &&
+        d.createdAt is timestamp && d.createdAt <= request.time;
+    }
+
     // --- Collection Rules ---
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
@@ -292,13 +348,17 @@ service cloud.firestore {
         (isValidInitialUserProfile(request.resource.data) || isAdmin());
 
       allow update: if isValidId(userId) &&
+        isOwner(userId) &&
         request.resource.data.userId == resource.data.userId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         isValidUserProfile(request.resource.data) &&
-        (
-          (isOwner(userId) && isValidCustomerUserUpdate(request.resource.data, resource.data)) ||
-          (isAdmin() && isValidAdminUserUpdate(request.resource.data, resource.data))
-        );
+        isValidCustomerUserUpdate(request.resource.data, resource.data);
+
+      allow update: if isValidId(userId) &&
+        isAdmin() &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidUserProfile(request.resource.data);
 
       // Only Admin can delete user records; prevents customers from erasing audit history
       allow delete: if isValidId(userId) && isAdmin();
@@ -309,8 +369,14 @@ service cloud.firestore {
         allow create: if isValidId(txId) &&
           ((isOwner(userId) && incoming().userId == request.auth.uid) ||
            (isAdmin() && incoming().userId == userId)) &&
-          // Customers can ONLY submit DEPOSIT, WITHDRAW, and P2P Internal Transfer as PENDING; Admin verifies & approves
-          (incoming().txType != 'DEPOSIT' || incoming().status == 'PENDING' || isAdmin()) &&
+          // Customers can submit DEPOSIT as PENDING, or CONFIRMED ONLY when paired atomically with a brand-new /verified_deposits/{txHash}
+          (incoming().txType != 'DEPOSIT' || incoming().status == 'PENDING' || isAdmin() ||
+            (incoming().status == 'CONFIRMED' &&
+             incoming().txHash.matches('^[0-9a-f]{64}$') &&
+             !exists(/databases/$(database)/documents/verified_deposits/$(incoming().txHash)) &&
+             existsAfter(/databases/$(database)/documents/verified_deposits/$(incoming().txHash)) &&
+             getAfter(/databases/$(database)/documents/verified_deposits/$(incoming().txHash)).data.userId == request.auth.uid &&
+             incoming().amount == getAfter(/databases/$(database)/documents/verified_deposits/$(incoming().txHash)).data.amount)) &&
           (incoming().txType != 'WITHDRAW' || incoming().status == 'PENDING' || isAdmin()) &&
           (incoming().txType != 'SEND' || incoming().chain != 'Internal Transfer' || incoming().status == 'PENDING' || isAdmin()) &&
           incoming().keys().hasAll([
@@ -500,6 +566,67 @@ service cloud.firestore {
         incoming().keys().hasOnly(['payloadJson', 'updatedAt']) &&
         isValidAdminControl(incoming());
       allow delete: if isValidId(controlId) && isAdmin();
+    }
+
+    match /referral_chain/{memberId} {
+      allow get, list: if isSignedIn();
+      allow create: if isValidId(memberId) &&
+        ((isOwner(memberId) && incoming().userId == request.auth.uid && incoming().activeDepositor == false && incoming().totalDepositedUsd == 0) || isAdmin()) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'referralCode', 'walletNumber',
+          'level1UplineCode', 'level2UplineCode', 'level3UplineCode', 'level4UplineCode',
+          'uplineCodes', 'activeDepositor', 'totalDepositedUsd', 'joinedAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'referralCode', 'walletNumber',
+          'level1UplineCode', 'level2UplineCode', 'level3UplineCode', 'level4UplineCode',
+          'uplineCodes', 'activeDepositor', 'totalDepositedUsd', 'joinedAt', 'updatedAt'
+        ]) &&
+        isValidReferralChainNode(incoming());
+      allow update: if isValidId(memberId) &&
+        incoming().userId == existing().userId &&
+        incoming().referralCode == existing().referralCode &&
+        incoming().joinedAt == existing().joinedAt &&
+        isValidReferralChainNode(incoming()) &&
+        (
+          isAdmin() ||
+          (
+            isOwner(memberId) &&
+            (
+              (incoming().activeDepositor == existing().activeDepositor &&
+               incoming().totalDepositedUsd == existing().totalDepositedUsd &&
+               incoming().diff(existing()).affectedKeys().hasOnly([
+                 'displayName', 'walletNumber', 'level1UplineCode', 'level2UplineCode',
+                 'level3UplineCode', 'level4UplineCode', 'uplineCodes', 'updatedAt'
+               ])) ||
+              (existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+               incoming().totalDepositedUsd == getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.totalDepositedUsd &&
+               incoming().activeDepositor == (incoming().totalDepositedUsd >= 100) &&
+               incoming().diff(existing()).affectedKeys().hasOnly([
+                 'totalDepositedUsd', 'activeDepositor', 'updatedAt'
+               ]))
+            ) &&
+            (existing().level1UplineCode == '' || incoming().level1UplineCode == existing().level1UplineCode)
+          )
+        );
+      allow delete: if isValidId(memberId) && isAdmin();
+    }
+
+    match /verified_deposits/{txHash} {
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+        txHash.matches('^[0-9a-f]{64}$') &&
+        incoming().userId == request.auth.uid &&
+        incoming().txHash == txHash &&
+        incoming().keys().hasAll([
+          'userId', 'txHash', 'amount', 'recipientAddress', 'chain', 'verifiedOnChain', 'createdAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'txHash', 'amount', 'recipientAddress', 'chain', 'verifiedOnChain', 'createdAt'
+        ]) &&
+        isValidVerifiedDeposit(incoming());
+      allow update, delete: if false;
     }
 
     match /{path=**}/transactions/{txId} {

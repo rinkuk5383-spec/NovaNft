@@ -76,6 +76,13 @@ fun AdminAppControlTab(
     var withdrawFeeInput by remember(settings) { mutableStateOf("%.1f".format(settings.withdrawalFeePercent)) }
     var refWelcomeInput by remember(settings) { mutableStateOf("%.0f".format(settings.referralWelcomeBonusUsdt)) }
     var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
+    var chainL2Input by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel2BonusUsdt)) }
+    var chainL3Input by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel3BonusUsdt)) }
+    var chainMembersPerLevelInput by remember(settings) { mutableStateOf(settings.chainMembersPerLevel.toString()) }
+    var chainLevelBonusInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevelCompletionBonusUsdt)) }
+    var chainLevel2RewardInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel2RewardUsdt)) }
+    var chainLevel3RewardInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel3RewardUsdt)) }
+    var chainMonthlySalaryInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainMonthlySalaryUsdt)) }
     var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
     var reserve24hProfitInput by remember(settings) { mutableStateOf("%.1f".format(settings.reserve24hSellProfitPercent)) }
     var stake30dDailyInput by remember(settings) { mutableStateOf("%.1f".format(settings.stake30dDailyYieldPercent)) }
@@ -301,6 +308,30 @@ fun AdminAppControlTab(
                         draft = draft.copy(referralsEnabled = it)
                         onUpdateSettings(draft)
                     }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "4-Level Chain & Level 4 Salary",
+                        subtitle = "L1(${draft.chainLevelTarget(1)})=$${"%.0f".format(draft.chainLevelCompletionBonusUsdt)} • L2(${draft.chainLevelTarget(2)})=$${"%.0f".format(draft.chainLevel2RewardUsdt)} • L3(${draft.chainLevelTarget(3)})=$${"%.0f".format(draft.chainLevel3RewardUsdt)} • L4(${draft.chainLevelTarget(4)})=$${"%.0f".format(draft.chainMonthlySalaryUsdt)}/mo",
+                        checked = draft.chainSystemEnabled,
+                        accent = NeonCyan,
+                        testTag = "admin_switch_chain_system"
+                    ) {
+                        draft = draft.copy(chainSystemEnabled = it)
+                        onUpdateSettings(draft)
+                    }
+                    HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
+
+                    MasterSwitchRow(
+                        title = "Auto-Credit On-Chain Deposits",
+                        subtitle = "Verify customer USDT TxID on blockchain & auto-credit exact amount to wallet",
+                        checked = draft.autoCreditVerifiedDeposits,
+                        accent = AcidMint,
+                        testTag = "admin_switch_auto_credit_deposits"
+                    ) {
+                        draft = draft.copy(autoCreditVerifiedDeposits = it)
+                        onUpdateSettings(draft)
+                    }
                 }
             }
         }
@@ -356,6 +387,82 @@ fun AdminAppControlTab(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = chainMembersPerLevelInput,
+                            onValueChange = { chainMembersPerLevelInput = it.filter { ch -> ch.isDigit() }.take(2) },
+                            label = { Text("Matrix Base (4x)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_members_per_level_input")
+                        )
+                        OutlinedTextField(
+                            value = chainLevelBonusInput,
+                            onValueChange = { chainLevelBonusInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("L1 (4) Bonus ($)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_level_bonus_input")
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = chainLevel2RewardInput,
+                            onValueChange = { chainLevel2RewardInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("L2 (16) Bonus ($)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_level2_reward_input")
+                        )
+                        OutlinedTextField(
+                            value = chainLevel3RewardInput,
+                            onValueChange = { chainLevel3RewardInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("L3 (64) Bonus ($)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_level3_reward_input")
+                        )
+                    }
+                    OutlinedTextField(
+                        value = chainMonthlySalaryInput,
+                        onValueChange = { chainMonthlySalaryInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Level 4 Only (256) Monthly Salary ($ / Month)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("admin_chain_monthly_salary_input")
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = chainL2Input,
+                            onValueChange = { chainL2Input = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("L2 Chain Bonus ($)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_l2_input")
+                        )
+                        OutlinedTextField(
+                            value = chainL3Input,
+                            onValueChange = { chainL3Input = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("L3 Chain Bonus ($)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_chain_l3_input")
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -656,6 +763,13 @@ fun AdminAppControlTab(
                         withdrawalFeePercent = (withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeePercent).coerceIn(0.0, 50.0),
                         referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
+                        chainLevel2BonusUsdt = chainL2Input.toDoubleOrNull() ?: draft.chainLevel2BonusUsdt,
+                        chainLevel3BonusUsdt = chainL3Input.toDoubleOrNull() ?: draft.chainLevel3BonusUsdt,
+                        chainMembersPerLevel = (chainMembersPerLevelInput.toIntOrNull() ?: draft.chainMembersPerLevel).coerceIn(2, 10),
+                        chainLevelCompletionBonusUsdt = chainLevelBonusInput.toDoubleOrNull() ?: draft.chainLevelCompletionBonusUsdt,
+                        chainLevel2RewardUsdt = chainLevel2RewardInput.toDoubleOrNull() ?: draft.chainLevel2RewardUsdt,
+                        chainLevel3RewardUsdt = chainLevel3RewardInput.toDoubleOrNull() ?: draft.chainLevel3RewardUsdt,
+                        chainMonthlySalaryUsdt = chainMonthlySalaryInput.toDoubleOrNull() ?: draft.chainMonthlySalaryUsdt,
                         referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
                         reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
                         stake30dDailyYieldPercent = stake30dDailyInput.toDoubleOrNull() ?: draft.stake30dDailyYieldPercent,

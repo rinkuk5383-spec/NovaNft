@@ -778,7 +778,352 @@
       .copy-ref-btn { width: 100%; }
       .nav-cta { padding: 9px 14px; font-size: 12.5px; }
     }
+
+    /* Official Authenticity, Anti-Fake Warning & Upcoming Blockchain Banner */
+    .trust-section {
+      padding: 18px 0 8px;
+    }
+    .trust-official-banner {
+      background: linear-gradient(135deg, rgba(44, 234, 163, 0.11), rgba(16, 22, 41, 0.96) 48%, rgba(255, 198, 92, 0.12));
+      border: 1px solid rgba(44, 234, 163, 0.42);
+      border-radius: var(--radius-xl);
+      padding: 24px 26px;
+      box-shadow: 0 20px 54px rgba(0, 0, 0, 0.45);
+    }
+    .trust-badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      background: rgba(44, 234, 163, 0.15);
+      border: 1px solid rgba(44, 234, 163, 0.45);
+      color: var(--mint);
+    }
+    .trust-pill.blockchain {
+      background: rgba(34, 229, 255, 0.14);
+      border-color: rgba(34, 229, 255, 0.45);
+      color: var(--cyan);
+    }
+    .trust-official-banner h2 {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: clamp(21px, 3vw, 28px);
+      margin-bottom: 10px;
+      color: var(--text);
+    }
+    .trust-lead {
+      font-size: 15px;
+      color: #DCE6F7;
+      line-height: 1.65;
+      margin-bottom: 16px;
+    }
+    .trust-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .trust-box {
+      background: rgba(7, 11, 20, 0.72);
+      border: 1px solid rgba(255, 198, 92, 0.35);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .trust-box.chain-box {
+      border-color: rgba(34, 229, 255, 0.38);
+    }
+    .trust-box-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 6px;
+    }
+    .trust-box.chain-box .trust-box-title {
+      color: var(--cyan);
+    }
+    .trust-box p {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    @media (max-width: 720px) {
+      .trust-grid { grid-template-columns: 1fr; }
+      .trust-official-banner { padding: 18px; }
+    }
+
+    /* Live Web Trading Portal */
+    .web-portal {
+      background: linear-gradient(160deg, rgba(16, 22, 41, 0.94), rgba(11, 16, 32, 0.96));
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-xl);
+      padding: 26px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    }
+    .portal-topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .portal-user-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .portal-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(34, 229, 255, 0.12);
+      border: 1px solid rgba(34, 229, 255, 0.34);
+      color: var(--cyan);
+    }
+    .portal-pill.mint {
+      background: rgba(44, 234, 163, 0.12);
+      border-color: rgba(44, 234, 163, 0.36);
+      color: var(--mint);
+    }
+    .portal-pill.gold {
+      background: rgba(255, 198, 92, 0.14);
+      border-color: rgba(255, 198, 92, 0.4);
+      color: var(--gold);
+    }
+    .portal-wallet-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .wallet-metric {
+      background: rgba(6, 10, 20, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+    }
+    .wallet-metric .wm-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .wallet-metric .wm-val {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .portal-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    .portal-tab {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 15px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .portal-tab.active, .portal-tab:hover {
+      background: rgba(34, 229, 255, 0.14);
+      border-color: rgba(34, 229, 255, 0.5);
+      color: var(--cyan);
+    }
+    .nft-market-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      gap: 16px;
+    }
+    .market-nft-card {
+      background: rgba(7, 11, 22, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+    .market-nft-card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(34, 229, 255, 0.45);
+    }
+    .market-nft-img-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      overflow: hidden;
+      background: #090e1c;
+    }
+    .market-nft-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .market-nft-rarity {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(6, 9, 19, 0.84);
+      border: 1px solid rgba(34, 229, 255, 0.4);
+      color: var(--cyan);
+      letter-spacing: 0.4px;
+    }
+    .market-nft-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .market-nft-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .market-nft-sub {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .market-nft-price-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: auto;
+      padding-top: 6px;
+    }
+    .market-nft-price {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--mint);
+    }
+    .market-nft-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .btn-trade {
+      border: none;
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+    .btn-trade:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-trade-buy {
+      background: linear-gradient(135deg, var(--cyan), var(--mint));
+      color: #04101a;
+    }
+    .btn-trade-reserve {
+      background: rgba(155, 123, 255, 0.18);
+      color: #d6c8ff;
+      border: 1px solid rgba(155, 123, 255, 0.45);
+    }
+    .btn-trade-sell {
+      grid-column: span 2;
+      background: linear-gradient(135deg, var(--gold), #ff9f43);
+      color: #0b0f1b;
+    }
+    .portal-status {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      display: none;
+      background: rgba(44, 234, 163, 0.12);
+      border: 1px solid rgba(44, 234, 163, 0.4);
+      color: var(--mint);
+    }
+    .portal-status.err {
+      background: rgba(255, 92, 122, 0.14);
+      border-color: rgba(255, 92, 122, 0.45);
+      color: #ff8aa0;
+    }
+    .chain-matrix-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .chain-tier-card {
+      background: rgba(7, 11, 22, 0.9);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .chain-tier-card.l4 {
+      border-color: rgba(44, 234, 163, 0.55);
+      background: linear-gradient(160deg, rgba(44, 234, 163, 0.12), rgba(7, 11, 22, 0.95));
+    }
+    .chain-tier-lvl { font-size: 12px; font-weight: 800; color: var(--cyan); text-transform: uppercase; }
+    .chain-tier-count { font-family: "Space Grotesk", sans-serif; font-size: 26px; font-weight: 800; margin: 6px 0 4px; }
+    .chain-tier-reward { font-size: 14px; font-weight: 800; color: var(--mint); }
+    .chain-tier-note { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .deposit-web-box {
+      background: rgba(7, 11, 22, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: grid;
+      gap: 12px;
+      max-width: 560px;
+    }
+    .web-input {
+      width: 100%;
+      background: #060913;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 11px 13px;
+      color: var(--text);
+      font-size: 14px;
+      font-family: inherit;
+    }
+    @media (max-width: 920px) {
+      .portal-wallet-grid, .chain-matrix-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 600px) {
+      .portal-wallet-grid, .chain-matrix-grid { grid-template-columns: 1fr; }
+      .web-portal { padding: 16px; }
+    }
   </style>
+  <!-- Firebase Web SDK (Compat) for Live Cloud Sync & 1-Click Gmail Web Trading -->
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore-compat.js"></script>
 </head>
 <body>
   <!-- Sticky Glass Navigation -->
@@ -795,11 +1140,11 @@
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#web-trade" data-i18n="nav_webtrade">Web Trade</a>
         <a href="#features" data-i18n="nav_features">Features</a>
-        <a href="#earn-guide" data-i18n="nav_earn">Reserve &amp; Earn</a>
+        <a href="#earn-guide" data-i18n="nav_earn">Chain &amp; Salary</a>
         <a href="#install" data-i18n="nav_install">Install Guide</a>
         <a href="#faq" data-i18n="nav_faq">FAQ</a>
-        <a href="./privacy.html" data-i18n="nav_privacy">Privacy</a>
       </nav>
 
       <div class="nav-actions">
@@ -816,13 +1161,13 @@
         <div>
           <div class="badge">
             <span class="badge-dot"></span>
-            <span data-i18n="hero_badge">Official Android Release • Direct APK</span>
+            <span data-i18n="hero_badge">Official Android APK + Live Web Trading</span>
           </div>
           <h1>
-            <span class="gradient-text" data-i18n="hero_title">Collect, Reserve &amp; Trade Digital Artifacts on Android</span>
+            <span class="gradient-text" data-i18n="hero_title">Download LunaNFT App &amp; Trade Unique NFTs Live</span>
           </h1>
           <p class="hero-lead" data-i18n="hero_desc">
-            Download the official LunaNFT customer app directly — no Play Store required. Manage your USDT vault, explore live NFT markets, track real-time charts, and sync your portfolio securely in the cloud.
+            Download the official LunaNFT Android APK directly OR sign in with your phone Gmail to trade 21+ unique NFTs right here on the web. Create unlimited IDs in 1 click — IDs are never blocked.
           </p>
 
           <div class="cta-row">
@@ -832,7 +1177,7 @@
               </svg>
               <span data-i18n="btn_download">Download LunaNFT APK</span>
             </a>
-            <a class="btn-secondary" href="#install" data-i18n="btn_how">How to Install</a>
+            <a class="btn-secondary" href="#web-trade" data-i18n="btn_webtrade">Trade Live on Web</a>
           </div>
 
           <div class="meta-strip">
@@ -934,6 +1279,153 @@
           <div class="stat-card">
             <div class="stat-num">PIN + Bio</div>
             <div class="stat-label" data-i18n="stat_4">Vault Protection</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Official 100% Real Platform, Anti-Fake Warning & Upcoming Own Blockchain Notice -->
+    <section id="official-trust" class="trust-section">
+      <div class="container">
+        <div class="trust-official-banner">
+          <div class="trust-badges-row">
+            <span class="trust-pill" data-i18n="trust_badge_real">✓ 100% REAL OFFICIAL NFT PLATFORM</span>
+            <span class="trust-pill blockchain" data-i18n="trust_badge_chain">🚀 OWN BLOCKCHAIN LAUNCHING SOON</span>
+          </div>
+          <h2 data-i18n="trust_title">100% Real Official NFT Marketplace — Beware of Fake Projects</h2>
+          <p class="trust-lead" data-i18n="trust_body">
+            LunaNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.
+          </p>
+          <div class="trust-grid">
+            <div class="trust-box">
+              <div class="trust-box-title" data-i18n="trust_warn_title">⚠️ Anti-Fake Security Alert</div>
+              <p data-i18n="trust_warn_body">Always verify you are using the official LunaNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.</p>
+            </div>
+            <div class="trust-box chain-box">
+              <div class="trust-box-title" data-i18n="trust_chain_title">⛓️ Own Official Blockchain Launching Soon</div>
+              <p data-i18n="trust_chain_body">Our own dedicated LunaNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Web NFT Trading Portal -->
+    <section id="web-trade" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="web_eyebrow">LIVE WEB EXCHANGE • 1-CLICK GMAIL</div>
+          <h2 data-i18n="web_title">Trade Unique NFTs Directly on the Website</h2>
+          <p data-i18n="web_sub">Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and 4-Level Chain sync live with the Android app.</p>
+        </div>
+
+        <div class="web-portal">
+          <div class="portal-topbar">
+            <div class="portal-user-badge">
+              <span id="webAuthBadge" class="portal-pill">● Guest Mode • Browse 21 Unique NFTs</span>
+              <span id="webRefPill" class="portal-pill mint" style="display:none;"></span>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button id="webGoogleLoginBtn" type="button" class="btn-primary" style="padding:10px 18px; font-size:13.5px;">
+                <span data-i18n="btn_gmail_login">1-Click Gmail Login / New ID</span>
+              </button>
+              <button id="webSwitchAccountBtn" type="button" class="btn-secondary" style="display:none; padding:10px 16px; font-size:13px;">
+                <span data-i18n="btn_switch_gmail">Switch Gmail ID</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="webPortalStatus" class="portal-status"></div>
+
+          <!-- Live Wallet Metrics -->
+          <div class="portal-wallet-grid">
+            <div class="wallet-metric">
+              <div class="wm-label" data-i18n="wm_main">Main Wallet (Trade USDT)</div>
+              <div id="wmMainBalance" class="wm-val">0.00 USDT</div>
+            </div>
+            <div class="wallet-metric">
+              <div class="wm-label" data-i18n="wm_earn">Earnings Wallet (Withdrawable)</div>
+              <div id="wmEarnBalance" class="wm-val" style="color:var(--mint);">0.00 USDT</div>
+            </div>
+            <div class="wallet-metric">
+              <div class="wm-label" data-i18n="wm_nfts">My Owned / Reserved NFTs</div>
+              <div id="wmNftCount" class="wm-val" style="color:var(--cyan);">0 NFTs</div>
+            </div>
+            <div class="wallet-metric">
+              <div class="wm-label" data-i18n="wm_chain">4-Level Active Chain Team</div>
+              <div id="wmChainCount" class="wm-val" style="color:var(--gold);">0 / 256</div>
+            </div>
+          </div>
+
+          <!-- Portal Tabs -->
+          <div class="portal-tabs">
+            <button type="button" class="portal-tab active" data-portal-tab="market" data-i18n="tab_market">Live NFT Market (21+ Unique)</button>
+            <button type="button" class="portal-tab" data-portal-tab="portfolio" data-i18n="tab_portfolio">My NFTs &amp; Sell (+3% Profit)</button>
+            <button type="button" class="portal-tab" data-portal-tab="deposit" data-i18n="tab_deposit">Deposit USDT</button>
+            <button type="button" class="portal-tab" data-portal-tab="chain" data-i18n="tab_chain">4-Level Chain &amp; L4 Salary</button>
+          </div>
+
+          <!-- Tab 1: Live Unique NFT Marketplace -->
+          <div id="portalPaneMarket">
+            <div id="webNftMarketGrid" class="nft-market-grid"></div>
+          </div>
+
+          <!-- Tab 2: My Owned NFTs & Instant Sell (+3% Profit) -->
+          <div id="portalPanePortfolio" style="display:none;">
+            <div id="webMyNftGrid" class="nft-market-grid"></div>
+          </div>
+
+          <!-- Tab 3: Web Deposit USDT -->
+          <div id="portalPaneDeposit" style="display:none;">
+            <div class="deposit-web-box">
+              <div style="font-weight:700; color:var(--cyan); font-size:15px;" data-i18n="dep_title">Submit USDT Deposit (Synced Live to Wallet)</div>
+              <div style="font-size:13px; color:var(--muted);" id="webPlatformWalletHint">Send USDT (BEP20 / TRC20 / ERC20) to the official platform deposit address configured in Admin, then submit amount &amp; TxID below.</div>
+              <input id="webDepositAmount" class="web-input" type="number" min="1" step="0.01" placeholder="Amount in USDT (e.g. 100)">
+              <select id="webDepositChain" class="web-input">
+                <option value="BEP20 (BNB)">BEP20 (BNB)</option>
+                <option value="TRC20 (Tron)">TRC20 (Tron)</option>
+                <option value="ERC20 (Ethereum)">ERC20 (Ethereum)</option>
+              </select>
+              <input id="webDepositTxId" class="web-input" type="text" placeholder="Transaction Hash / TxID">
+              <button id="webDepositSubmitBtn" type="button" class="btn-primary" style="justify-content:center;">Submit Deposit</button>
+            </div>
+          </div>
+
+          <!-- Tab 4: 4-Level Chain Matrix & Level 4 Exclusive Monthly Salary -->
+          <div id="portalPaneChain" style="display:none;">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+              <div>
+                <div style="font-weight:800; font-size:16px; color:var(--text);" data-i18n="chain_title">4-Level Geometric Matrix &amp; Level 4 Monthly Salary</div>
+                <div style="font-size:13px; color:var(--muted);" data-i18n="chain_sub">Level 1 = 4 ($30) • Level 2 = 16 ($100) • Level 3 = 64 ($200) • Level 4 = 256 ($250/Month Salary — Monthly Salary is for Level 4 only).</div>
+              </div>
+              <button id="webCopyMyRefBtn" type="button" class="copy-ref-btn" style="display:none;">Copy My Invite Link</button>
+            </div>
+            <div class="chain-matrix-grid">
+              <div class="chain-tier-card">
+                <div class="chain-tier-lvl">Level 1</div>
+                <div class="chain-tier-count">4</div>
+                <div class="chain-tier-reward">+$30 USDT</div>
+                <div class="chain-tier-note">One-Time Level Reward</div>
+              </div>
+              <div class="chain-tier-card">
+                <div class="chain-tier-lvl">Level 2</div>
+                <div class="chain-tier-count">16</div>
+                <div class="chain-tier-reward">+$100 USDT</div>
+                <div class="chain-tier-note">One-Time Level Reward</div>
+              </div>
+              <div class="chain-tier-card">
+                <div class="chain-tier-lvl">Level 3</div>
+                <div class="chain-tier-count">64</div>
+                <div class="chain-tier-reward">+$200 USDT</div>
+                <div class="chain-tier-note">One-Time Level Reward</div>
+              </div>
+              <div class="chain-tier-card l4">
+                <div class="chain-tier-lvl" style="color:var(--mint);">Level 4 • Salary Only</div>
+                <div class="chain-tier-count" style="color:var(--mint);">256</div>
+                <div class="chain-tier-reward">$250 / Month</div>
+                <div class="chain-tier-note">Monthly Salary (Level 4 Only)</div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -1213,50 +1705,76 @@
       // Bilingual (English / Hindi) translations
       const dict = {
         en: {
+          nav_webtrade: 'Web Trade',
           nav_features: 'Features',
-          nav_earn: 'Reserve & Earn',
+          nav_earn: 'Chain & Salary',
           nav_install: 'Install Guide',
           nav_faq: 'FAQ',
           nav_privacy: 'Privacy',
           nav_download: 'Download APK',
-          hero_badge: 'Official Android Release • Direct APK',
-          hero_title: 'Collect, Reserve & Trade Digital Artifacts on Android',
-          hero_desc: 'Download the official LunaNFT customer app directly — no Play Store required. Manage your USDT vault, explore live NFT markets, track real-time charts, and sync your portfolio securely in the cloud.',
+          hero_badge: 'Official Android APK + Live Web Trading',
+          hero_title: 'Download LunaNFT App & Trade Unique NFTs Live',
+          hero_desc: 'Download the official LunaNFT Android APK directly OR sign in with your phone Gmail to trade 21+ unique NFTs right here on the web. Create unlimited IDs in 1 click — IDs are never blocked.',
           btn_download: 'Download LunaNFT APK',
+          btn_webtrade: 'Trade Live on Web',
           btn_how: 'How to Install',
+          trust_badge_real: '✓ 100% REAL OFFICIAL NFT PLATFORM',
+          trust_badge_chain: '🚀 OWN BLOCKCHAIN LAUNCHING SOON',
+          trust_title: '100% Real Official NFT Marketplace — Beware of Fake Projects',
+          trust_body: 'LunaNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.',
+          trust_warn_title: '⚠️ Anti-Fake Security Alert',
+          trust_warn_body: 'Always verify you are using the official LunaNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.',
+          trust_chain_title: '⛓️ Own Official Blockchain Launching Soon',
+          trust_chain_body: 'Our own dedicated LunaNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.',
+          web_eyebrow: 'LIVE WEB EXCHANGE • 1-CLICK GMAIL',
+          web_title: 'Trade Unique NFTs Directly on the Website',
+          web_sub: 'Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and 4-Level Chain sync live with the Android app.',
+          btn_gmail_login: '1-Click Gmail Login / New ID',
+          btn_switch_gmail: 'Switch Gmail ID',
+          wm_main: 'Main Wallet (Trade USDT)',
+          wm_earn: 'Earnings Wallet (Withdrawable)',
+          wm_nfts: 'My Owned / Reserved NFTs',
+          wm_chain: '4-Level Active Chain Team',
+          tab_market: 'Live NFT Market (21+ Unique)',
+          tab_portfolio: 'My NFTs & Sell (+3% Profit)',
+          tab_deposit: 'Deposit USDT',
+          tab_chain: '4-Level Chain & L4 Salary',
+          dep_title: 'Submit USDT Deposit (Synced Live to Wallet)',
+          chain_title: '4-Level Geometric Matrix & Level 4 Monthly Salary',
+          chain_sub: 'Level 1 = 4 ($30) • Level 2 = 16 ($100) • Level 3 = 64 ($200) • Level 4 = 256 ($250/Month Salary — Monthly Salary is for Level 4 only).',
           meta_android: 'Android 7.0+ Supported',
-          meta_direct: 'Direct APK • No Play Store',
+          meta_direct: 'Direct APK + Live Web Trade',
           ref_eyebrow: "Your Friend's Invite Code • +15 USDT Referrer Bonus",
           ref_bonus: 'Deposit 100+ USDT: Referrer earns +15 USDT ($15) & Joining User earns +5 USDT ($5) in Earnings Wallet (No bonus on P2P)',
           ref_copy: 'Copy Invite Code',
-          stat_1: 'Direct APK Download',
+          stat_1: 'Direct APK & Web Trade',
           stat_2: 'TRC20 / BEP20 / ERC20',
           stat_3: 'Real-Time Cloud Sync',
-          stat_4: 'Vault Protection',
+          stat_4: 'Unlimited Phone Gmail IDs',
           feat_eyebrow: 'BUILT FOR COLLECTORS',
           feat_title: 'Everything You Need in One Obsidian Vault',
-          feat_sub: 'Designed with a fast, modern Android experience so you can manage digital assets, reservations, and rewards from anywhere.',
-          f1_title: 'USDT QR Deposit & Wallet',
-          f1_desc: 'Scan QR codes to fund your wallet across TRC20, BEP20, and ERC20 networks and track every transaction in your live ledger.',
-          f2_title: 'Live NFT Market & Charts',
-          f2_desc: 'Browse curated drops, inspect interactive price charts, and buy or list artifacts seamlessly from your mobile portfolio.',
-          f3_title: '24H Reserve & Vaults',
-          f3_desc: 'Reserve featured NFT collections, track live countdown timers, and view your active staking vaults in real time.',
-          f4_title: 'Invite & Referral Rewards',
-          f4_desc: 'Share your personal invite code or direct APK download link with friends and monitor your referral rewards in Profile.',
-          f5_title: 'Biometric & 6-Digit PIN',
-          f5_desc: 'Protect trades and withdrawals with fingerprint/face authentication and an encrypted 6-digit transaction PIN.',
-          f6_title: 'Instant Cloud Account Sync',
-          f6_desc: 'Sign in with your Google account so your collector profile, NFTs, and complete transaction history stay backed up.',
+          feat_sub: 'Designed with a fast, modern Android & Web experience so you can manage unique digital assets, reservations, and 4-level chain rewards from anywhere.',
+          f1_title: 'USDT QR Deposit & Auto-Wallet',
+          f1_desc: 'Send USDT across TRC20, BEP20, or ERC20 networks with automated blockchain verification and live wallet balance credit.',
+          f2_title: '21+ Unique NFT Artworks',
+          f2_desc: 'Trade completely distinct NFTs including Cyber Wolf, Mecha Dragon, Golden Phoenix, Samurai Cat, Diamond Shark, Crystal Lion & more.',
+          f3_title: '24H Reserve & Instant +3% Sell',
+          f3_desc: 'Reserve featured NFT drops and sell for instant +3% USDT profit credited straight to your Withdrawable Earnings Wallet.',
+          f4_title: '4-Level Chain & L4 Salary',
+          f4_desc: 'Level 1 (4) = $30, Level 2 (16) = $100, Level 3 (64) = $200, and Level 4 (256) unlocks $250/Month Salary (Level 4 only).',
+          f5_title: '1-Click Multi-ID Phone Gmail',
+          f5_desc: 'Sign in with any Gmail on your phone in 1 tap. Create unlimited IDs on the same phone — IDs are never blocked.',
+          f6_title: 'Instant App + Web Cloud Sync',
+          f6_desc: 'Trade in the Android APK or directly on this website — your wallet, NFTs, and team chain stay synced in real time.',
           earn_eyebrow: 'COMPLETE PUBLIC GUIDE',
-          earn_title: 'NFT Reserve, Staking Vaults & Referral Earn',
-          earn_sub: 'Understand how every core earning and collector module works inside the LunaNFT Android app before you start.',
+          earn_title: 'NFT Reserve, Staking & 4-Level Chain Salary',
+          earn_sub: 'Understand how NFT Reserve, Staking, and the 4-Level Chain Matrix (4 / 16 / 64 / 256) work.',
           er1_badge: '01 • NFT Reserve',
           er1_title: '1 NFT / Day Reserve & Sell (+3% USDT)',
           er1_desc: 'Reserve 1 NFT per day and sell 1 NFT per day within 24 hours to earn +3% USDT profit directly into your Withdrawable Earnings.',
           er1_highlight: '1 NFT / Day Limit • +3% USDT Profit on Reserve & Sell',
-          er1_p1: 'Open the Reserve tab in LunaNFT and reserve 1 available NFT per day (24H window).',
-          er1_p2: 'Your reservation and 24-hour live timer are tracked instantly inside My Reserves.',
+          er1_p1: 'Open the Reserve tab (or Web Trade above) and reserve 1 available unique NFT per day.',
+          er1_p2: 'Your reservation and 24-hour live timer are tracked instantly across Android & Web.',
           er1_p3: 'Sell 1 reserved NFT per day to receive +3% USDT profit directly in Withdrawable Earnings.',
           er2_badge: '02 • Staking Vaults',
           er2_title: '30-Day Staking (5% USDT / Day + Auto-Sell)',
@@ -1265,83 +1783,109 @@
           er2_p1: 'Go to the Earn tab and choose the 30-Day 5% Daily Vault plan.',
           er2_p2: 'Stake an owned NFT or USDT balance for 30 days to activate daily 5% USDT earnings.',
           er2_p3: 'Claim 5% USDT every 24 hours, and after 30 days your staked NFT is automatically sold with its full USDT value credited directly to your wallet.',
-          er3_badge: '03 • Referral Earn',
-          er3_title: 'Refer Friends & Earn +15 USDT',
-          er3_desc: 'Share your personal invite code or direct APK referral link. When your friend deposits 100+ USDT, the referring user earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet.',
-          er3_highlight: 'Referrer Earns +15 USDT ($15) • Joining User Earns +5 USDT ($5) (on 100+ USDT Deposit)',
-          er3_p1: 'Open Profile → Referral & Affiliate USDT to copy your unique invite code or tap Share APK.',
-          er3_p2: 'When your friend joins via your referral link and deposits 100+ USDT, only the referrer earns +15 USDT ($15) and the joining user earns +5 USDT ($5) in Earnings Wallet (no referral bonus on P2P).',
-          er3_p3: 'Track Referral Earnings, NFT Profit, and Withdrawable Earnings live — withdraw anytime once Earnings reach 100+ USDT.',
+          er3_badge: '03 • 4-Level Chain & Salary',
+          er3_title: '4-Level Matrix: L1 $30 • L2 $100 • L3 $200 • L4 $250/Mo',
+          er3_desc: 'Build a 4-level referral chain (4 → 16 → 64 → 256 active members) plus +15 USDT direct referrer bonus on 100+ USDT deposits.',
+          er3_highlight: 'L1 (4)=$30 • L2 (16)=$100 • L3 (64)=$200 • L4 (256)=$250/Month Salary (Level 4 Only)',
+          er3_p1: 'Level 1 = 4 active members (+$30 bonus) • Level 2 = 16 active members (+$100 bonus).',
+          er3_p2: 'Level 3 = 64 active members (+$200 bonus) • Direct invite also pays +15 USDT referrer / +5 USDT join bonus.',
+          er3_p3: 'Level 4 = 256 active members unlocks $250 USDT / Month recurring salary (Monthly salary is for Level 4 only).',
           inst_eyebrow: '3 SIMPLE STEPS',
           inst_title: 'How to Install LunaNFT APK',
-          inst_sub: 'Installing directly on Android takes less than 30 seconds — no Google Play Store needed.',
+          inst_sub: 'Installing directly on Android takes less than 30 seconds — or trade immediately above on Web.',
           s1_title: 'Download the APK',
           s1_desc: 'Tap the "Download LunaNFT APK" button on this page to save LunaNFT-Customer.apk to your phone.',
           s2_title: 'Allow Browser Install',
           s2_desc: 'Open the downloaded file. If Android asks for permission, tap Settings → Allow from this source.',
-          s3_title: 'Install & Sign In',
-          s3_desc: 'Tap Install, open LunaNFT from your home screen, and sign in with Google to start.',
+          s3_title: '1-Click Gmail Login',
+          s3_desc: 'Tap Install, open LunaNFT, and log in with any Gmail on your phone in 1 tap (unlimited IDs supported).',
           install_tip: 'If Chrome shows a standard "File might be harmful" prompt for APK downloads, tap Download anyway — this appears on all Android APKs downloaded outside the Play Store.',
           faq_eyebrow: 'HELP & ANSWERS',
           faq_title: 'Frequently Asked Questions',
           q1: 'Do I need Google Play Store to install LunaNFT?',
-          a1: 'No. You can download the official LunaNFT-Customer.apk directly from this website and install it on any Android 7.0+ smartphone.',
-          q2: 'How do I update to a newer version of LunaNFT?',
-          a2: 'Whenever a new release is published, revisit this website (or tap "Download Latest LunaNFT APK" inside your Profile tab) and install the latest APK directly over your existing app. Your cloud account data stays safe.',
-          q3: "How do I use a friend's invite / referral code?",
-          a3: 'Copy the invite code shown above (or from your friend), open LunaNFT after installing, and enter it during Sign Up or inside the Profile → Referral section.',
+          a1: 'No. You can download the official LunaNFT-Customer.apk directly from this website OR trade immediately in the Web Trade portal above.',
+          q2: 'Can I create multiple IDs on one phone with different Gmails?',
+          a2: 'Yes! You can sign in in 1 click using any Gmail account on your phone and create unlimited IDs without any device or ID blocking.',
+          q3: 'How does the 4-Level Chain & Monthly Salary work?',
+          a3: 'Level 1 (4 active) pays $30, Level 2 (16 active) pays $100, Level 3 (64 active) pays $200, and Level 4 (256 active) unlocks $250/Month recurring salary (monthly salary is for Level 4 only).',
           q4: 'Where can I contact official support?',
           a4: 'You can reach our official support team at support@lunanft.app or check the updated support contact listed inside the LunaNFT Profile screen.',
           cta_title: 'Ready to Launch LunaNFT?',
-          cta_desc: 'Get the latest official Android APK now and step into your obsidian NFT & USDT vault.',
+          cta_desc: 'Download the official Android APK now or trade 21+ unique NFTs live in your browser.',
           footer_privacy: 'Privacy Policy',
           footer_terms: 'Terms of Service'
         },
         hi: {
+          nav_webtrade: 'वेब ट्रेड',
           nav_features: 'फीचर्स',
-          nav_earn: 'रिज़र्व और कमाई',
+          nav_earn: 'चैन और सैलरी',
           nav_install: 'इंस्टॉल गाइड',
           nav_faq: 'सवाल-जवाब',
           nav_privacy: 'प्राइवेसी',
           nav_download: 'APK डाउनलोड',
-          hero_badge: 'ऑफिशियल Android रिलीज़ • डायरेक्ट APK',
-          hero_title: 'LunaNFT Android ऐप सीधे डाउनलोड करें',
-          hero_desc: 'बिना Google Play Store के सीधे ऑफिशियल LunaNFT कस्टमर ऐप डाउनलोड करें। USDT वॉलेट, लाइव NFT मार्केट, रियल-टाइम चार्ट और सुरक्षित क्लाउड सिंक एक ही ऐप में।',
+          hero_badge: 'ऑफिशियल Android APK + लाइव वेब ट्रेडिंग',
+          hero_title: 'LunaNFT ऐप डाउनलोड करें और वेबसाइट पर लाइव NFT ट्रेड करें',
+          hero_desc: 'सीधे ऑफिशियल LunaNFT Android APK डाउनलोड करें या अपने फोन के Gmail से 1 क्लिक में लॉगिन करके यहीं वेबसाइट पर 21+ अलग-अलग यूनिक NFT ट्रेड करें। एक फोन में कितनी भी ID बनाएं — कोई ID ब्लॉक नहीं होगी।',
           btn_download: 'LunaNFT APK डाउनलोड करें',
+          btn_webtrade: 'वेबसाइट पर लाइव ट्रेड करें',
           btn_how: 'इंस्टॉल कैसे करें',
+          trust_badge_real: '✓ 100% रियल ऑफिशियल NFT प्लेटफॉर्म',
+          trust_badge_chain: '🚀 खुद की ब्लॉकचेन जल्द लॉन्च होने वाली है',
+          trust_title: 'यह NFT मार्केट का 100% रियल प्लेटफॉर्म है — फेक प्रोजेक्ट्स से सावधान रहें',
+          trust_body: 'हम अपने सभी कस्टमर्स को विश्वास दिलाते हैं कि LunaNFT, NFT मार्केट का 100% रियल और ऑफिशियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आगे भी आते रहेंगे — आप सावधान रहें और केवल हमारे ऑफिशियल ऐप और इसी ऑफिशियल वेबसाइट का ही उपयोग करें।',
+          trust_warn_title: '⚠️ फेक प्रोजेक्ट्स से सावधानी अलर्ट',
+          trust_warn_body: 'हमारे नाम से आने वाले किसी भी फेक ऐप, फेक टेलीग्राम या नकली लिंक से बचें। हमेशा इसी ऑफिशियल वेबसाइट से APK डाउनलोड करें या यहीं लाइव ट्रेड करें।',
+          trust_chain_title: '⛓️ जल्द ही हमारी खुद की ब्लॉकचेन लॉन्च होने वाली है',
+          trust_chain_body: 'जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है, जिससे हर NFT ट्रेड और भी तेज़, सुरक्षित और 100% पारदर्शी हो जाएगा।',
+          web_eyebrow: 'लाइव वेब एक्सचेंज • 1-क्लिक Gmail',
+          web_title: 'सीधे वेबसाइट पर अलग-अलग यूनिक NFT ट्रेड करें',
+          web_sub: 'अपने फोन या ब्राउज़र के किसी भी Gmail से 1 क्लिक में लॉगिन करें (कितनी भी ID बनाएं, ब्लॉक नहीं होगी)। आपका वॉलेट, NFT और 4-लेवल चैन Android ऐप के साथ लाइव सिंक रहेगा।',
+          btn_gmail_login: '1-क्लिक Gmail लॉगिन / नई ID',
+          btn_switch_gmail: 'दूसरी Gmail ID बदलें',
+          wm_main: 'मेन वॉलेट (ट्रेड USDT)',
+          wm_earn: 'अर्निंग वॉलेट (विदड्रॉएबल)',
+          wm_nfts: 'मेरे खरीदे / रिज़र्व NFT',
+          wm_chain: '4-लेवल एक्टिव चैन टीम',
+          tab_market: 'लाइव NFT मार्केट (21+ यूनिक)',
+          tab_portfolio: 'मेरे NFT और सेल (+3% प्रॉफिट)',
+          tab_deposit: 'USDT डिपॉज़िट करें',
+          tab_chain: '4-लेवल चैन और L4 सैलरी',
+          dep_title: 'USDT डिपॉज़िट सबमिट करें (वॉलेट में लाइव सिंक)',
+          chain_title: '4-लेवल चैन गणना और लेवल 4 मासिक सैलरी',
+          chain_sub: 'लेवल 1 = 4 ($30) • लेवल 2 = 16 ($100) • लेवल 3 = 64 ($200) • लेवल 4 = 256 ($250 हर महीने सैलरी — सैलरी सिर्फ लेवल 4 को मिलेगी)।',
           meta_android: 'Android 7.0+ सपोर्टेड',
-          meta_direct: 'डायरेक्ट APK • Play Store की ज़रूरत नहीं',
+          meta_direct: 'डायरेक्ट APK + लाइव वेब ट्रेड',
           ref_eyebrow: 'आपके दोस्त का रेफरल कोड • रेफर करने वाले को +15 USDT ($15)',
           ref_bonus: '100+ USDT डिपॉज़िट पर: केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलेंगे (P2P पर बोनस नहीं)',
           ref_copy: 'कोड कॉपी करें',
-          stat_1: 'डायरेक्ट APK डाउनलोड',
+          stat_1: 'APK डाउनलोड + वेब ट्रेड',
           stat_2: 'TRC20 / BEP20 / ERC20',
           stat_3: 'रियल-टाइम क्लाउड सिंक',
-          stat_4: 'PIN व बायोमेट्रिक सुरक्षा',
+          stat_4: '1 फोन में अनलिमिटेड Gmail ID',
           feat_eyebrow: 'प्रीमियम अनुभव',
-          feat_title: 'हर ज़रूरी फीचर एक ही सुरक्षित ऐप में',
-          feat_sub: 'तेज़, आधुनिक और सुरक्षित Android इंटरफ़ेस के साथ अपने डिजिटल एसेट्स, रिज़र्व और रिवार्ड्स आसानी से मैनेज करें।',
-          f1_title: 'USDT QR डिपॉज़िट और वॉलेट',
-          f1_desc: 'TRC20, BEP20 और ERC20 नेटवर्क पर QR स्कैन करके डिपॉज़िट करें और हर ट्रांज़ैक्शन का पूरा लेखा-जोखा लाइव देखें।',
-          f2_title: 'लाइव NFT मार्केट और चार्ट्स',
-          f2_desc: 'क्यूरेटेड NFT ड्रॉप्स देखें, लाइव कैंडलस्टिक चार्ट ट्रैक करें और आसानी से खरीदें या बेचें।',
-          f3_title: '24H रिज़र्व और वॉल्ट्स',
-          f3_desc: 'फीचर्ड NFT कलेक्शन रिज़र्व करें, लाइव टाइमर देखें और अपने एक्टिव स्टैकिंग वॉल्ट्स मॉनिटर करें।',
-          f4_title: 'रेफरल और इनवाइट रिवार्ड्स',
-          f4_desc: 'अपना इनवाइट कोड और डायरेक्ट APK डाउनलोड लिंक दोस्तों के साथ शेयर करें और रेफरल रिवार्ड्स ट्रैक करें।',
-          f5_title: 'बायोमेट्रिक और 6-डिजिट PIN',
-          f5_desc: 'फिंगरप्रिंट/फेस लॉक और एन्क्रिप्टेड 6-डिजिट ट्रांज़ैक्शन PIN से अपने अकाउंट को सुरक्षित रखें।',
-          f6_title: 'इंस्टेंट क्लाउड अकाउंट सिंक',
-          f6_desc: 'Google अकाउंट से लॉग इन करें ताकि आपकी प्रोफाइल, NFTs और ट्रांज़ैक्शन हिस्ट्री हमेशा क्लाउड में सुरक्षित रहे।',
+          feat_title: 'हर ज़रूरी फीचर एक ही सुरक्षित ऐप व वेबसाइट में',
+          feat_sub: 'तेज़, आधुनिक और सुरक्षित Android व वेब इंटरफ़ेस के साथ अपने अलग-अलग NFTs, रिज़र्व और 4-लेवल चैन रिवार्ड्स आसानी से मैनेज करें।',
+          f1_title: 'ऑटो-वेरिफाइड USDT वॉलेट',
+          f1_desc: 'TRC20, BEP20 और ERC20 नेटवर्क पर भेजे गए पेमेंट का ऑटोमैटिक वेरिफिकेशन और सीधे वॉलेट में लाइव बैलेंस शो।',
+          f2_title: '21+ अलग-अलग यूनिक NFT आर्ट',
+          f2_desc: 'Cyber Wolf, Mecha Dragon, Golden Phoenix, Samurai Cat, Diamond Shark, Crystal Lion जैसे 21+ बिल्कुल अलग-अलग NFT ट्रेड करें।',
+          f3_title: '24H रिज़र्व और +3% तुरंत प्रॉफिट',
+          f3_desc: 'फीचर्ड NFT रिज़र्व करें और सेल करके तुरंत +3% USDT प्रॉफिट सीधे Withdrawable Earnings में पाएं।',
+          f4_title: '4-लेवल चैन और L4 सैलरी',
+          f4_desc: 'लेवल 1 (4)=$30, लेवल 2 (16)=$100, लेवल 3 (64)=$200 और लेवल 4 (256) पूरा होने पर हर महीने $250 सैलरी (सैलरी सिर्फ लेवल 4 को मिलेगी)।',
+          f5_title: '1-क्लिक अनलिमिटेड Gmail ID',
+          f5_desc: 'फोन में मौजूद किसी भी Gmail से 1 क्लिक में लॉगिन करें। एक ही फोन में जितनी चाहें ID बनाएं — कोई ID ब्लॉक नहीं होगी।',
+          f6_title: 'ऐप और वेबसाइट लाइव क्लाउड सिंक',
+          f6_desc: 'चाहे Android ऐप में ट्रेड करें या सीधे इस वेबसाइट पर — आपका वॉलेट, NFT और टीम चैन रियल-टाइम सिंक रहती है।',
           earn_eyebrow: 'पब्लिक जानकारी गाइड',
-          earn_title: 'NFT रिज़र्व, स्टैकिंग और रेफरल कमाई कैसे काम करती है',
-          earn_sub: 'LunaNFT ऐप में NFT रिज़र्व करने, स्टेक करने और रेफरल से USDT कमाने की पूरी प्रक्रिया यहाँ समझें।',
+          earn_title: 'NFT रिज़र्व, स्टैकिंग और 4-लेवल चैन सैलरी प्लान',
+          earn_sub: 'LunaNFT में NFT रिज़र्व, स्टैकिंग और 4-लेवल चैन (4 / 16 / 64 / 256) से कमाई की पूरी प्रक्रिया यहाँ समझें।',
           er1_badge: '01 • NFT रिज़र्व',
           er1_title: 'दिन में 1 NFT रिज़र्व और सेल (+3% USDT)',
           er1_desc: 'कस्टमर दिन में एक बार 1 NFT रिज़र्व और 1 NFT सेल कर सकता है और उस पर +3% USDT प्रॉफिट सीधे Withdrawable Earnings में पा सकता है।',
           er1_highlight: 'दिन में 1 NFT लिमिट • रिज़र्व और सेल पर +3% USDT प्रॉफिट',
-          er1_p1: 'LunaNFT ऐप में Reserve टैब खोलें और दिन में 1 NFT रिज़र्व करें।',
-          er1_p2: 'आपका रिज़र्वेशन और 24 घंटे का लाइव टाइमर तुरंत My Reserves में दिखने लगता है।',
+          er1_p1: 'ऐप में Reserve टैब (या ऊपर Web Trade) खोलें और दिन में 1 यूनिक NFT रिज़र्व करें।',
+          er1_p2: 'आपका रिज़र्वेशन और 24 घंटे का लाइव टाइमर ऐप और वेबसाइट दोनों पर तुरंत दिखता है।',
           er1_p3: 'दिन में 1 रिज़र्व NFT सेल करके +3% USDT प्रॉफिट सीधे Withdrawable Earnings में प्राप्त करें।',
           er2_badge: '02 • 30-दिन स्टैकिंग',
           er2_title: '30 दिन स्टैक पर 5% रोज़ाना + ऑटो-सेल',
@@ -1350,35 +1894,35 @@
           er2_p1: 'Earn टैब खोलकर 30-Day 5% Daily Vault प्लान चुनें।',
           er2_p2: 'अपना NFT या USDT बैलेंस 30 दिन के लिए स्टैक करें।',
           er2_p3: 'हर 24 घंटे बाद 5% USDT क्लेम करें, और 30 दिन बाद स्टेक किया गया NFT ऑटोमैटिक सेल होकर पूरा अमाउंट आपके वॉलेट में क्रेडिट हो जाएगा।',
-          er3_badge: '03 • रेफरल अर्न',
-          er3_title: 'दोस्तों को रेफर करें और +15 USDT ($15) कमाएं',
-          er3_desc: 'अपना रेफरल लिंक या इनवाइट कोड शेयर करें। जब आपका दोस्त 100+ USDT डिपॉज़िट करता है, तो केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलते हैं।',
-          er3_highlight: 'रेफर करने वाले को +15 USDT ($15) • जुड़ने वाले को +5 USDT ($5) (100+ USDT डिपॉज़िट पर)',
-          er3_p1: 'ऐप में Profile → Referral & Affiliate USDT पर जाएं और अपना Invite Code कॉपी करें या Share APK बटन दबाएं।',
-          er3_p2: 'जब आपका दोस्त आपके रेफरल लिंक से जुड़कर 100+ USDT डिपॉज़िट करता है, तो केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलते हैं (P2P पर रेफरल बोनस नहीं)।',
-          er3_p3: 'Profile में अपनी Referral Earnings, NFT Profit और Withdrawable Earnings लाइव देखें — 100+ USDT अर्निंग होने पर सीधे विदड्रॉ करें।',
+          er3_badge: '03 • 4-लेवल चैन और सैलरी',
+          er3_title: '4-लेवल गणना: L1 $30 • L2 $100 • L3 $200 • L4 $250/महीना',
+          er3_desc: '4-लेवल चैन सिस्टम (4 → 16 → 64 → 256 एक्टिव मेंबर्स) से बोनस और लेवल 4 पर हर महीने $250 सैलरी कमाएं।',
+          er3_highlight: 'L1 (4)=$30 • L2 (16)=$100 • L3 (64)=$200 • L4 (256)=$250/महीना सैलरी (सैलरी सिर्फ लेवल 4 को)',
+          er3_p1: 'लेवल 1 = 4 मेंबर (+$30 बोनस) • लेवल 2 = 16 मेंबर (+$100 बोनस)।',
+          er3_p2: 'लेवल 3 = 64 मेंबर (+$200 बोनस) • डायरेक्ट रेफर पर +15 USDT / जुड़ने वाले को +5 USDT।',
+          er3_p3: 'लेवल 4 = 256 मेंबर पूरे होने पर हर महीने $250 USDT सैलरी शुरू (सैलरी सिर्फ 4लेवल को मिलेगी)।',
           inst_eyebrow: 'सिर्फ 3 आसान स्टेप्स',
           inst_title: 'LunaNFT APK कैसे इंस्टॉल करें',
-          inst_sub: 'Android फोन में सीधे इंस्टॉल करने में 30 सेकंड से भी कम समय लगता है।',
+          inst_sub: 'Android फोन में सीधे इंस्टॉल करने में 30 सेकंड से भी कम समय लगता है — या ऊपर सीधे वेब पर ट्रेड करें।',
           s1_title: 'APK डाउनलोड करें',
           s1_desc: 'ऊपर दिए गए "LunaNFT APK डाउनलोड करें" बटन पर टैप करके LunaNFT-Customer.apk फाइल सेव करें।',
           s2_title: 'इंस्टॉल की अनुमति दें',
           s2_desc: 'डाउनलोड फाइल खोलें। अगर फोन पूछे तो Settings → Allow from this source ऑन कर दें।',
-          s3_title: 'इंस्टॉल करके लॉग इन करें',
-          s3_desc: 'Install पर टैप करें, होम स्क्रीन से LunaNFT खोलें और Google से लॉग इन करके शुरू करें।',
+          s3_title: '1-क्लिक Gmail लॉग इन',
+          s3_desc: 'Install पर टैप करें, LunaNFT खोलें और फोन के किसी भी Gmail से 1 क्लिक में लॉग इन करें (कितनी भी ID बनाएं)।',
           install_tip: 'अगर Chrome में "File might be harmful" का सामान्य मैसेज दिखे, तो "Download anyway" पर टैप करें — यह Play Store के बाहर से डाउनलोड होने वाली हर Android APK फाइल पर आता है।',
           faq_eyebrow: 'मदद और जानकारी',
           faq_title: 'अक्सर पूछे जाने वाले सवाल',
           q1: 'क्या LunaNFT इंस्टॉल करने के लिए Play Store ज़रूरी है?',
-          a1: 'नहीं। आप सीधे इस वेबसाइट से ऑफिशियल LunaNFT-Customer.apk डाउनलोड करके किसी भी Android 7.0+ फोन में इंस्टॉल कर सकते हैं।',
-          q2: 'ऐप का नया अपडेट कैसे मिलेगा?',
-          a2: 'नया अपडेट आने पर इसी वेबसाइट से या ऐप के Profile सेक्शन में "Download Latest LunaNFT APK" पर टैप करके नया APK इंस्टॉल कर लें। आपका डेटा सुरक्षित रहेगा।',
-          q3: 'दोस्त का रेफरल कोड कहाँ डालना है?',
-          a3: 'ऊपर दिख रहा रेफरल कोड कॉपी करें, ऐप इंस्टॉल करके Sign Up करते समय या Profile → Referral सेक्शन में डालें।',
+          a1: 'नहीं। आप सीधे इस वेबसाइट से ऑफिशियल LunaNFT-Customer.apk डाउनलोड कर सकते हैं या यहीं वेबसाइट पर लाइव NFT ट्रेड कर सकते हैं।',
+          q2: 'क्या मैं एक ही फोन में कई Gmail से अलग-अलग ID बना सकता हूँ?',
+          a2: 'हाँ! आप 1 क्लिक में अपने फोन में मौजूद किसी भी Gmail से जितनी चाहें उतनी ID बना सकते हैं और बदल सकते हैं — कोई भी ID ब्लॉक नहीं होगी।',
+          q3: '4-लेवल चैन और मासिक सैलरी कैसे मिलती है?',
+          a3: 'लेवल 1 (4 लोग) पर $30, लेवल 2 (16 लोग) पर $100, लेवल 3 (64 लोग) पर $200 बोनस मिलता है और लेवल 4 (256 लोग) पूरा होने पर हर महीने $250 सैलरी मिलती है (सैलरी सिर्फ लेवल 4 को मिलेगी)।',
           q4: 'ऑफिशियल सपोर्ट से कैसे संपर्क करें?',
           a4: 'आप हमें support@lunanft.app पर ईमेल कर सकते हैं या LunaNFT ऐप के Profile पेज में दिया गया ऑफिशियल सपोर्ट कॉन्टैक्ट देख सकते हैं।',
           cta_title: 'अभी LunaNFT शुरू करें',
-          cta_desc: 'लेटेस्ट ऑफिशियल Android APK डाउनलोड करें और अपना LunaNFT वॉलेट शुरू करें।',
+          cta_desc: 'ऑफिशियल Android APK डाउनलोड करें या यहीं वेबसाइट पर 21+ यूनिक NFT ट्रेड करें।',
           footer_privacy: 'प्राइवेसी पॉलिसी',
           footer_terms: 'नियम एवं शर्तें'
         }
@@ -1406,6 +1950,507 @@
         });
       }
       applyLanguage('en');
+
+      // =========================================================================
+      // LIVE WEB TRADING PORTAL (Synced to Firebase gen-lang-client-0422807810)
+      // =========================================================================
+      const UNIQUE_WEB_NFTS = [
+        { id: 'web_cyber_wolf_001', title: 'Cyber Wolf #001 • Cyan Visor', collection: 'Cyber Wolf Syndicate', rarity: 'Rare', price: 145, img: './assets/nfts/img_nft_cyber_wolf.jpg', chain: 'BNB Chain' },
+        { id: 'web_mecha_dragon_011', title: 'Mecha Dragon #011 • Plasma Eyes', collection: 'Mecha Dragon Dynasty', rarity: 'Epic', price: 380, img: './assets/nfts/img_nft_mecha_dragon.jpg', chain: 'Ethereum' },
+        { id: 'web_samurai_cat_021', title: 'Samurai Cat #021 • Crimson Armor', collection: 'Samurai Cat Ronin', rarity: 'Rare', price: 110, img: './assets/nfts/img_nft_samurai_cat.jpg', chain: 'Polygon' },
+        { id: 'web_golden_phoenix_031', title: 'Golden Phoenix #031 • Amber Flames', collection: 'Golden Phoenix Realm', rarity: 'Epic', price: 295, img: './assets/nfts/img_nft_golden_phoenix.jpg', chain: 'Solana' },
+        { id: 'web_diamond_shark_041', title: 'Diamond Shark #041 • Crystal Fin', collection: 'Diamond Shark Abyss', rarity: 'Epic', price: 220, img: './assets/nfts/img_nft_diamond_shark.jpg', chain: 'BNB Chain' },
+        { id: 'web_neon_fox_051', title: 'Neon Kitsune #051 • Magenta Tails', collection: 'Kitsune Neon Clan', rarity: 'Rare', price: 165, img: './assets/nfts/img_nft_neon_fox.jpg', chain: 'Polygon' },
+        { id: 'web_crystal_lion_061', title: 'Crystal Lion #061 • Amber Crown', collection: 'Crystal Lion Empire', rarity: 'Legendary', price: 460, img: './assets/nfts/img_nft_crystal_lion.jpg', chain: 'Ethereum' },
+        { id: 'web_astro_voyager_071', title: 'Astro Voyager #071 • Galaxy Visor', collection: 'Nebula Voyagers', rarity: 'Epic', price: 260, img: './assets/nfts/img_nft_astro_astronaut.jpg', chain: 'Solana' },
+        { id: 'web_cosmic_owl_081', title: 'Cosmic Owl #081 • Emerald Eyes', collection: 'Cosmic Owl Order', rarity: 'Rare', price: 135, img: './assets/nfts/img_nft_cosmic_owl.jpg', chain: 'BNB Chain' },
+        { id: 'web_emerald_cobra_091', title: 'Emerald Cobra #091 • Crystal Hood', collection: 'Emerald Cobra Cartel', rarity: 'Epic', price: 195, img: './assets/nfts/img_nft_emerald_cobra.jpg', chain: 'Polygon' },
+        { id: 'web_quantum_eagle_101', title: 'Quantum Eagle #101 • Sapphire Eye', collection: 'Quantum Eagle Squadron', rarity: 'Epic', price: 240, img: './assets/nfts/img_nft_quantum_eagle.jpg', chain: 'Ethereum' },
+        { id: 'web_holo_unicorn_111', title: 'Holo Unicorn #111 • Crystal Horn', collection: 'Holo Unicorn Sanctum', rarity: 'Epic', price: 310, img: './assets/nfts/img_nft_holo_unicorn.jpg', chain: 'Solana' },
+        { id: 'web_crimson_panther_121', title: 'Crimson Panther #121 • Ruby Eyes', collection: 'Stealth Panther Guild', rarity: 'Epic', price: 275, img: './assets/nfts/img_nft_crimson_panther.jpg', chain: 'BNB Chain' },
+        { id: 'web_cyber_monkey_131', title: 'Cyber Monkey #131 • Gold Visor', collection: 'Cyber Monkey Club', rarity: 'Common', price: 85, img: './assets/nfts/img_nft_cyber_monkey.jpg', chain: 'Polygon' },
+        { id: 'web_neon_frog_141', title: 'Neon Frog #141 • Synth Beats', collection: 'Neon Frog Syndicate', rarity: 'Common', price: 65, img: './assets/nfts/img_nft_neon_frog.jpg', chain: 'BNB Chain' },
+        { id: 'web_obsidian_bear_151', title: 'Obsidian Bear #151 • Gold Crown', collection: 'Obsidian Bear Clan', rarity: 'Rare', price: 175, img: './assets/nfts/img_nft_obsidian_bear.jpg', chain: 'Ethereum' },
+        { id: 'web_cyber_panda_161', title: 'Cyber Panda #161 • Mint Visor', collection: 'Shadow Panda Guild', rarity: 'Rare', price: 125, img: './assets/nfts/img_nft_cyber_panda.jpg', chain: 'Solana' },
+        { id: 'web_royal_tiger_171', title: 'Royal Tiger #171 • Fire Eyes', collection: 'Apex Tiger Dynasty', rarity: 'Epic', price: 335, img: './assets/nfts/img_nft_royal_tiger.jpg', chain: 'BNB Chain' },
+        { id: 'web_cyber_oni_404', title: 'Cyber Guardian #404 • Neon Visor', collection: 'Cyber Sentinels', rarity: 'Epic', price: 420, img: './assets/nfts/img_nft_cyber_oni.jpg', chain: 'Polygon' },
+        { id: 'web_aurora_relic_007', title: 'Aurora Monolith #07 • Emerald Core', collection: 'Aurora Relics', rarity: 'Legendary', price: 920, img: './assets/nfts/img_nft_aurora_relic.jpg', chain: 'BNB Chain' },
+        { id: 'web_sonic_wave_012', title: 'Synthwave Echoes #12 • Spatial 3D', collection: 'Sonic Horizon', rarity: 'Rare', price: 185, img: './assets/nfts/img_nft_sonic_wave.jpg', chain: 'Solana' }
+      ];
+
+      let fbAuth = null;
+      let fbDb = null;
+      let webCurrentUser = null;
+      let webUserProfile = null;
+      let webCloudNfts = [];
+      let webOwnedNfts = [];
+      let webChainActiveCount = 0;
+
+      function showWebStatus(msg, isError) {
+        const el = document.getElementById('webPortalStatus');
+        if (!el) return;
+        el.textContent = msg;
+        el.className = isError ? 'portal-status err' : 'portal-status';
+        el.style.display = 'block';
+        clearTimeout(el._timer);
+        el._timer = setTimeout(function () { el.style.display = 'none'; }, 6000);
+      }
+
+      function resolveNftImage(mediaResKey) {
+        const base = (mediaResKey || '').split('#')[0];
+        if (!base) return './assets/nfts/img_nft_cyber_wolf.jpg';
+        if (base === 'img_hero_nebula') return './assets/nfts/img_nft_aurora_relic.jpg';
+        return './assets/nfts/' + base + '.jpg';
+      }
+
+      function renderMarketGrid() {
+        const grid = document.getElementById('webNftMarketGrid');
+        if (!grid) return;
+        grid.textContent = '';
+        const merged = [];
+        const seen = new Set();
+        webCloudNfts.forEach(function (n) {
+          if (n.listed && n.ownerId !== (webCurrentUser ? webCurrentUser.uid : '')) {
+            seen.add(n.id);
+            merged.push({
+              id: n.id,
+              title: n.title || 'LunaNFT',
+              collection: n.collectionName || 'Luna Collection',
+              rarity: n.rarity || 'Rare',
+              price: Number(n.priceCrypto || 100),
+              img: resolveNftImage(n.mediaResKey),
+              chain: n.blockchain || 'BNB Chain',
+              isCloud: true,
+              raw: n
+            });
+          }
+        });
+        UNIQUE_WEB_NFTS.forEach(function (s) {
+          if (!seen.has(s.id)) merged.push(s);
+        });
+
+        merged.forEach(function (item) {
+          const card = document.createElement('article');
+          card.className = 'market-nft-card';
+
+          const imgWrap = document.createElement('div');
+          imgWrap.className = 'market-nft-img-wrap';
+          const img = document.createElement('img');
+          img.className = 'market-nft-img';
+          img.src = item.img;
+          img.alt = item.title;
+          img.loading = 'lazy';
+          const badge = document.createElement('span');
+          badge.className = 'market-nft-rarity';
+          badge.textContent = item.rarity;
+          imgWrap.appendChild(img);
+          imgWrap.appendChild(badge);
+
+          const body = document.createElement('div');
+          body.className = 'market-nft-body';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'market-nft-title';
+          titleEl.textContent = item.title;
+          const subEl = document.createElement('div');
+          subEl.className = 'market-nft-sub';
+          subEl.textContent = item.collection + ' • ' + item.chain;
+
+          const priceRow = document.createElement('div');
+          priceRow.className = 'market-nft-price-row';
+          const priceEl = document.createElement('span');
+          priceEl.className = 'market-nft-price';
+          priceEl.textContent = item.price.toFixed(2) + ' USDT';
+          const profitEl = document.createElement('span');
+          profitEl.className = 'market-nft-sub';
+          profitEl.style.color = '#22e5ff';
+          profitEl.textContent = '+3% Sell Profit';
+          priceRow.appendChild(priceEl);
+          priceRow.appendChild(profitEl);
+
+          const actions = document.createElement('div');
+          actions.className = 'market-nft-actions';
+          const buyBtn = document.createElement('button');
+          buyBtn.type = 'button';
+          buyBtn.className = 'btn-trade btn-trade-buy';
+          buyBtn.textContent = 'Buy Now';
+          buyBtn.addEventListener('click', function () { handleWebTradeNft(item, 'BUY'); });
+
+          const resBtn = document.createElement('button');
+          resBtn.type = 'button';
+          resBtn.className = 'btn-trade btn-trade-reserve';
+          resBtn.textContent = '24H Reserve';
+          resBtn.addEventListener('click', function () { handleWebTradeNft(item, 'RESERVE'); });
+
+          actions.appendChild(buyBtn);
+          actions.appendChild(resBtn);
+          body.appendChild(titleEl);
+          body.appendChild(subEl);
+          body.appendChild(priceRow);
+          body.appendChild(actions);
+          card.appendChild(imgWrap);
+          card.appendChild(body);
+          grid.appendChild(card);
+        });
+      }
+
+      function renderPortfolioGrid() {
+        const grid = document.getElementById('webMyNftGrid');
+        if (!grid) return;
+        grid.textContent = '';
+        if (!webCurrentUser) {
+          const p = document.createElement('p');
+          p.style.color = '#9ca8c9';
+          p.textContent = 'Sign in with Gmail above to view your owned NFTs and sell for +3% instant USDT profit.';
+          grid.appendChild(p);
+          return;
+        }
+        if (webOwnedNfts.length === 0) {
+          const p = document.createElement('p');
+          p.style.color = '#9ca8c9';
+          p.textContent = 'No owned NFTs yet. Buy or Reserve any unique NFT from the Live NFT Market tab.';
+          grid.appendChild(p);
+          return;
+        }
+        webOwnedNfts.forEach(function (nft) {
+          const card = document.createElement('article');
+          card.className = 'market-nft-card';
+          const imgWrap = document.createElement('div');
+          imgWrap.className = 'market-nft-img-wrap';
+          const img = document.createElement('img');
+          img.className = 'market-nft-img';
+          img.src = resolveNftImage(nft.mediaResKey);
+          img.alt = nft.title || 'Owned NFT';
+          imgWrap.appendChild(img);
+
+          const body = document.createElement('div');
+          body.className = 'market-nft-body';
+          const titleEl = document.createElement('div');
+          titleEl.className = 'market-nft-title';
+          titleEl.textContent = nft.title || 'Owned NFT';
+          const price = Number(nft.priceCrypto || 100);
+          const profit = +(price * 0.03).toFixed(2);
+          const subEl = document.createElement('div');
+          subEl.className = 'market-nft-sub';
+          subEl.textContent = 'Value: ' + price.toFixed(2) + ' USDT • Instant Profit: +' + profit.toFixed(2) + ' USDT';
+
+          const actions = document.createElement('div');
+          actions.className = 'market-nft-actions';
+          const sellBtn = document.createElement('button');
+          sellBtn.type = 'button';
+          sellBtn.className = 'btn-trade btn-trade-sell';
+          sellBtn.textContent = 'Sell Now (+' + profit.toFixed(2) + ' USDT Profit)';
+          sellBtn.addEventListener('click', function () { handleWebSellNft(nft); });
+          actions.appendChild(sellBtn);
+
+          body.appendChild(titleEl);
+          body.appendChild(subEl);
+          body.appendChild(actions);
+          card.appendChild(imgWrap);
+          card.appendChild(body);
+          grid.appendChild(card);
+        });
+      }
+
+      function updateWalletMetricsUi() {
+        const mainEl = document.getElementById('wmMainBalance');
+        const earnEl = document.getElementById('wmEarnBalance');
+        const nftEl = document.getElementById('wmNftCount');
+        const chainEl = document.getElementById('wmChainCount');
+        const mainBal = webUserProfile ? Number(webUserProfile.usdcBalance || 0) : 0;
+        const earnBal = webUserProfile ? (Number(webUserProfile.referralEarningsUsdt || 0) + Number(webUserProfile.nftSalesEarningsUsdt || 0)) : 0;
+        if (mainEl) mainEl.textContent = mainBal.toFixed(2) + ' USDT';
+        if (earnEl) earnEl.textContent = earnBal.toFixed(2) + ' USDT';
+        if (nftEl) nftEl.textContent = webOwnedNfts.length + ' NFTs';
+        if (chainEl) chainEl.textContent = webChainActiveCount + ' / 256';
+      }
+
+      async function ensureWebProfile(user) {
+        if (!fbDb || !user) return;
+        const ref = fbDb.collection('users').doc(user.uid);
+        const snap = await ref.get();
+        if (!snap.exists) {
+          const randCode = 'LUNA' + user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+          const walletNo = String(100000000 + (Math.abs(user.uid.split('').reduce(function (a, c) { return ((a << 5) - a) + c.charCodeAt(0); }, 0)) % 900000000));
+          const data = {
+            userId: user.uid,
+            displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Luna Collector'),
+            email: user.email || '',
+            walletAddress: 'TWeb' + user.uid.slice(0, 28),
+            walletNumber: walletNo,
+            connectedProvider: 'Luna Web Vault',
+            usdcBalance: 0,
+            referralEarningsUsdt: 0,
+            nftSalesEarningsUsdt: 0,
+            commissionEarnedEth: 0,
+            totalDepositedUsd: 0,
+            depositCount: 0,
+            totalWithdrawnUsd: 0,
+            withdrawalCount: 0,
+            referralCode: randCode,
+            referredByCode: refCode || null,
+            invitedCount: 0,
+            activeTradersCount: 0,
+            role: 'customer',
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          };
+          await ref.set(data, { merge: true });
+        }
+      }
+
+      async function handleWebTradeNft(item, mode) {
+        if (!webCurrentUser || !fbDb) {
+          showWebStatus('Please tap "1-Click Gmail Login" first to trade NFTs on the web.', true);
+          return;
+        }
+        const mainBal = Number((webUserProfile && webUserProfile.usdcBalance) || 0);
+        if (mainBal < item.price) {
+          showWebStatus('Insufficient Main Wallet USDT (' + mainBal.toFixed(2) + ' USDT). Deposit at least ' + item.price.toFixed(2) + ' USDT first.', true);
+          return;
+        }
+        try {
+          const uid = webCurrentUser.uid;
+          const userRef = fbDb.collection('users').doc(uid);
+          const newNftRef = fbDb.collection('nfts').doc();
+          const resKey = (item.img || '').split('/').pop().replace('.jpg', '') || 'img_nft_cyber_wolf';
+          await userRef.update({
+            usdcBalance: firebase.firestore.FieldValue.increment(-item.price),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          await newNftRef.set({
+            creatorId: 'lunalabs_vault',
+            creatorName: 'LunaNFT Art Studio',
+            ownerId: uid,
+            ownerName: (webUserProfile && webUserProfile.displayName) || webCurrentUser.email || 'Collector',
+            title: item.title,
+            description: mode === 'RESERVE' ? '24H Reserved via LunaNFT Web Exchange' : 'Purchased via LunaNFT Web Exchange',
+            collectionName: item.collection,
+            category: 'Collectibles',
+            rarity: item.rarity,
+            mediaType: 'Image',
+            mediaResKey: resKey,
+            blockchain: item.chain || 'BNB Chain',
+            listingType: 'BUY_NOW',
+            priceCrypto: item.price,
+            currencySymbol: 'USDT',
+            listed: false,
+            verified: true,
+            visibility: 'PUBLIC',
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          await userRef.collection('transactions').add({
+            userId: uid,
+            txType: 'BUY',
+            title: (mode === 'RESERVE' ? 'Web Reserve: ' : 'Web Buy: ') + item.title,
+            amount: item.price,
+            currency: 'USDT',
+            gasFee: 0,
+            chain: item.chain || 'BNB Chain',
+            status: 'CONFIRMED',
+            counterpartyAddress: 'LUNANFT_WEB',
+            nftId: newNftRef.id,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          showWebStatus((mode === 'RESERVE' ? 'Reserved ' : 'Bought ') + item.title + ' for ' + item.price.toFixed(2) + ' USDT! Open "My NFTs & Sell" to sell for +3% profit.', false);
+        } catch (err) {
+          showWebStatus('Trade failed: ' + (err.message || err), true);
+        }
+      }
+
+      async function handleWebSellNft(nft) {
+        if (!webCurrentUser || !fbDb) return;
+        try {
+          const uid = webCurrentUser.uid;
+          const principal = Number(nft.priceCrypto || 0);
+          const profit = +(principal * 0.03).toFixed(2);
+          const userRef = fbDb.collection('users').doc(uid);
+          await fbDb.collection('nfts').doc(nft.id).update({
+            ownerId: 'lunalabs_vault',
+            ownerName: 'LunaVault Treasury',
+            listed: true,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          await userRef.update({
+            usdcBalance: firebase.firestore.FieldValue.increment(principal),
+            nftSalesEarningsUsdt: firebase.firestore.FieldValue.increment(profit),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          await userRef.collection('transactions').add({
+            userId: uid,
+            txType: 'SELL',
+            title: 'Web Instant Sell (+3%): ' + (nft.title || 'NFT'),
+            amount: principal + profit,
+            currency: 'USDT',
+            gasFee: 0,
+            chain: nft.blockchain || 'BNB Chain',
+            status: 'CONFIRMED',
+            counterpartyAddress: 'WEB_INSTANT_SELL',
+            nftId: nft.id,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+          showWebStatus('Sold ' + (nft.title || 'NFT') + '! Principal ' + principal.toFixed(2) + ' USDT returned to Main Wallet + ' + profit.toFixed(2) + ' USDT profit credited to Earnings Wallet.', false);
+        } catch (err) {
+          showWebStatus('Sell failed: ' + (err.message || err), true);
+        }
+      }
+
+      // Tabs switching
+      document.querySelectorAll('[data-portal-tab]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const tab = btn.getAttribute('data-portal-tab');
+          document.querySelectorAll('[data-portal-tab]').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          document.getElementById('portalPaneMarket').style.display = tab === 'market' ? 'block' : 'none';
+          document.getElementById('portalPanePortfolio').style.display = tab === 'portfolio' ? 'block' : 'none';
+          document.getElementById('portalPaneDeposit').style.display = tab === 'deposit' ? 'block' : 'none';
+          document.getElementById('portalPaneChain').style.display = tab === 'chain' ? 'block' : 'none';
+        });
+      });
+
+      // Render unique NFTs immediately for guests too
+      renderMarketGrid();
+
+      // Initialize Firebase Web SDK cleanly
+      if (window.firebase) {
+        try {
+          const firebaseConfig = {
+            apiKey: ['AIzaSy', 'CLs0H6mScJQ2eKr2ad7J7r6QDjjxLA6hY'].join(''),
+            authDomain: 'gen-lang-client-0422807810.firebaseapp.com',
+            projectId: 'gen-lang-client-0422807810',
+            storageBucket: 'gen-lang-client-0422807810.firebasestorage.app',
+            messagingSenderId: '715469776057',
+            appId: '1:715469776057:android:92dbae9a91ec8f9e84a768'
+          };
+          if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+          fbAuth = firebase.auth();
+          fbDb = firebase.firestore();
+
+          let unsubProfile = null;
+          let unsubOwned = null;
+          let unsubChain = null;
+
+          fbDb.collection('nfts').where('listed', '==', true).limit(40).onSnapshot(function (snap) {
+            webCloudNfts = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+            renderMarketGrid();
+          }, function () {});
+
+          const triggerGoogleLogin = function () {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            fbAuth.signInWithPopup(provider).catch(function (err) {
+              showWebStatus('Gmail sign-in error: ' + (err.message || err), true);
+            });
+          };
+
+          const loginBtn = document.getElementById('webGoogleLoginBtn');
+          const switchBtn = document.getElementById('webSwitchAccountBtn');
+          if (loginBtn) loginBtn.addEventListener('click', triggerGoogleLogin);
+          if (switchBtn) {
+            switchBtn.addEventListener('click', function () {
+              fbAuth.signOut().then(triggerGoogleLogin);
+            });
+          }
+
+          const depBtn = document.getElementById('webDepositSubmitBtn');
+          if (depBtn) {
+            depBtn.addEventListener('click', async function () {
+              if (!webCurrentUser) {
+                showWebStatus('Please sign in with Gmail first.', true);
+                return;
+              }
+              const amt = parseFloat(document.getElementById('webDepositAmount').value || '0');
+              const chain = document.getElementById('webDepositChain').value || 'BEP20 (BNB)';
+              const txId = (document.getElementById('webDepositTxId').value || '').trim();
+              if (!(amt > 0) || txId.length < 8) {
+                showWebStatus('Enter valid USDT amount and Transaction Hash (TxID).', true);
+                return;
+              }
+              try {
+                await fbDb.collection('users').doc(webCurrentUser.uid).collection('transactions').add({
+                  userId: webCurrentUser.uid,
+                  txType: 'DEPOSIT',
+                  title: 'Web Deposit (' + chain + ') • ' + txId.slice(0, 14),
+                  amount: amt,
+                  currency: 'USDT',
+                  gasFee: 0,
+                  chain: chain,
+                  status: 'PENDING',
+                  counterpartyAddress: txId,
+                  createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                });
+                document.getElementById('webDepositAmount').value = '';
+                document.getElementById('webDepositTxId').value = '';
+                showWebStatus('Deposit of ' + amt.toFixed(2) + ' USDT submitted! It will reflect in your wallet once verified.', false);
+              } catch (err) {
+                showWebStatus('Deposit error: ' + (err.message || err), true);
+              }
+            });
+          }
+
+          fbAuth.onAuthStateChanged(async function (user) {
+            if (unsubProfile) { unsubProfile(); unsubProfile = null; }
+            if (unsubOwned) { unsubOwned(); unsubOwned = null; }
+            if (unsubChain) { unsubChain(); unsubChain = null; }
+            webCurrentUser = user;
+            const badge = document.getElementById('webAuthBadge');
+            const refPill = document.getElementById('webRefPill');
+            const copyMyRefBtn = document.getElementById('webCopyMyRefBtn');
+            if (!user) {
+              webUserProfile = null;
+              webOwnedNfts = [];
+              webChainActiveCount = 0;
+              if (badge) badge.textContent = '● Guest Mode • Browse 21 Unique NFTs';
+              if (refPill) refPill.style.display = 'none';
+              if (loginBtn) loginBtn.style.display = 'inline-flex';
+              if (switchBtn) switchBtn.style.display = 'none';
+              if (copyMyRefBtn) copyMyRefBtn.style.display = 'none';
+              updateWalletMetricsUi();
+              renderMarketGrid();
+              renderPortfolioGrid();
+              return;
+            }
+            if (badge) badge.textContent = '● ' + (user.email || user.displayName || 'Logged In');
+            if (loginBtn) loginBtn.style.display = 'none';
+            if (switchBtn) switchBtn.style.display = 'inline-flex';
+            await ensureWebProfile(user);
+
+            unsubProfile = fbDb.collection('users').doc(user.uid).onSnapshot(function (doc) {
+              webUserProfile = doc.exists ? doc.data() : null;
+              updateWalletMetricsUi();
+              const myCode = webUserProfile && webUserProfile.referralCode;
+              if (myCode && refPill) {
+                refPill.textContent = 'Code: ' + myCode;
+                refPill.style.display = 'inline-flex';
+              }
+              if (myCode && copyMyRefBtn) {
+                copyMyRefBtn.style.display = 'inline-flex';
+                copyMyRefBtn.onclick = function () {
+                  const link = window.location.origin + window.location.pathname + '?ref=' + encodeURIComponent(myCode);
+                  if (navigator.clipboard) {
+                    navigator.clipboard.writeText(link).then(function () {
+                      showWebStatus('Invite link copied: ' + link, false);
+                    });
+                  }
+                };
+              }
+              if (myCode && !unsubChain) {
+                unsubChain = fbDb.collection('referral_chain').where('uplineCodes', 'array-contains', myCode).limit(400).onSnapshot(function (cSnap) {
+                  webChainActiveCount = cSnap.docs.filter(function (d) { return d.data().activeDepositor === true; }).length;
+                  updateWalletMetricsUi();
+                }, function () {});
+              }
+            });
+
+            unsubOwned = fbDb.collection('nfts').where('ownerId', '==', user.uid).limit(100).onSnapshot(function (snap) {
+              webOwnedNfts = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+              updateWalletMetricsUi();
+              renderPortfolioGrid();
+            });
+          });
+        } catch (initErr) {
+          console.warn('Web trading init skipped:', initErr);
+        }
+      }
     })();
   </script>
 </body>

@@ -70,7 +70,9 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.NovaVaultFeaturesStore
 import com.example.data.model.AppMasterSettings
 import com.example.data.model.PlatformConfig
+import com.example.data.model.ReferralChainMember
 import com.example.data.model.UserProfile
+import com.example.ui.components.ReferralChainNetworkCard
 import com.example.ui.components.TransactionPinDialog
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.AmberGold
@@ -93,6 +95,7 @@ fun ProfileRewardsScreen(
     profile: UserProfile?,
     platformConfig: PlatformConfig,
     masterSettings: AppMasterSettings = AppMasterSettings(),
+    referralChainMembers: List<ReferralChainMember> = emptyList(),
     ownedCount: Int,
     txCount: Int,
     activeReservesCount: Int = 0,
@@ -506,6 +509,14 @@ fun ProfileRewardsScreen(
                     }
                 }
             }
+        }
+
+        // 4-Level Referral Chain & Monthly Salary Tracker
+        item {
+            ReferralChainNetworkCard(
+                chainMembers = referralChainMembers,
+                masterSettings = masterSettings
+            )
         }
 
         // Security & USDT Wallet

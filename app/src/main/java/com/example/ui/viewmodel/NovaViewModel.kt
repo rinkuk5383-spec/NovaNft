@@ -14,6 +14,7 @@ import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.PriceAlert
+import com.example.data.model.ReferralChainMember
 import com.example.data.model.RegistrationDraft
 import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
@@ -25,6 +26,7 @@ import com.example.data.remote.NovaRepository
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +35,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -186,6 +191,26 @@ class NovaViewModel(
     val platformUsdtAddress: StateFlow<String> = vaultFeaturesStore.platformUsdtAddress
     val platformUsdtNetwork: StateFlow<String> = vaultFeaturesStore.platformUsdtNetwork
     val masterSettings: StateFlow<AppMasterSettings> = vaultFeaturesStore.masterSettings
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val referralChainMembers: StateFlow<List<ReferralChainMember>> =
+        userProfileState
+            .map { state -> (state as? UiState.Success)?.data?.referralCode?.trim()?.uppercase().orEmpty() }
+            .distinctUntilChanged()
+            .flatMapLatest { code ->
+                if (code.isBlank()) {
+                    flowOf(emptyList())
+                } else if (isCloudBacked && repository != null) {
+                    repository.observeReferralChainMembers(code)
+                } else {
+                    localStore.observeReferralChainMembers(code)
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
 
     private val processingAutoSellStakeIds = mutableSetOf<String>()
 
@@ -649,13 +674,35 @@ class NovaViewModel(
         if (!checkAllowed(masterSettings.value.depositsEnabled, "USDT Deposits")) return
         viewModelScope.launch {
             _isBusy.value = true
+            val platformAddr = platformUsdtAddress.value
+            val autoCredit = masterSettings.value.autoCreditVerifiedDeposits
             val result = if (isCloudBacked) {
-                repository!!.depositFunds(profile, "USDT", amount, sourceMethod, chain)
+                repository!!.depositFunds(
+                    profile = profile,
+                    symbol = "USDT",
+                    amount = amount,
+                    sourceMethod = sourceMethod,
+                    chain = chain,
+                    platformDepositAddress = platformAddr,
+                    autoCreditEnabled = autoCredit
+                )
             } else {
-                localStore.depositFunds(currentUserId, profile, "USDT", amount, sourceMethod, chain)
+                val verifiedAmt = if (autoCredit && platformAddr.length >= 16 && com.example.data.remote.UsdtBlockchainVerifier.looksLikeTxHash(sourceMethod)) {
+                    (com.example.data.remote.UsdtBlockchainVerifier.verifyUsdtTransfer(sourceMethod, platformAddr, chain)
+                        as? com.example.data.remote.UsdtVerificationResult.Verified)?.transfer?.amountUsdt
+                } else null
+                localStore.depositFunds(
+                    uid = currentUserId,
+                    profile = profile,
+                    symbol = "USDT",
+                    amount = amount,
+                    sourceMethod = sourceMethod,
+                    chain = chain,
+                    verifiedAmountUsdt = verifiedAmt
+                )
             }
-            result.onSuccess {
-                _statusMessage.value = "Deposit request submitted (${"%,.2f".format(amount)} USDT • $chain). Admin will verify & credit your wallet."
+            result.onSuccess { outcome ->
+                _statusMessage.value = outcome.detailMessage
                 onSuccess()
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Deposit request failed" }
             _isBusy.value = false

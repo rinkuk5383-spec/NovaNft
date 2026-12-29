@@ -415,23 +415,76 @@ data class AppMasterSettings(
     val vaultsEnabled: Boolean = true,
     val reservesEnabled: Boolean = true,
     val referralsEnabled: Boolean = true,
+    val chainSystemEnabled: Boolean = true,
+    val autoCreditVerifiedDeposits: Boolean = true,
     val minWithdrawalUsdt: Double = UserProfile.MIN_EARNINGS_WITHDRAW_USDT,
     val withdrawalFeeUsdt: Double = 0.0,
     val withdrawalFeePercent: Double = UserProfile.WITHDRAWAL_FEE_PERCENT,
     val referralWelcomeBonusUsdt: Double = 5.0,
     val referrerInviteBonusUsdt: Double = 15.0,
+    val chainLevel2BonusUsdt: Double = 5.0,
+    val chainLevel3BonusUsdt: Double = 2.0,
+    val chainMembersPerLevel: Int = 4,
+    val chainLevelCompletionBonusUsdt: Double = 30.0,
+    val chainLevel2RewardUsdt: Double = 100.0,
+    val chainLevel3RewardUsdt: Double = 200.0,
+    val chainMonthlySalaryUsdt: Double = 250.0,
     val referralTradeCommissionPercent: Double = 5.0,
     val reserve24hSellProfitPercent: Double = 3.0,
     val stake30dDailyYieldPercent: Double = 5.0,
     val globalGraphBiasPercent: Float = 0f,
     val supportContact: String = "support@lunanft.app",
     val apkDownloadUrl: String = "",
-    val latestAppVersionCode: Int = 6,
-    val latestAppVersionName: String = "2.4",
-    val updateReleaseNotes: String = "v2.4 Update: Separate instant Reserve & Sell (1/24H each) with instant 3% selling profit to Earnings Wallet, +15 USDT Referrer & +5 USDT Join bonus on 100+ USDT deposit, and unlimited-user cloud scaling.",
+    val latestAppVersionCode: Int = 7,
+    val latestAppVersionName: String = "2.5",
+    val updateReleaseNotes: String = "v2.5 Update: 22 Unique NFT Artworks, 1-Click Multi-ID Phone Gmail Login, and 4-Level Chain Plan (L1:4=$30, L2:16=$100, L3:64=$200, L4:256=$250/Month Salary).",
     val forceUpdateRequired: Boolean = false,
     val frozenUserIds: Set<String> = emptySet(),
     val blockedDeviceIds: Set<String> = emptySet()
+) {
+    /** Geometric 4-level team matrix: L1=4, L2=16, L3=64, L4=256 (for default base=4). */
+    fun chainLevelTarget(level: Int): Int {
+        val base = chainMembersPerLevel.coerceIn(2, 10)
+        return when (level) {
+            1 -> base
+            2 -> base * base
+            3 -> base * base * base
+            4 -> base * base * base * base
+            else -> base * base * base * base
+        }
+    }
+
+    /** One-time milestone bonus for L1 ($30), L2 ($100), L3 ($200); L4 unlocks $250/month salary only. */
+    fun chainLevelMilestoneBonusUsdt(level: Int): Double = when (level) {
+        1 -> chainLevelCompletionBonusUsdt.coerceAtLeast(0.0)
+        2 -> chainLevel2RewardUsdt.coerceAtLeast(0.0)
+        3 -> chainLevel3RewardUsdt.coerceAtLeast(0.0)
+        else -> 0.0
+    }
+
+    fun completedChainLevels(activeMembers: Int): Int = when {
+        activeMembers >= chainLevelTarget(4) -> 4
+        activeMembers >= chainLevelTarget(3) -> 3
+        activeMembers >= chainLevelTarget(2) -> 2
+        activeMembers >= chainLevelTarget(1) -> 1
+        else -> 0
+    }
+}
+
+data class ReferralChainMember(
+    val userId: String = "",
+    val displayName: String = "Luna Collector",
+    val referralCode: String = "",
+    val walletNumber: String = "",
+    val level: Int = 1,
+    val level1UplineCode: String = "",
+    val level2UplineCode: String = "",
+    val level3UplineCode: String = "",
+    val level4UplineCode: String = "",
+    val uplineCodes: List<String> = emptyList(),
+    val activeDepositor: Boolean = false,
+    val totalDepositedUsd: Double = 0.0,
+    val joinedAtMillis: Long = System.currentTimeMillis()
 )
 
 data class NftGraphOverride(

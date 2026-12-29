@@ -525,24 +525,65 @@ class AdminViewModel(
                     tx = tx,
                     targetStatus = normalized,
                     welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
-                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt,
+                    chainSystemEnabled = cfg.chainSystemEnabled,
+                    chainLevel2BonusUsdt = cfg.chainLevel2BonusUsdt,
+                    chainLevel3BonusUsdt = cfg.chainLevel3BonusUsdt,
+                    chainMembersPerLevel = cfg.chainMembersPerLevel,
+                    chainLevelCompletionBonusUsdt = cfg.chainLevelCompletionBonusUsdt,
+                    chainLevel2RewardUsdt = cfg.chainLevel2RewardUsdt,
+                    chainLevel3RewardUsdt = cfg.chainLevel3RewardUsdt,
+                    chainMonthlySalaryUsdt = cfg.chainMonthlySalaryUsdt
                 )
             } else {
                 localStore.adminReviewDeposit(
                     txId = tx.id,
                     targetStatus = normalized,
                     welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
-                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt,
+                    chainSystemEnabled = cfg.chainSystemEnabled,
+                    chainLevel2BonusUsdt = cfg.chainLevel2BonusUsdt,
+                    chainLevel3BonusUsdt = cfg.chainLevel3BonusUsdt,
+                    chainMembersPerLevel = cfg.chainMembersPerLevel,
+                    chainLevelCompletionBonusUsdt = cfg.chainLevelCompletionBonusUsdt,
+                    chainLevel2RewardUsdt = cfg.chainLevel2RewardUsdt,
+                    chainLevel3RewardUsdt = cfg.chainLevel3RewardUsdt,
+                    chainMonthlySalaryUsdt = cfg.chainMonthlySalaryUsdt
                 )
             }
             res.onSuccess { amountUsdt ->
                 _statusMessage.value = when (normalized) {
-                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited to Main Wallet (referral bonus auto-credited if 100+ USDT)"
+                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited (4-Level Chain L1:$30 / L2:$100 / L3:$200 / L4:$250/mo auto-checked)"
                     "PENDING" -> "Deposit moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
                     else -> "Deposit request rejected (${"%,.2f".format(amountUsdt)} USDT)"
                 }
             }.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Deposit review failed"
+            }
+        }
+    }
+
+    fun payChainMonthlySalary(targetUid: String) {
+        viewModelScope.launch {
+            val cfg = masterSettings.value
+            val salary = cfg.chainMonthlySalaryUsdt.coerceAtLeast(1.0)
+            val res = if (isCloudAdmin && repository != null) {
+                repository.adminPayChainMonthlySalary(
+                    targetUid = targetUid,
+                    salaryUsdt = salary,
+                    membersPerLevel = cfg.chainMembersPerLevel
+                )
+            } else {
+                localStore.adminPayChainMonthlySalary(
+                    targetUid = targetUid,
+                    salaryUsdt = salary,
+                    membersPerLevel = cfg.chainMembersPerLevel
+                )
+            }
+            res.onSuccess { monthNum ->
+                _statusMessage.value = "Level 4 Monthly Salary (Month #$monthNum): +${"%.0f".format(salary)} USDT credited to Earnings Wallet"
+            }.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Monthly salary payout failed"
             }
         }
     }

@@ -256,51 +256,11 @@ fun AppNavigation(initialReferralCode: String? = null) {
     }
 
     val activeUser = firebaseUser
-    val currentDeviceId = remember(context) { DeviceFingerprintUtil.getDeviceId(context) }
-    val localVaultStore = remember(context) { NovaVaultFeaturesStore.getInstance(context) }
-    val cachedSettings by localVaultStore.masterSettings.collectAsStateWithLifecycle()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val authScope = rememberCoroutineScope()
-    var boundPrimaryEmail by remember(context) { mutableStateOf(DeviceFingerprintUtil.getBoundPrimaryEmail(context)) }
-    var wrongGmailAlert by remember { mutableStateOf<String?>(null) }
 
-    val signedInEmail = activeUser?.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
-    val isWrongGmailOnThisPhone = activeUser != null &&
-        boundPrimaryEmail != null &&
-        signedInEmail != null &&
-        !boundPrimaryEmail.equals(signedInEmail, ignoreCase = true)
-
-    LaunchedEffect(activeUser?.uid, isWrongGmailOnThisPhone) {
-        if (activeUser != null) {
-            if (isWrongGmailOnThisPhone) {
-                val expected = boundPrimaryEmail ?: ""
-                wrongGmailAlert = "गलत Gmail चुना गया ($signedInEmail)। इस फ़ोन पर पहले से $expected रजिस्टर है, इसलिए नया अकाउंट नहीं बनाया गया। कृपया $expected से ही लॉग इन करें।\n\nWrong Gmail selected ($signedInEmail). This phone is bound to $expected — no new account was created. Please sign in with $expected."
-                signOut(credentialManager, authScope) {
-                    firebaseUser = null
-                }
-            } else if (signedInEmail != null) {
-                wrongGmailAlert = null
-                boundPrimaryEmail = DeviceFingerprintUtil.bindPrimaryEmailIfUnset(context, signedInEmail)
-            }
-        }
-    }
-
-    if (activeUser == null && currentDeviceId in cachedSettings.blockedDeviceIds) {
-        DeviceBlockedFullScreen(
-            deviceId = currentDeviceId,
-            supportContact = cachedSettings.supportContact,
-            onSignOut = null
-        )
-        return
-    }
-
-    if (activeUser == null || isWrongGmailOnThisPhone) {
+    if (activeUser == null) {
         AuthScreen(
             localStore = localStore,
             initialReferralCode = initialReferralCode,
-            boundPrimaryEmail = boundPrimaryEmail,
-            externalAuthError = wrongGmailAlert,
-            onClearExternalError = { wrongGmailAlert = null },
             onSubmitRegistration = { draft -> pendingRegistration = draft },
             onLocalAuthSuccess = {},
             onGoogleAuthSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser }
@@ -450,22 +410,12 @@ private fun NovaAuthenticatedShell(
     val platformUsdtAddress by viewModel.platformUsdtAddress.collectAsStateWithLifecycle()
     val platformUsdtNetwork by viewModel.platformUsdtNetwork.collectAsStateWithLifecycle()
     val masterSettings by viewModel.masterSettings.collectAsStateWithLifecycle()
+    val referralChainMembers by viewModel.referralChainMembers.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val isAppUnlocked by viewModel.isAppUnlocked.collectAsStateWithLifecycle()
 
-    val currentDeviceId = remember(context) { DeviceFingerprintUtil.getDeviceId(context) }
-    val isDeviceBlocked = currentDeviceId in masterSettings.blockedDeviceIds
     val isAccountFrozen = currentUserId in masterSettings.frozenUserIds
-
-    if (isDeviceBlocked) {
-        DeviceBlockedFullScreen(
-            deviceId = currentDeviceId,
-            supportContact = masterSettings.supportContact,
-            onSignOut = { signOut(credentialManager, scope) }
-        )
-        return
-    }
 
     if (masterSettings.maintenanceMode) {
         Box(
@@ -932,6 +882,7 @@ private fun NovaAuthenticatedShell(
                                     profile = profile,
                                     platformConfig = platformConfig,
                                     masterSettings = masterSettings,
+                                    referralChainMembers = referralChainMembers,
                                     ownedCount = ownedCount,
                                     txCount = txCount,
                                     activeReservesCount = reservations.count { it.status == "RESERVED" },

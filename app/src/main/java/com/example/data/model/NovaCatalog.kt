@@ -28,18 +28,44 @@ object NovaCatalog {
     }
 
     val allBaseArtKeys: List<String> = listOf(
+        "img_nft_cyber_wolf",
+        "img_nft_mecha_dragon",
+        "img_nft_samurai_cat",
+        "img_nft_golden_phoenix",
+        "img_nft_diamond_shark",
+        "img_nft_neon_fox",
+        "img_nft_crystal_lion",
+        "img_nft_astro_astronaut",
+        "img_nft_cosmic_owl",
+        "img_nft_emerald_cobra",
+        "img_nft_quantum_eagle",
+        "img_nft_holo_unicorn",
+        "img_nft_crimson_panther",
         "img_nft_cyber_monkey",
         "img_nft_neon_frog",
         "img_nft_obsidian_bear",
         "img_nft_cyber_panda",
         "img_nft_royal_tiger",
-        "img_hero_nebula",
         "img_nft_cyber_oni",
         "img_nft_sonic_wave",
-        "img_nft_aurora_relic"
+        "img_nft_aurora_relic",
+        "img_hero_nebula"
     )
 
     fun drawableForKey(key: String): Int = when (key.substringBefore("#")) {
+        "img_nft_cyber_wolf" -> R.drawable.img_nft_cyber_wolf
+        "img_nft_mecha_dragon" -> R.drawable.img_nft_mecha_dragon
+        "img_nft_samurai_cat" -> R.drawable.img_nft_samurai_cat
+        "img_nft_golden_phoenix" -> R.drawable.img_nft_golden_phoenix
+        "img_nft_diamond_shark" -> R.drawable.img_nft_diamond_shark
+        "img_nft_neon_fox" -> R.drawable.img_nft_neon_fox
+        "img_nft_crystal_lion" -> R.drawable.img_nft_crystal_lion
+        "img_nft_astro_astronaut" -> R.drawable.img_nft_astro_astronaut
+        "img_nft_cosmic_owl" -> R.drawable.img_nft_cosmic_owl
+        "img_nft_emerald_cobra" -> R.drawable.img_nft_emerald_cobra
+        "img_nft_quantum_eagle" -> R.drawable.img_nft_quantum_eagle
+        "img_nft_holo_unicorn" -> R.drawable.img_nft_holo_unicorn
+        "img_nft_crimson_panther" -> R.drawable.img_nft_crimson_panther
         "img_nft_cyber_monkey" -> R.drawable.img_nft_cyber_monkey
         "img_nft_neon_frog" -> R.drawable.img_nft_neon_frog
         "img_nft_obsidian_bear" -> R.drawable.img_nft_obsidian_bear
@@ -49,7 +75,7 @@ object NovaCatalog {
         "img_nft_cyber_oni" -> R.drawable.img_nft_cyber_oni
         "img_nft_sonic_wave" -> R.drawable.img_nft_sonic_wave
         "img_nft_aurora_relic" -> R.drawable.img_nft_aurora_relic
-        else -> R.drawable.img_nft_cyber_monkey
+        else -> R.drawable.img_nft_cyber_wolf
     }
 
     val showcaseNfts: List<NftItem> = listOf(
@@ -164,72 +190,16 @@ object NovaCatalog {
             visibility = "PUBLIC",
             traits = listOf("Core:Emerald", "Mass:4.2T", "Tier:VIP", "Origin:Relic"),
             showcaseOnly = true
-        ),
-        NftItem(
-            id = "neon_sentinel_882",
-            creatorId = "vektor_lab",
-            creatorName = "Vektor Lab",
-            originCreator = "Vektor Lab",
-            ownerId = "vektor_vault",
-            ownerName = "Vektor Treasury",
-            title = "Neon Sentinel #882",
-            description = "Limited kinetic digital art series featuring high-contrast studio shaders and on-chain trait verification.",
-            collectionName = "Cyber Sentinels",
-            category = "Digital Art",
-            rarity = "Rare",
-            mediaType = "Image",
-            mediaResKey = "img_nft_cyber_oni",
-            ipfsCid = "ipfs://bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354",
-            blockchain = "Ethereum",
-            listingType = "AUCTION",
-            priceCrypto = 480.0,
-            currencySymbol = "USDT",
-            highestBid = 390.0,
-            royaltyPercent = 5L,
-            listed = true,
-            verified = true,
-            featured = false,
-            visibility = "PUBLIC",
-            traits = listOf("Shader:Octane", "Palette:Violet", "Mint:#882/1000"),
-            showcaseOnly = true
-        ),
-        NftItem(
-            id = "pulse_frequency_099",
-            creatorId = "pulse_collective",
-            creatorName = "Pulse Collective",
-            originCreator = "Pulse Collective",
-            ownerId = "pulse_vault",
-            ownerName = "Pulse Vault",
-            title = "Pulse Frequency #99",
-            description = "Generative harmonic vinyl artifact granting holders early access to live spatial listening rooms.",
-            collectionName = "Sonic Horizon",
-            category = "Music",
-            rarity = "Common",
-            mediaType = "Audio",
-            mediaResKey = "img_nft_sonic_wave",
-            ipfsCid = "ipfs://bafybeig7k7z5w7k5n7r2s7b5n7u5w7y5z5c5v5b5n5m5k5j5h5g5f5d5s",
-            blockchain = "Polygon",
-            listingType = "BUY_NOW",
-            priceCrypto = 115.0,
-            currencySymbol = "USDT",
-            highestBid = 0.0,
-            royaltyPercent = 6L,
-            listed = true,
-            verified = false,
-            featured = false,
-            visibility = "PUBLIC",
-            traits = listOf("Edition:Open", "Audio:Spatial", "Tempo:118 BPM"),
-            showcaseOnly = true
         )
     ) + NftArtVaultCatalog.featuredStarterShowcaseNfts
 
     val topCollections: List<CollectionStat> = listOf(
-        CollectionStat(1, "Cyber Monkey Club", "USDT Verified", 120.0, 214500.0, 28.6, 4020, true, "img_nft_cyber_monkey"),
-        CollectionStat(2, "Neon Frog Syndicate", "USDT Verified", 75.0, 162400.0, 22.1, 3580, true, "img_nft_neon_frog"),
-        CollectionStat(3, "Obsidian Bear Clan", "USDT Verified", 240.0, 138900.0, 15.8, 2940, true, "img_nft_obsidian_bear"),
-        CollectionStat(4, "Shadow Panda Guild", "USDT Verified", 155.0, 96200.0, 19.4, 2110, true, "img_nft_cyber_panda"),
-        CollectionStat(5, "Apex Tiger Dynasty", "USDT Verified", 310.0, 88700.0, 12.9, 1890, true, "img_nft_royal_tiger"),
-        CollectionStat(6, "Genesis Nebula", "USDT Verified", 620.0, 148500.0, 18.4, 2480, true, "img_hero_nebula")
+        CollectionStat(1, "Cyber Wolf Syndicate", "USDT Verified", 145.0, 248900.0, 31.4, 4620, true, "img_nft_cyber_wolf"),
+        CollectionStat(2, "Mecha Dragon Dynasty", "USDT Verified", 380.0, 219500.0, 26.8, 3910, true, "img_nft_mecha_dragon"),
+        CollectionStat(3, "Golden Phoenix Realm", "USDT Verified", 295.0, 184200.0, 24.2, 3450, true, "img_nft_golden_phoenix"),
+        CollectionStat(4, "Samurai Cat Ronin", "USDT Verified", 110.0, 162400.0, 21.5, 3180, true, "img_nft_samurai_cat"),
+        CollectionStat(5, "Diamond Shark Abyss", "USDT Verified", 220.0, 149800.0, 18.9, 2790, true, "img_nft_diamond_shark"),
+        CollectionStat(6, "Crystal Lion Empire", "USDT Verified", 460.0, 138900.0, 17.6, 2540, true, "img_nft_crystal_lion")
     )
 
     val volume24hPoints: List<MarketPoint> = listOf(

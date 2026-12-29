@@ -9,6 +9,7 @@ import com.example.data.model.NovaCatalog
 import com.example.data.model.PlatformAnnouncement
 import com.example.data.model.PlatformConfig
 import com.example.data.model.PriceAlert
+import com.example.data.model.ReferralChainMember
 import com.example.data.model.RewardOption
 import com.example.data.model.RewardRedemption
 import com.example.data.model.UserProfile
@@ -262,6 +263,25 @@ class NovaRepository(
                 ).filterValues { it != null }
                 if (updates.size > 1) {
                     docRef.update(updates).await()
+                }
+            }
+            // Ensure non-PII /referral_chain/{uid} node exists for live 3-level chain visibility
+            runCatching {
+                val latestUserSnap = docRef.get().await()
+                val myName = latestUserSnap.getString("displayName")?.takeIf { it.isNotBlank() } ?: "Luna Collector"
+                val myRefCode = latestUserSnap.getString("referralCode")?.trim()?.uppercase().orEmpty()
+                val myWalletNo = latestUserSnap.getString("walletNumber").orEmpty()
+                val myL1Code = latestUserSnap.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                if (myRefCode.isNotBlank()) {
+                    syncReferralChainNode(
+                        uid = uid,
+                        displayName = myName,
+                        referralCode = myRefCode,
+                        walletNumber = myWalletNo,
+                        directReferrerCode = myL1Code,
+                        totalDepositedUsd = 0.0,
+                        isAdminSync = false
+                    )
                 }
             }
             val installRef = db.collection("app_installs").document(uid)
@@ -1079,15 +1099,112 @@ class NovaRepository(
         @Suppress("UNUSED_PARAMETER") symbol: String,
         amount: Double,
         sourceMethod: String,
-        chain: String
-    ): Result<Unit> {
+        chain: String,
+        platformDepositAddress: String = "",
+        autoCreditEnabled: Boolean = true
+    ): Result<DepositOutcome> {
         val path = "users/${profile.userId}/transactions"
         return try {
             val uid = requireUserId()
-            require(amount > 0.0) { "Deposit amount must be greater than zero." }
             val cleanSource = sourceMethod.trim().take(100)
-            require(cleanSource.length >= 8) { "Enter your USDT sender address or TxID." }
+            require(cleanSource.length >= 8) { "Enter your blockchain TxID or USDT sender address." }
 
+            // 1. Real On-Chain Auto-Verification when a 64-char TxID is provided & Auto-Credit is enabled
+            if (autoCreditEnabled && platformDepositAddress.trim().length >= 16 && UsdtBlockchainVerifier.looksLikeTxHash(cleanSource)) {
+                when (val verification = UsdtBlockchainVerifier.verifyUsdtTransfer(cleanSource, platformDepositAddress, chain)) {
+                    is UsdtVerificationResult.Verified -> {
+                        val verified = verification.transfer
+                        val verifiedAmt = verified.amountUsdt
+                        require(verifiedAmt > 0.0 && verifiedAmt <= 50_000.0) {
+                            "Verified on-chain amount (${"%,.2f".format(verifiedAmt)} USDT) exceeds instant auto-credit limit. Submitted for Admin review."
+                        }
+                        val lockRef = db.collection("verified_deposits").document(verified.normalizedTxHash)
+                        val existingClaim = runCatching { lockRef.get().await() }.getOrNull()
+                        if (existingClaim != null && existingClaim.exists()) {
+                            return Result.failure(IllegalStateException("This Transaction Hash (TxID) has already been credited to a wallet."))
+                        }
+
+                        val userRef = db.collection("users").document(uid)
+                        val userSnap = userRef.get().await()
+                        val curBal = userSnap.getDouble("usdcBalance") ?: profile.usdcBalance
+                        val curDep = userSnap.getDouble("totalDepositedUsd") ?: profile.totalDepositedUsd
+                        val curCount = userSnap.getLong("depositCount") ?: profile.depositCount
+                        val nextBal = curBal + verifiedAmt
+                        val nextDep = curDep + verifiedAmt
+                        val nextCount = curCount + 1L
+
+                        val txRef = userRef.collection("transactions").document()
+                        val chainRef = db.collection("referral_chain").document(uid)
+                        val chainSnap = runCatching { chainRef.get().await() }.getOrNull()
+
+                        val batch = db.batch()
+                        batch.set(
+                            lockRef,
+                            mapOf(
+                                "userId" to uid,
+                                "txHash" to verified.normalizedTxHash,
+                                "amount" to verifiedAmt,
+                                "recipientAddress" to verified.recipientAddress.take(100),
+                                "chain" to chain.take(32),
+                                "verifiedOnChain" to true,
+                                "createdAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        batch.update(
+                            userRef,
+                            mapOf(
+                                "usdcBalance" to nextBal,
+                                "totalDepositedUsd" to nextDep,
+                                "depositCount" to nextCount,
+                                "lastVerifiedDepositHash" to verified.normalizedTxHash,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        batch.set(
+                            txRef,
+                            mapOf(
+                                "userId" to uid,
+                                "txType" to "DEPOSIT",
+                                "title" to "Auto-Verified Deposit: ${"%,.2f".format(verifiedAmt)} USDT ($chain)".take(100),
+                                "amount" to verifiedAmt,
+                                "currency" to "USDT",
+                                "gasFee" to 0.0,
+                                "chain" to chain.take(32),
+                                "counterpartyAddress" to verified.recipientAddress.take(100),
+                                "txHash" to verified.normalizedTxHash,
+                                "status" to "CONFIRMED",
+                                "createdAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        if (chainSnap != null && chainSnap.exists()) {
+                            batch.update(
+                                chainRef,
+                                mapOf(
+                                    "totalDepositedUsd" to nextDep,
+                                    "activeDepositor" to (nextDep >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                        batch.commit().await()
+                        return Result.success(
+                            DepositOutcome(
+                                amountUsdt = verifiedAmt,
+                                autoCredited = true,
+                                detailMessage = "Payment verified on-chain! +${"%,.2f".format(verifiedAmt)} USDT automatically added to your Main Wallet."
+                            )
+                        )
+                    }
+                    is UsdtVerificationResult.NotVerified -> {
+                        // Fall through to PENDING submission so customer sees incoming amount in wallet immediately
+                        require(amount > 0.0) {
+                            "${verification.reason} Enter the USDT amount you sent so we can track it in your wallet."
+                        }
+                    }
+                }
+            }
+
+            require(amount > 0.0) { "Deposit amount must be greater than zero." }
             recordTransactionInternal(
                 uid = uid,
                 txType = "DEPOSIT",
@@ -1100,7 +1217,13 @@ class NovaRepository(
                 nftId = null,
                 status = "PENDING"
             )
-            Result.success(Unit)
+            Result.success(
+                DepositOutcome(
+                    amountUsdt = amount,
+                    autoCredited = false,
+                    detailMessage = "+${"%,.2f".format(amount)} USDT recorded as Incoming Deposit in your wallet. Auto-credits once on-chain/Admin verification completes."
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1322,6 +1445,17 @@ class NovaRepository(
                     chain = "BEP20 (BNB)",
                     counterpartyAddress = cleanCode,
                     nftId = null
+                )
+            }
+            runCatching {
+                syncReferralChainNode(
+                    uid = uid,
+                    displayName = profile.displayName,
+                    referralCode = profile.referralCode.trim().uppercase(),
+                    walletNumber = profile.effectiveWalletNumber,
+                    directReferrerCode = cleanCode,
+                    totalDepositedUsd = 0.0,
+                    isAdminSync = false
                 )
             }
             Result.success(bonusNow > 0.0)
@@ -2141,11 +2275,338 @@ class NovaRepository(
         }
     }
 
+    suspend fun syncReferralChainNode(
+        uid: String,
+        displayName: String,
+        referralCode: String,
+        walletNumber: String,
+        directReferrerCode: String,
+        totalDepositedUsd: Double = 0.0,
+        isAdminSync: Boolean = false
+    ) {
+        val cleanCode = referralCode.trim().uppercase().take(24)
+        if (uid.isBlank() || cleanCode.isBlank()) return
+        val l1 = directReferrerCode.trim().uppercase().take(24).takeIf { it.isNotBlank() && it != cleanCode }.orEmpty()
+        var l2 = ""
+        var l3 = ""
+        var l4 = ""
+        if (l1.isNotBlank()) {
+            val l1ChainDoc = runCatching {
+                db.collection("referral_chain")
+                    .whereEqualTo("referralCode", l1)
+                    .limit(1)
+                    .get()
+                    .await()
+                    .documents
+                    .firstOrNull { it.id != uid }
+            }.getOrNull()
+            if (l1ChainDoc != null) {
+                l2 = l1ChainDoc.getString("level1UplineCode")?.trim()?.uppercase().orEmpty()
+                    .takeIf { it.isNotBlank() && it != cleanCode && it != l1 }.orEmpty()
+                l3 = l1ChainDoc.getString("level2UplineCode")?.trim()?.uppercase().orEmpty()
+                    .takeIf { it.isNotBlank() && it != cleanCode && it != l1 && it != l2 }.orEmpty()
+                l4 = l1ChainDoc.getString("level3UplineCode")?.trim()?.uppercase().orEmpty()
+                    .takeIf { it.isNotBlank() && it != cleanCode && it != l1 && it != l2 && it != l3 }.orEmpty()
+            } else if (isAdminSync) {
+                val l1User = runCatching {
+                    db.collection("users").whereEqualTo("referralCode", l1).limit(1).get().await().documents.firstOrNull()
+                }.getOrNull()
+                l2 = l1User?.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                    .takeIf { it.isNotBlank() && it != cleanCode && it != l1 }.orEmpty()
+                if (l2.isNotBlank()) {
+                    val l2User = runCatching {
+                        db.collection("users").whereEqualTo("referralCode", l2).limit(1).get().await().documents.firstOrNull()
+                    }.getOrNull()
+                    l3 = l2User?.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                        .takeIf { it.isNotBlank() && it != cleanCode && it != l1 && it != l2 }.orEmpty()
+                    if (l3.isNotBlank()) {
+                        val l3User = runCatching {
+                            db.collection("users").whereEqualTo("referralCode", l3).limit(1).get().await().documents.firstOrNull()
+                        }.getOrNull()
+                        l4 = l3User?.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                            .takeIf { it.isNotBlank() && it != cleanCode && it != l1 && it != l2 && it != l3 }.orEmpty()
+                    }
+                }
+            }
+        }
+        val uplines = listOf(l1, l2, l3, l4).filter { it.isNotBlank() }.distinct().take(4)
+        val chainRef = db.collection("referral_chain").document(uid)
+        val existingSnap = runCatching { chainRef.get().await() }.getOrNull()
+        val safeName = displayName.trim().ifBlank { "Luna Collector" }.take(60)
+        val safeWalletNo = walletNumber.filter(Char::isDigit).take(16)
+        if (existingSnap == null || !existingSnap.exists()) {
+            val safeDeposit = if (isAdminSync) totalDepositedUsd.coerceAtLeast(0.0) else 0.0
+            val activeDep = isAdminSync && safeDeposit >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+            chainRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "displayName" to safeName,
+                    "referralCode" to cleanCode,
+                    "walletNumber" to safeWalletNo,
+                    "level1UplineCode" to l1,
+                    "level2UplineCode" to l2,
+                    "level3UplineCode" to l3,
+                    "level4UplineCode" to l4,
+                    "uplineCodes" to uplines,
+                    "activeDepositor" to activeDep,
+                    "totalDepositedUsd" to safeDeposit,
+                    "joinedAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        } else {
+            val existingL1 = existingSnap.getString("level1UplineCode").orEmpty()
+            val updateMap = mutableMapOf<String, Any>(
+                "displayName" to safeName,
+                "walletNumber" to safeWalletNo,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (isAdminSync) {
+                if (l1.isNotBlank()) {
+                    updateMap["level1UplineCode"] = l1
+                    updateMap["level2UplineCode"] = l2
+                    updateMap["level3UplineCode"] = l3
+                    updateMap["level4UplineCode"] = l4
+                    updateMap["uplineCodes"] = uplines
+                }
+                val safeDeposit = totalDepositedUsd.coerceAtLeast(0.0)
+                updateMap["activeDepositor"] = safeDeposit >= UserProfile.REFERRAL_MIN_DEPOSIT_USDT
+                updateMap["totalDepositedUsd"] = safeDeposit
+                chainRef.update(updateMap).await()
+            } else if (existingL1.isBlank() && l1.isNotBlank()) {
+                updateMap["level1UplineCode"] = l1
+                updateMap["level2UplineCode"] = l2
+                updateMap["level3UplineCode"] = l3
+                updateMap["level4UplineCode"] = l4
+                updateMap["uplineCodes"] = uplines
+                chainRef.update(updateMap).await()
+            }
+        }
+    }
+
+    fun observeReferralChainMembers(myReferralCode: String): Flow<List<ReferralChainMember>> {
+        val cleanCode = myReferralCode.trim().uppercase()
+        if (cleanCode.isBlank()) return flow { emit(emptyList()) }
+        return db.collection("referral_chain")
+            .whereArrayContains("uplineCodes", cleanCode)
+            .limit(400)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapNotNull { doc ->
+                    val uid = doc.getString("userId") ?: doc.id
+                    val l1 = doc.getString("level1UplineCode")?.trim()?.uppercase().orEmpty()
+                    val l2 = doc.getString("level2UplineCode")?.trim()?.uppercase().orEmpty()
+                    val l3 = doc.getString("level3UplineCode")?.trim()?.uppercase().orEmpty()
+                    val l4 = doc.getString("level4UplineCode")?.trim()?.uppercase().orEmpty()
+                    val level = when {
+                        l1 == cleanCode -> 1
+                        l2 == cleanCode -> 2
+                        l3 == cleanCode -> 3
+                        l4 == cleanCode -> 4
+                        else -> return@mapNotNull null
+                    }
+                    val uplines = (doc.get("uplineCodes") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?: listOf(l1, l2, l3, l4).filter { it.isNotBlank() }
+                    ReferralChainMember(
+                        userId = uid,
+                        displayName = doc.getString("displayName")?.takeIf { it.isNotBlank() } ?: "Luna Collector",
+                        referralCode = doc.getString("referralCode").orEmpty(),
+                        walletNumber = doc.getString("walletNumber").orEmpty(),
+                        level = level,
+                        level1UplineCode = l1,
+                        level2UplineCode = l2,
+                        level3UplineCode = l3,
+                        level4UplineCode = l4,
+                        uplineCodes = uplines,
+                        activeDepositor = doc.getBoolean("activeDepositor") ?: false,
+                        totalDepositedUsd = (doc.getDouble("totalDepositedUsd") ?: 0.0).coerceAtLeast(0.0),
+                        joinedAtMillis = doc.getTimestamp("joinedAt")?.toDate()?.time ?: System.currentTimeMillis()
+                    )
+                }.sortedWith(compareBy<ReferralChainMember> { it.level }.thenByDescending { it.joinedAtMillis })
+            }
+            .catch { emit(emptyList()) }
+    }
+
+    private suspend fun evaluateAndPayChainLevelMilestones(
+        uplineUid: String,
+        uplineRefCode: String,
+        txChain: String,
+        membersPerLevel: Int,
+        level1RewardUsdt: Double,
+        level2RewardUsdt: Double,
+        level3RewardUsdt: Double,
+        monthlySalaryUsdt: Double
+    ) {
+        val base = membersPerLevel.coerceIn(2, 10)
+        val targets = listOf(base, base * base, base * base * base, base * base * base * base)
+        if (uplineUid.isBlank() || uplineRefCode.isBlank()) return
+        val activeChainCount = runCatching {
+            db.collection("referral_chain")
+                .whereArrayContains("uplineCodes", uplineRefCode)
+                .limit(400)
+                .get()
+                .await()
+                .documents
+                .count { it.getBoolean("activeDepositor") == true }
+        }.getOrDefault(0)
+        val completedLevels = when {
+            activeChainCount >= targets[3] -> 4
+            activeChainCount >= targets[2] -> 3
+            activeChainCount >= targets[1] -> 2
+            activeChainCount >= targets[0] -> 1
+            else -> 0
+        }
+        if (completedLevels <= 0) return
+
+        val uplineRef = db.collection("users").document(uplineUid)
+        val existingRewards = runCatching {
+            uplineRef.collection("transactions")
+                .whereEqualTo("txType", "REWARD")
+                .limit(100)
+                .get()
+                .await()
+                .documents
+        }.getOrDefault(emptyList())
+        val paidTags = existingRewards.mapNotNull { it.getString("counterpartyAddress")?.trim()?.uppercase() }.toSet()
+
+        val payouts = mutableListOf<Pair<String, Pair<String, Double>>>()
+        val levelBonuses = listOf(
+            level1RewardUsdt.coerceAtLeast(0.0),
+            level2RewardUsdt.coerceAtLeast(0.0),
+            level3RewardUsdt.coerceAtLeast(0.0)
+        )
+        // One-time level completion bonuses for Levels 1, 2, 3 ($30, $100, $200)
+        for (lvl in 1..minOf(completedLevels, 3)) {
+            val bonus = levelBonuses[lvl - 1]
+            val target = targets[lvl - 1]
+            val tag = "CHAIN_LEVEL_$lvl"
+            if (bonus > 0.0 && tag !in paidTags) {
+                payouts += tag to ("Level $lvl Complete Reward ($target/$target Team)" to bonus)
+            }
+        }
+        // Monthly Salary is EXCLUSIVELY for Level 4 (256 active members -> $250/month)
+        val safeSalary = monthlySalaryUsdt.coerceAtLeast(0.0)
+        if (completedLevels >= 4 && safeSalary > 0.0 && "CHAIN_MONTHLY_SALARY_1" !in paidTags) {
+            payouts += "CHAIN_MONTHLY_SALARY_1" to ("Level 4 Monthly Salary (Month #1 • ${targets[3]} Team)" to safeSalary)
+        }
+        if (payouts.isEmpty()) return
+
+        val totalCredit = payouts.sumOf { it.second.second }
+        val latestSnap = uplineRef.get().await()
+        val curRefEarn = latestSnap.getDouble("referralEarningsUsdt") ?: 0.0
+        val curComm = latestSnap.getDouble("commissionEarnedEth") ?: 0.0
+        uplineRef.update(
+            mapOf(
+                "referralEarningsUsdt" to (curRefEarn + totalCredit),
+                "commissionEarnedEth" to (curComm + totalCredit),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+
+        payouts.forEach { (tag, meta) ->
+            recordTransactionInternal(
+                uid = uplineUid,
+                txType = "REWARD",
+                title = meta.first.take(100),
+                amount = meta.second,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = txChain,
+                counterpartyAddress = tag,
+                nftId = null
+            )
+        }
+    }
+
+    suspend fun adminPayChainMonthlySalary(
+        targetUid: String,
+        salaryUsdt: Double = 250.0,
+        membersPerLevel: Int = 4
+    ): Result<Int> {
+        val path = "users/$targetUid"
+        return try {
+            requireUserId()
+            val safeSalary = salaryUsdt.coerceAtLeast(1.0)
+            val base = membersPerLevel.coerceIn(2, 10)
+            val requiredMembers = base * base * base * base // Level 4 = 256 (Salary ONLY for Level 4)
+            val userRef = db.collection("users").document(targetUid)
+            val userSnap = userRef.get().await()
+            require(userSnap.exists()) { "Customer profile not found." }
+            val refCode = userSnap.getString("referralCode")?.trim()?.uppercase().orEmpty()
+            require(refCode.isNotBlank()) { "Customer referral code missing." }
+
+            val activeCount = db.collection("referral_chain")
+                .whereArrayContains("uplineCodes", refCode)
+                .limit(400)
+                .get()
+                .await()
+                .documents
+                .count { it.getBoolean("activeDepositor") == true }
+            require(activeCount >= requiredMembers) {
+                "Customer has $activeCount/$requiredMembers active chain members. Monthly salary is for Level 4 ($requiredMembers members) only."
+            }
+
+            val existingSalaryDocs = userRef.collection("transactions")
+                .whereEqualTo("txType", "REWARD")
+                .limit(100)
+                .get()
+                .await()
+                .documents
+                .filter { doc ->
+                    doc.getString("counterpartyAddress")?.trim()?.uppercase()?.startsWith("CHAIN_MONTHLY_SALARY_") == true
+                }
+            val nowMs = System.currentTimeMillis()
+            val latestPaidMs = existingSalaryDocs.maxOfOrNull { it.getTimestamp("createdAt")?.toDate()?.time ?: 0L } ?: 0L
+            val cooldownMs = 28L * 24L * 60L * 60L * 1000L
+            if (latestPaidMs > 0L && (nowMs - latestPaidMs) < cooldownMs) {
+                val daysLeft = (((latestPaidMs + cooldownMs) - nowMs) / (24L * 60L * 60L * 1000L)).coerceAtLeast(1L)
+                return Result.failure(IllegalStateException("Monthly salary already paid recently. Next payout unlocks in $daysLeft day(s)."))
+            }
+
+            val nextMonth = existingSalaryDocs.size + 1
+            val curRefEarn = userSnap.getDouble("referralEarningsUsdt") ?: 0.0
+            val curComm = userSnap.getDouble("commissionEarnedEth") ?: 0.0
+            userRef.update(
+                mapOf(
+                    "referralEarningsUsdt" to (curRefEarn + safeSalary),
+                    "commissionEarnedEth" to (curComm + safeSalary),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            recordTransactionInternal(
+                uid = targetUid,
+                txType = "REWARD",
+                title = "Level 4 Monthly Salary (Month #$nextMonth)".take(100),
+                amount = safeSalary,
+                currency = "USDT",
+                gasFee = 0.0,
+                chain = "Chain Salary",
+                counterpartyAddress = "CHAIN_MONTHLY_SALARY_$nextMonth",
+                nftId = null
+            )
+            Result.success(nextMonth)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminReviewDeposit(
         tx: WalletTransaction,
         targetStatus: String,
         welcomeBonusUsdt: Double = 5.0,
-        referrerBonusUsdt: Double = 15.0
+        referrerBonusUsdt: Double = 15.0,
+        chainSystemEnabled: Boolean = true,
+        chainLevel2BonusUsdt: Double = 5.0,
+        chainLevel3BonusUsdt: Double = 2.0,
+        chainMembersPerLevel: Int = 4,
+        chainLevelCompletionBonusUsdt: Double = 30.0,
+        chainLevel2RewardUsdt: Double = 100.0,
+        chainLevel3RewardUsdt: Double = 200.0,
+        chainMonthlySalaryUsdt: Double = 250.0
     ): Result<Double> {
         val txPath = "users/${tx.userId}/transactions/${tx.id}"
         return try {
@@ -2176,6 +2637,7 @@ class NovaRepository(
                 val referredByCode = userSnap.getString("referredByCode")?.trim()?.uppercase().orEmpty()
                 val customerName = userSnap.getString("displayName")?.takeIf { it.isNotBlank() } ?: tx.userId.take(10)
                 val customerRefCode = userSnap.getString("referralCode")?.trim()?.uppercase().orEmpty()
+                val customerWalletNo = userSnap.getString("walletNumber").orEmpty()
 
                 val nextBal = if (shouldCredit) curBal + tx.amount else (curBal - tx.amount).coerceAtLeast(0.0)
                 val nextDep = if (shouldCredit) curDep + tx.amount else (curDep - tx.amount).coerceAtLeast(0.0)
@@ -2185,7 +2647,7 @@ class NovaRepository(
                 var nextComm = curComm
                 var grantReferralBonusNow = false
 
-                // Credit +15 USDT referrer bonus & +5 USDT joiner bonus to Earnings Wallet strictly when confirmed deposits reach 100+ USDT (not on P2P)
+                // Credit referral & 4-level chain bonuses on first 100+ USDT deposit (never on P2P)
                 if (shouldCredit &&
                     referredByCode.isNotBlank() &&
                     curDep < UserProfile.REFERRAL_MIN_DEPOSIT_USDT &&
@@ -2208,7 +2670,7 @@ class NovaRepository(
                             nextRefEarn += safeWelcome
                             nextComm += safeWelcome
                         }
-                        if (safeWelcome > 0.0 || safeReferrerBonus > 0.0) {
+                        if (safeWelcome > 0.0 || safeReferrerBonus > 0.0 || chainSystemEnabled) {
                             grantReferralBonusNow = true
                         }
                     }
@@ -2225,7 +2687,22 @@ class NovaRepository(
                     )
                 ).await()
 
+                // Keep /referral_chain/{uid} live with updated deposit status & 4-level uplines
+                runCatching {
+                    syncReferralChainNode(
+                        uid = tx.userId,
+                        displayName = customerName,
+                        referralCode = customerRefCode,
+                        walletNumber = customerWalletNo,
+                        directReferrerCode = referredByCode,
+                        totalDepositedUsd = nextDep,
+                        isAdminSync = true
+                    )
+                }
+
                 if (grantReferralBonusNow) {
+                    val visitedUids = mutableSetOf(tx.userId)
+                    val uplinesToEvaluate = mutableListOf<Pair<String, String>>() // uid to referralCode
                     val safeWelcome = welcomeBonusUsdt.coerceAtLeast(0.0)
                     if (safeWelcome > 0.0) {
                         recordTransactionInternal(
@@ -2240,42 +2717,170 @@ class NovaRepository(
                             nftId = null
                         )
                     }
-                    // Also credit referrer's Earnings Wallet via indexed referralCode lookup
+                    // Level 1 (Direct Referrer)
                     val safeReferrerBonus = referrerBonusUsdt.coerceAtLeast(0.0)
-                    val referrerDoc = runCatching {
+                    val level1Doc = runCatching {
                         db.collection("users")
                             .whereEqualTo("referralCode", referredByCode)
                             .limit(1)
                             .get()
                             .await()
                             .documents
-                            .firstOrNull { it.id != tx.userId }
+                            .firstOrNull { it.id !in visitedUids }
                     }.getOrNull()
-                    if (referrerDoc != null && safeReferrerBonus > 0.0) {
-                        val rRefEarn = referrerDoc.getDouble("referralEarningsUsdt") ?: 0.0
-                        val rComm = referrerDoc.getDouble("commissionEarnedEth") ?: 0.0
-                        val rInvited = referrerDoc.getLong("invitedCount") ?: 0L
-                        val rActive = referrerDoc.getLong("activeTradersCount") ?: 0L
-                        referrerDoc.reference.update(
-                            mapOf(
-                                "referralEarningsUsdt" to (rRefEarn + safeReferrerBonus),
-                                "commissionEarnedEth" to (rComm + safeReferrerBonus),
-                                "invitedCount" to (rInvited + 1L),
-                                "activeTradersCount" to (rActive + 1L),
-                                "updatedAt" to FieldValue.serverTimestamp()
+                    if (level1Doc != null) {
+                        visitedUids += level1Doc.id
+                        uplinesToEvaluate += level1Doc.id to referredByCode
+                        if (safeReferrerBonus > 0.0) {
+                            val rRefEarn = level1Doc.getDouble("referralEarningsUsdt") ?: 0.0
+                            val rComm = level1Doc.getDouble("commissionEarnedEth") ?: 0.0
+                            val rInvited = level1Doc.getLong("invitedCount") ?: 0L
+                            val rActive = level1Doc.getLong("activeTradersCount") ?: 0L
+                            level1Doc.reference.update(
+                                mapOf(
+                                    "referralEarningsUsdt" to (rRefEarn + safeReferrerBonus),
+                                    "commissionEarnedEth" to (rComm + safeReferrerBonus),
+                                    "invitedCount" to (rInvited + 1L),
+                                    "activeTradersCount" to (rActive + 1L),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                            recordTransactionInternal(
+                                uid = level1Doc.id,
+                                txType = "REWARD",
+                                title = "L1 Referral Bonus ($customerName • 100+ USDT)".take(100),
+                                amount = safeReferrerBonus,
+                                currency = "USDT",
+                                gasFee = 0.0,
+                                chain = tx.chain,
+                                counterpartyAddress = customerRefCode.ifBlank { tx.userId.take(12) },
+                                nftId = null
                             )
-                        ).await()
-                        recordTransactionInternal(
-                            uid = referrerDoc.id,
-                            txType = "REWARD",
-                            title = "Referral Bonus ($customerName deposited 100+ USDT)".take(100),
-                            amount = safeReferrerBonus,
-                            currency = "USDT",
-                            gasFee = 0.0,
-                            chain = tx.chain,
-                            counterpartyAddress = customerRefCode.ifBlank { tx.userId.take(12) },
-                            nftId = null
-                        )
+                        }
+
+                        // Level 2, Level 3 & Level 4 Chain Upline Traversal (when Chain System is enabled)
+                        if (chainSystemEnabled) {
+                            val level2Code = level1Doc.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                            if (level2Code.isNotBlank()) {
+                                val level2Doc = runCatching {
+                                    db.collection("users")
+                                        .whereEqualTo("referralCode", level2Code)
+                                        .limit(1)
+                                        .get()
+                                        .await()
+                                        .documents
+                                        .firstOrNull { it.id !in visitedUids }
+                                }.getOrNull()
+                                if (level2Doc != null) {
+                                    visitedUids += level2Doc.id
+                                    uplinesToEvaluate += level2Doc.id to level2Code
+                                    val safeL2Bonus = chainLevel2BonusUsdt.coerceAtLeast(0.0)
+                                    if (safeL2Bonus > 0.0) {
+                                        val l2RefEarn = level2Doc.getDouble("referralEarningsUsdt") ?: 0.0
+                                        val l2Comm = level2Doc.getDouble("commissionEarnedEth") ?: 0.0
+                                        val l2Active = level2Doc.getLong("activeTradersCount") ?: 0L
+                                        level2Doc.reference.update(
+                                            mapOf(
+                                                "referralEarningsUsdt" to (l2RefEarn + safeL2Bonus),
+                                                "commissionEarnedEth" to (l2Comm + safeL2Bonus),
+                                                "activeTradersCount" to (l2Active + 1L),
+                                                "updatedAt" to FieldValue.serverTimestamp()
+                                            )
+                                        ).await()
+                                        recordTransactionInternal(
+                                            uid = level2Doc.id,
+                                            txType = "REWARD",
+                                            title = "L2 Chain Bonus ($customerName • 100+ USDT)".take(100),
+                                            amount = safeL2Bonus,
+                                            currency = "USDT",
+                                            gasFee = 0.0,
+                                            chain = tx.chain,
+                                            counterpartyAddress = customerRefCode.ifBlank { tx.userId.take(12) },
+                                            nftId = null
+                                        )
+                                    }
+
+                                    // Level 3 Upline
+                                    val level3Code = level2Doc.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                                    if (level3Code.isNotBlank()) {
+                                        val level3Doc = runCatching {
+                                            db.collection("users")
+                                                .whereEqualTo("referralCode", level3Code)
+                                                .limit(1)
+                                                .get()
+                                                .await()
+                                                .documents
+                                                .firstOrNull { it.id !in visitedUids }
+                                        }.getOrNull()
+                                        if (level3Doc != null) {
+                                            visitedUids += level3Doc.id
+                                            uplinesToEvaluate += level3Doc.id to level3Code
+                                            val safeL3Bonus = chainLevel3BonusUsdt.coerceAtLeast(0.0)
+                                            if (safeL3Bonus > 0.0) {
+                                                val l3RefEarn = level3Doc.getDouble("referralEarningsUsdt") ?: 0.0
+                                                val l3Comm = level3Doc.getDouble("commissionEarnedEth") ?: 0.0
+                                                val l3Active = level3Doc.getLong("activeTradersCount") ?: 0L
+                                                level3Doc.reference.update(
+                                                    mapOf(
+                                                        "referralEarningsUsdt" to (l3RefEarn + safeL3Bonus),
+                                                        "commissionEarnedEth" to (l3Comm + safeL3Bonus),
+                                                        "activeTradersCount" to (l3Active + 1L),
+                                                        "updatedAt" to FieldValue.serverTimestamp()
+                                                    )
+                                                ).await()
+                                                recordTransactionInternal(
+                                                    uid = level3Doc.id,
+                                                    txType = "REWARD",
+                                                    title = "L3 Chain Bonus ($customerName • 100+ USDT)".take(100),
+                                                    amount = safeL3Bonus,
+                                                    currency = "USDT",
+                                                    gasFee = 0.0,
+                                                    chain = tx.chain,
+                                                    counterpartyAddress = customerRefCode.ifBlank { tx.userId.take(12) },
+                                                    nftId = null
+                                                )
+                                            }
+
+                                            // Level 4 Upline
+                                            val level4Code = level3Doc.getString("referredByCode")?.trim()?.uppercase().orEmpty()
+                                            if (level4Code.isNotBlank()) {
+                                                val level4Doc = runCatching {
+                                                    db.collection("users")
+                                                        .whereEqualTo("referralCode", level4Code)
+                                                        .limit(1)
+                                                        .get()
+                                                        .await()
+                                                        .documents
+                                                        .firstOrNull { it.id !in visitedUids }
+                                                }.getOrNull()
+                                                if (level4Doc != null) {
+                                                    visitedUids += level4Doc.id
+                                                    uplinesToEvaluate += level4Doc.id to level4Code
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Check 4-Level Chain Milestones (L1=4:$30, L2=16:$100, L3=64:$200, L4=256:$250/Month Salary ONLY at Level 4)
+                    if (chainSystemEnabled) {
+                        uplinesToEvaluate.forEach { (uplineUid, uplineCode) ->
+                            runCatching {
+                                evaluateAndPayChainLevelMilestones(
+                                    uplineUid = uplineUid,
+                                    uplineRefCode = uplineCode,
+                                    txChain = tx.chain,
+                                    membersPerLevel = chainMembersPerLevel,
+                                    level1RewardUsdt = chainLevelCompletionBonusUsdt,
+                                    level2RewardUsdt = chainLevel2RewardUsdt,
+                                    level3RewardUsdt = chainLevel3RewardUsdt,
+                                    monthlySalaryUsdt = chainMonthlySalaryUsdt
+                                )
+                            }
+                        }
                     }
                 }
             }

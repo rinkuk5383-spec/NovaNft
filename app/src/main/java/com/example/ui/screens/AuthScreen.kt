@@ -72,6 +72,7 @@ import com.example.data.model.RegistrationDraft
 import com.example.data.remote.attemptAutoSignIn
 import com.example.data.remote.onGoogleSignInClicked
 import com.example.ui.theme.AcidMint
+import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ObsidianBorder
@@ -125,13 +126,6 @@ fun AuthScreen(
         if (prefilledRef != null) {
             onSubmitRegistration(RegistrationDraft(referralCode = prefilledRef))
         }
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onGoogleAuthSuccess,
-            onUnauthenticated = {},
-            scope = scope
-        )
     }
 
     fun signInWithExistingGmail() {
@@ -246,9 +240,9 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isHindi) {
-                                "केवल मौजूदा Gmail से लॉगिन व रजिस्ट्रेशन — वही ईमेल आपका सुरक्षित अकाउंट है"
+                                "1-क्लिक फ़ोन Gmail लॉगिन • एक फ़ोन में कितनी भी ID बनाएं — कोई ID ब्लॉक नहीं होगी"
                             } else {
-                                "Existing Gmail Only — Same verified Gmail is used for both registration & login"
+                                "1-Click Phone Gmail Login • Unlimited IDs on one phone — Zero Account Blocking"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = AcidMint
@@ -259,7 +253,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = if (isHindi) "स्वागत है" else "welcome",
+                    text = if (isHindi) "स्वागत है" else "Welcome to LunaNFT",
                     style = MaterialTheme.typography.displaySmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
@@ -267,9 +261,9 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = if (isHindi) {
-                        "अपने फ़ोन में मौजूद Gmail अकाउंट को चुनकर लॉग इन करें। नया यूज़र उसी Gmail से अपने आप रजिस्टर हो जाएगा और पुराना यूज़र सीधे अपने अकाउंट में लॉग इन हो जाएगा।"
+                        "1 क्लिक में अपने फ़ोन में मौजूद किसी भी Gmail अकाउंट से लॉग इन या नई ID बनाएं। आप एक ही फ़ोन में जितनी चाहें उतनी ID चला सकते हैं — कोई ID ब्लॉक नहीं होगी।"
                     } else {
-                        "Sign in with your existing Gmail account. New customers are registered automatically with that exact Gmail, and returning customers log straight back in."
+                        "Sign in or create a new ID in 1 tap using any Gmail account on your phone. Create and switch unlimited IDs on the same phone — IDs are never blocked."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
@@ -352,28 +346,6 @@ fun AuthScreen(
                     }
                 }
 
-                if (!boundPrimaryEmail.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Surface(
-                        color = NeonCyan.copy(alpha = 0.10f),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, NeonCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                    ) {
-                        Text(
-                            text = if (isHindi) {
-                                "इस फ़ोन पर रजिस्टर्ड Gmail: $boundPrimaryEmail\nलॉगिन के लिए कृपया यही Gmail चुनें (किसी दूसरे Gmail से नया अकाउंट नहीं बनेगा)।"
-                            } else {
-                                "Registered Gmail on this phone: $boundPrimaryEmail\nPlease select this exact Gmail to sign in (tapping another Gmail will not create a new account)."
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = NeonCyan,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-                }
-
                 val displayError = authError ?: externalAuthError
                 if (displayError != null) {
                     Spacer(modifier = Modifier.height(14.dp))
@@ -395,7 +367,7 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
                 GradientPillButton(
-                    text = if (isHindi) "मौजूदा Gmail से लॉग इन / रजिस्टर करें" else "Continue with Gmail",
+                    text = if (isHindi) "1-क्लिक फ़ोन Gmail से लॉग इन / नई ID बनाएं" else "1-Click Sign In with Phone Gmail",
                     isLoading = isGoogleLoading,
                     onClick = { signInWithExistingGmail() },
                     modifier = Modifier.testTag("google_sign_in_button")
@@ -421,6 +393,71 @@ fun AuthScreen(
                             .padding(8.dp)
                             .testTag("toggle_referral_fields_link")
                     )
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Official 100% Real Platform, Anti-Fake Warning & Upcoming Own Blockchain Card
+                Surface(
+                    color = ObsidianCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .testTag("auth_official_trust_card")
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = "100% Real Official Platform",
+                                tint = AcidMint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isHindi) {
+                                    "100% रियल ऑफिशियल NFT प्लेटफॉर्म • सावधान रहें"
+                                } else {
+                                    "100% Real Official NFT Platform • Stay Alert"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = AcidMint,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            text = if (isHindi) {
+                                "यह NFT मार्केट का 100% रियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आते रहेंगे — कृपया फेक ऐप्स व लिंक्स से सावधान रहें।"
+                            } else {
+                                "100% Real Official NFT Marketplace. We know many fake copycat projects have appeared in our name and will keep appearing — please stay alert and trust only the official LunaNFT app & website."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary
+                        )
+                        Surface(
+                            color = AmberGold.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, AmberGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        ) {
+                            Text(
+                                text = if (isHindi) {
+                                    "🚀 जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है!"
+                                } else {
+                                    "🚀 Our Own Official Blockchain is launching soon! • जल्द ही हमारी खुद की ब्लॉकचेन भी लॉन्च होने वाली है!"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = AmberGold,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
                 }
             }
         }

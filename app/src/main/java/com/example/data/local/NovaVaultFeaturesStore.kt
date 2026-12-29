@@ -188,6 +188,13 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             withdrawalFeePercent = settings.withdrawalFeePercent.coerceIn(0.0, 50.0),
             referralWelcomeBonusUsdt = settings.referralWelcomeBonusUsdt.coerceIn(0.0, 1000.0),
             referrerInviteBonusUsdt = settings.referrerInviteBonusUsdt.coerceIn(0.0, 1000.0),
+            chainLevel2BonusUsdt = settings.chainLevel2BonusUsdt.coerceIn(0.0, 500.0),
+            chainLevel3BonusUsdt = settings.chainLevel3BonusUsdt.coerceIn(0.0, 500.0),
+            chainMembersPerLevel = settings.chainMembersPerLevel.coerceIn(2, 10),
+            chainLevelCompletionBonusUsdt = settings.chainLevelCompletionBonusUsdt.coerceIn(0.0, 5000.0),
+            chainLevel2RewardUsdt = settings.chainLevel2RewardUsdt.coerceIn(0.0, 10000.0),
+            chainLevel3RewardUsdt = settings.chainLevel3RewardUsdt.coerceIn(0.0, 20000.0),
+            chainMonthlySalaryUsdt = settings.chainMonthlySalaryUsdt.coerceIn(0.0, 25000.0),
             referralTradeCommissionPercent = settings.referralTradeCommissionPercent.coerceIn(0.0, 50.0),
             reserve24hSellProfitPercent = settings.reserve24hSellProfitPercent.coerceIn(0.0, 100.0),
             stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
@@ -847,11 +854,21 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             put("vaultsEnabled", s.vaultsEnabled)
             put("reservesEnabled", s.reservesEnabled)
             put("referralsEnabled", s.referralsEnabled)
+            put("chainSystemEnabled", s.chainSystemEnabled)
+            put("autoCreditVerifiedDeposits", s.autoCreditVerifiedDeposits)
             put("minWithdrawalUsdt", s.minWithdrawalUsdt)
             put("withdrawalFeeUsdt", s.withdrawalFeeUsdt)
             put("withdrawalFeePercent", s.withdrawalFeePercent)
             put("referralWelcomeBonusUsdt", s.referralWelcomeBonusUsdt)
             put("referrerInviteBonusUsdt", s.referrerInviteBonusUsdt)
+            put("chainLevel2BonusUsdt", s.chainLevel2BonusUsdt)
+            put("chainLevel3BonusUsdt", s.chainLevel3BonusUsdt)
+            put("chainMembersPerLevel", s.chainMembersPerLevel)
+            put("chainLevelCompletionBonusUsdt", s.chainLevelCompletionBonusUsdt)
+            put("chainLevel2RewardUsdt", s.chainLevel2RewardUsdt)
+            put("chainLevel3RewardUsdt", s.chainLevel3RewardUsdt)
+            put("chainMonthlySalaryUsdt", s.chainMonthlySalaryUsdt)
+            put("chainMatrixVersion", 2)
             put("referralBonusSchemaVersion", REFERRAL_BONUS_SCHEMA_VERSION)
             put("configSchemaVersion", CONFIG_HANDOVER_SCHEMA_VERSION)
             put("referralTradeCommissionPercent", s.referralTradeCommissionPercent)
@@ -920,12 +937,25 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 vaultsEnabled = o.optBoolean("vaultsEnabled", true),
                 reservesEnabled = o.optBoolean("reservesEnabled", true),
                 referralsEnabled = o.optBoolean("referralsEnabled", true),
+                chainSystemEnabled = o.optBoolean("chainSystemEnabled", true),
+                autoCreditVerifiedDeposits = o.optBoolean("autoCreditVerifiedDeposits", true),
                 minWithdrawalUsdt = o.optDouble("minWithdrawalUsdt", com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT)
                     .coerceAtLeast(com.example.data.model.UserProfile.MIN_EARNINGS_WITHDRAW_USDT),
                 withdrawalFeeUsdt = o.optDouble("withdrawalFeeUsdt", 0.0).coerceAtLeast(0.0),
                 withdrawalFeePercent = o.optDouble("withdrawalFeePercent", com.example.data.model.UserProfile.WITHDRAWAL_FEE_PERCENT).coerceIn(0.0, 50.0),
                 referralWelcomeBonusUsdt = parsedWelcomeBonus,
                 referrerInviteBonusUsdt = parsedReferrerBonus,
+                chainLevel2BonusUsdt = o.optDouble("chainLevel2BonusUsdt", 5.0).coerceIn(0.0, 500.0),
+                chainLevel3BonusUsdt = o.optDouble("chainLevel3BonusUsdt", 2.0).coerceIn(0.0, 500.0),
+                chainMembersPerLevel = o.optInt("chainMembersPerLevel", 4).coerceIn(2, 10),
+                chainLevelCompletionBonusUsdt = o.optDouble("chainLevelCompletionBonusUsdt", 30.0).coerceIn(0.0, 5000.0),
+                chainLevel2RewardUsdt = o.optDouble("chainLevel2RewardUsdt", 100.0).coerceIn(0.0, 10000.0),
+                chainLevel3RewardUsdt = o.optDouble("chainLevel3RewardUsdt", 200.0).coerceIn(0.0, 20000.0),
+                chainMonthlySalaryUsdt = if (o.optInt("chainMatrixVersion", 1) < 2) {
+                    250.0
+                } else {
+                    o.optDouble("chainMonthlySalaryUsdt", 250.0).coerceIn(0.0, 25000.0)
+                },
                 referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 3.0).coerceIn(0.0, 100.0),
                 stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),

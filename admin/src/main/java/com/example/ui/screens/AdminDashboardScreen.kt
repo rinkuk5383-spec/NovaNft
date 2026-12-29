@@ -214,6 +214,7 @@ fun AdminDashboardScreen(
     onReviewDeposit: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewWithdrawal: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
     onReviewTransfer: (tx: WalletTransaction, targetStatus: String) -> Unit = { _, _ -> },
+    onPayChainMonthlySalary: (userId: String) -> Unit = {},
     onPublishAnnouncement: (title: String, message: String) -> Unit,
     onToggleAnnouncement: (announcementId: String, published: Boolean) -> Unit,
     onDeleteAnnouncement: (announcementId: String) -> Unit,
@@ -795,12 +796,15 @@ fun AdminDashboardScreen(
             allTransactions = transactions,
             directTransactionsState = selectedCustomerTransactionsState,
             allNfts = remoteNfts,
+            allUsers = users,
+            masterSettings = masterSettings,
             onModerateNft = onModerateNft,
             onInspectNftGraph = { graphInspectNft = it },
             onDeleteNft = { deletingNft = it },
             onReviewDeposit = onReviewDeposit,
             onReviewWithdrawal = onReviewWithdrawal,
             onReviewTransfer = onReviewTransfer,
+            onPayChainMonthlySalary = onPayChainMonthlySalary,
             onDismiss = {
                 ledgerUser = null
                 onSelectCustomerLedger(null)

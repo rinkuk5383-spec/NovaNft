@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -128,6 +129,9 @@ fun NftArtworkImage(
         }
     }
 
+    val isPreview = LocalInspectionMode.current
+    val drawableId = remember(mediaResKey) { NovaCatalog.drawableForKey(mediaResKey) }
+
     Box(modifier = modifier.clip(RoundedCornerShape(16.dp))) {
         if (!localMediaUri.isNullOrBlank()) {
             AsyncImage(
@@ -137,9 +141,12 @@ fun NftArtworkImage(
                 modifier = Modifier.fillMaxSize()
             )
         } else {
-            Image(
-                painter = painterResource(id = NovaCatalog.drawableForKey(mediaResKey)),
+            val previewPainter = if (isPreview) painterResource(id = drawableId) else null
+            AsyncImage(
+                model = drawableId,
                 contentDescription = contentDescription,
+                placeholder = previewPainter,
+                error = previewPainter,
                 contentScale = ContentScale.Crop,
                 colorFilter = variantFilter,
                 modifier = Modifier.fillMaxSize()

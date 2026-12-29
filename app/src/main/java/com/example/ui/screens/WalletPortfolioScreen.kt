@@ -144,6 +144,12 @@ fun WalletPortfolioScreen(
     val hasPendingWithdrawal = remember(transactions) {
         transactions.any { it.txType == "WITHDRAW" && it.status.uppercase() == "PENDING" }
     }
+    val pendingDepositUsdt = remember(transactions) {
+        transactions
+            .filter { it.txType == "DEPOSIT" && it.status.uppercase() == "PENDING" }
+            .sumOf { it.amount }
+            .coerceAtLeast(0.0)
+    }
     var nowClockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val latestReserveTxMillis = remember(transactions, lastReserveAtMillis, reservations) {
         val txMs = transactions
@@ -253,6 +259,24 @@ fun WalletPortfolioScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
+                    if (pendingDepositUsdt > 0.0) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = AmberGold.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .border(1.dp, AmberGold.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                                .testTag("wallet_incoming_deposit_badge")
+                        ) {
+                            Text(
+                                text = "+${"%,.2f".format(pendingDepositUsdt)} USDT Incoming Payment • Verifying",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AmberGold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     if (profile != null) {
                         Surface(
@@ -1159,16 +1183,16 @@ fun WalletPortfolioScreen(
                 }
 
                 Surface(
-                    color = AmberGold.copy(alpha = 0.12f),
+                    color = AcidMint.copy(alpha = 0.10f),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, AmberGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .border(1.dp, AcidMint.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                 ) {
                     Text(
-                        text = "Only send $activeNetworkLabel assets to this address. Deposits credit your Main Trading Wallet. Joined via a referral link? Deposit 100+ USDT to unlock +5 USDT ($5) for you & +15 USDT ($15) for your referrer in Earnings Wallet!",
+                        text = "Auto-Credit Active: Send any USDT amount on $activeNetworkLabel to the address above, then paste your Transaction Hash (TxID) below. Your exact payment is verified on-chain and automatically added to your Wallet!",
                         style = MaterialTheme.typography.labelSmall,
-                        color = AmberGold,
+                        color = AcidMint,
                         modifier = Modifier.padding(10.dp)
                     )
                 }
@@ -1176,7 +1200,7 @@ fun WalletPortfolioScreen(
                 OutlinedTextField(
                     value = depositAmount,
                     onValueChange = { depositAmount = it },
-                    label = { Text("Deposit Amount (USDT) *") },
+                    label = { Text("Deposit Amount (USDT) — Auto-detected from TxID") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier
@@ -1285,8 +1309,8 @@ fun WalletPortfolioScreen(
                 OutlinedTextField(
                     value = senderUsdtAddress,
                     onValueChange = { senderUsdtAddress = it },
-                    label = { Text("Your USDT Address / TxID *") },
-                    placeholder = { Text("Paste TxID or your sender wallet address after transfer") },
+                    label = { Text("Transaction Hash (TxID) or Sender Address *") },
+                    placeholder = { Text("Paste 64-char TxID for instant auto-credit to wallet") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1310,7 +1334,7 @@ fun WalletPortfolioScreen(
                         .height(50.dp)
                         .testTag("confirm_deposit_button")
                 ) {
-                    Text("Submit USDT Deposit Request", style = MaterialTheme.typography.titleMedium)
+                    Text("Verify Payment & Auto-Credit Wallet", style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(modifier = Modifier.height(16.dp))
             }
