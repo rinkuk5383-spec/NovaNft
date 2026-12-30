@@ -137,8 +137,16 @@ fun onGoogleSignInClicked(
         onAuthError("Google Sign-In client ID is missing in this APK build. Rebuild with google-services.json.")
         return
     }
+    val oneTapOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(false)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(true)
+        .build()
+    val oneTapRequest = GetCredentialRequest.Builder()
+        .addCredentialOption(oneTapOption)
+        .build()
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val fallbackRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
 
@@ -149,7 +157,11 @@ fun onGoogleSignInClicked(
                     onAuthError("Activity context unavailable for Google Sign-In")
                     return@launch
                 }
-            val cred = credentialManager.getCredential(activity, request).credential
+            val cred = try {
+                credentialManager.getCredential(activity, oneTapRequest).credential
+            } catch (e: NoCredentialException) {
+                credentialManager.getCredential(activity, fallbackRequest).credential
+            }
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
@@ -163,6 +175,8 @@ fun onGoogleSignInClicked(
         } catch (e: NoCredentialException) {
             Log.w("Auth", "No Google account available on device: ${e.message}", e)
             onAuthError("No Google account found on this phone. Please add a Google account in Android Settings and try again.")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName

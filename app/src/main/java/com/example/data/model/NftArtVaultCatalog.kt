@@ -315,10 +315,10 @@ object NftArtVaultCatalog {
             NftItem(
                 id = "showcase_${t.templateId}",
                 creatorId = "lunalabs_vault",
-                creatorName = "LunaNFT Art Studio",
-                originCreator = "LunaNFT Art Studio",
+                creatorName = "AetherNFT Art Studio",
+                originCreator = "AetherNFT Art Studio",
                 ownerId = "lunalabs_vault",
-                ownerName = "LunaVault Treasury",
+                ownerName = "AetherVault Treasury",
                 title = t.title,
                 description = t.description,
                 collectionName = t.collectionName,

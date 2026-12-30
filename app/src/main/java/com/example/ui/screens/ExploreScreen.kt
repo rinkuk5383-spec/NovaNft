@@ -192,7 +192,7 @@ fun ExploreScreen(
                     id = "official_real_blockchain_slide",
                     badge = "100% REAL OFFICIAL PLATFORM",
                     title = "Own Official Blockchain Launching Soon",
-                    subtitle = "100% रियल NFT प्लेटफॉर्म • फेक प्रोजेक्ट्स से सावधान रहें — जल्द ही हमारी खुद की ब्लॉकचेन लॉन्च होने वाली है!",
+                    subtitle = "100% Real Official NFT Platform • Beware of fake copycat projects — Our own official blockchain is launching soon!",
                     ctaLabel = "Verified",
                     accent = AcidMint,
                     icon = Icons.Rounded.Verified,
@@ -222,7 +222,7 @@ fun ExploreScreen(
                 add(
                     LunaTopSlide(
                         id = "notice_welcome",
-                        badge = "LUNANFT NOTICE",
+                        badge = "AETHERNFT NOTICE",
                         title = "100% USDT Marketplace Live",
                         subtitle = "Buy, sell, reserve & withdraw NFTs exclusively in USDT (TRC20 / BEP20 / ERC20).",
                         ctaLabel = "USDT Wallet",
@@ -253,9 +253,9 @@ fun ExploreScreen(
             add(
                 LunaTopSlide(
                     id = "referral_promo",
-                    badge = "REFER & EARN +15 USDT",
-                    title = "Refer Friends • Earn +15 USDT",
-                    subtitle = "Share code ${profile?.referralCode ?: "LUNA1000"} — Referrer earns +15 USDT ($15) & joining user earns +5 USDT ($5) on 100+ USDT deposit.",
+                    badge = "REFER & EARN • $15 / $5",
+                    title = "Refer Friends • Earn $15 USDT",
+                    subtitle = "Share code ${profile?.referralCode ?: "AETHER00"} — Referrer gets $15 (15 USDT) & Joining User gets $5 (5 USDT) on 100+ USDT deposit.",
                     ctaLabel = "Invite Now",
                     accent = AcidMint,
                     icon = Icons.Rounded.CardGiftcard,
@@ -308,7 +308,7 @@ fun ExploreScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                        contentDescription = "LunaNFT Logo",
+                        contentDescription = "AetherNFT Logo",
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
@@ -316,7 +316,7 @@ fun ExploreScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "LunaNFT",
+                            text = "AetherNFT",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = TextPrimary
@@ -474,7 +474,7 @@ fun ExploreScreen(
                     }
 
                     Text(
-                        text = "यह NFT मार्केट का 100% रियल और ऑफिशियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आगे भी आते रहेंगे — कृपया फेक ऐप्स व फेक लिंक्स से सावधान रहें।",
+                        text = "AetherNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared in our name and more may appear — please stay alert and trust only the official AetherNFT app & website.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Medium
@@ -488,7 +488,7 @@ fun ExploreScreen(
                             .border(1.dp, AmberGold.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
                     ) {
                         Text(
-                            text = "🚀 जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है! • Beware of fake copycat projects — stay safe on the official LunaNFT app & website.",
+                            text = "🚀 Our own official AetherNFT Blockchain is launching soon! Beware of fake copycat projects — stay safe on the official AetherNFT app & website.",
                             style = MaterialTheme.typography.labelSmall,
                             color = AmberGold,
                             fontWeight = FontWeight.SemiBold,
@@ -645,7 +645,7 @@ fun ExploreScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Text(
-                                    text = "24H Reserve Profit: +${"%.1f".format(reserve24hProfitPercent)}% USDT Bonus",
+                                    text = "24H Reserve Profit: +${"%.1f".format(reserve24hProfitPercent)}% USDT",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = AcidMint
@@ -674,7 +674,7 @@ fun ExploreScreen(
                 OutlinedTextField(
                     value = filterState.searchQuery,
                     onValueChange = onSearchChange,
-                    placeholder = { Text("Search LunaNFT items, collections", color = TextMuted) },
+                    placeholder = { Text("Search AetherNFT items, collections", color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan) },
                     trailingIcon = {
                         if (filterState.searchQuery.isNotEmpty()) {
@@ -1003,7 +1003,6 @@ fun ExploreScreen(
     if (showBulkConfirmSheet && selectedBulkPairs.isNotEmpty()) {
         val availableBalance = profile?.usdcBalance ?: 0.0
         val hasEnoughUsdt = availableBalance >= totalBulkCostUsdt
-        val bonusLuna = totalBulkUnits * 75L
 
         ModalBottomSheet(
             onDismissRequest = { showBulkConfirmSheet = false },
@@ -1351,7 +1350,7 @@ fun ExploreScreen(
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Official LunaNFT Announcements & Platform Updates",
+                                text = "Official AetherNFT Announcements & Platform Updates",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = NeonCyan
                             )
@@ -1416,7 +1415,7 @@ fun ExploreScreen(
                             modifier = Modifier.padding(14.dp)
                         ) {
                             Text(
-                                text = "Welcome to LunaNFT",
+                                text = "Welcome to AetherNFT",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = NeonCyan

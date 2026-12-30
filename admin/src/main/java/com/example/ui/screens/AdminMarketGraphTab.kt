@@ -117,7 +117,7 @@ fun AdminMarketGraphTab(
         allTrackableNfts.filter { it.listed }.sumOf { it.priceCrypto }
     }
     val customerHeldNfts = remember(liveNfts) {
-        liveNfts.filter { !it.showcaseOnly && it.ownerName != "LunaNFT Marketplace" }
+        liveNfts.filter { !it.showcaseOnly && it.ownerName != "LunaNFT Marketplace" && it.ownerName != "AetherNFT Marketplace" }
     }
 
     val activePreviewTrend = if (manualControlEnabled) trendSlider else globalGraphBiasPercent
@@ -165,7 +165,7 @@ fun AdminMarketGraphTab(
                     FilterChip(
                         selected = isIndex,
                         onClick = { selectedAssetId = "LUNA_INDEX" },
-                        label = { Text("LUNANFT INDEX") },
+                        label = { Text("AETHERNFT INDEX") },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = AcidMint.copy(alpha = 0.22f),
                             selectedLabelColor = AcidMint,
@@ -205,7 +205,7 @@ fun AdminMarketGraphTab(
 
         // Pro Binance-Style Candlestick Chart (reflects live slider immediately!)
         item {
-            val chartSymbol = selectedNft?.let { "${it.title.take(16)} / USDT" } ?: "LUNANFT INDEX / USDT"
+            val chartSymbol = selectedNft?.let { "${it.title.take(16)} / USDT" } ?: "AETHERNFT INDEX / USDT"
             val chartPrice = selectedNft?.priceCrypto ?: marketAvgUsdt
             LunaProCandlestickChart(
                 assetSymbol = chartSymbol,

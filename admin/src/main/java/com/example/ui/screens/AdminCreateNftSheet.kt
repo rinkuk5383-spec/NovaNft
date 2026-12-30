@@ -96,7 +96,7 @@ fun AdminCreateNftSheet(
     ) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
-    var collectionName by remember { mutableStateOf("LunaNFT Official Drop") }
+    var collectionName by remember { mutableStateOf("AetherNFT Official Drop") }
     var description by remember { mutableStateOf("") }
     var priceUsdtText by remember { mutableStateOf("120") }
     var royaltyText by remember { mutableStateOf("5") }
@@ -160,7 +160,7 @@ fun AdminCreateNftSheet(
                         color = TextPrimary
                     )
                     Text(
-                        text = "Publishes immediately to LunaNFT Customer App in USDT",
+                        text = "Publishes immediately to AetherNFT Customer App in USDT",
                         style = MaterialTheme.typography.labelSmall,
                         color = NeonCyan
                     )
@@ -217,7 +217,7 @@ fun AdminCreateNftSheet(
                         )
                     } else {
                         Text(
-                            text = "Or tap a curated LunaNFT artwork below:",
+                            text = "Or tap a curated AetherNFT artwork below:",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )
@@ -348,7 +348,7 @@ fun AdminCreateNftSheet(
                 value = description,
                 onValueChange = { description = it },
                 label = { Text("Description (Optional)") },
-                placeholder = { Text("Official LunaNFT collectible priced in USDT", color = TextMuted) },
+                placeholder = { Text("Official AetherNFT collectible priced in USDT", color = TextMuted) },
                 maxLines = 3,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = ObsidianCard,

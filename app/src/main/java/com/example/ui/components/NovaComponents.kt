@@ -561,7 +561,7 @@ fun TransactionPinDialog(
                                             "BIO" -> if (biometricEnabled) {
                                                 triggerBiometricPrompt(
                                                     context = context,
-                                                    title = "LunaNFT Vault",
+                                                    title = "AetherNFT Vault",
                                                     subtitle = "Confirm USDT transaction with biometrics",
                                                     onSuccess = { onPinVerifiedOrSet("BIOMETRIC") },
                                                     onError = { msg -> errorText = msg }
@@ -628,21 +628,26 @@ fun Web3WalletConnectSheet(
         ) {
             Text("Connect Web3 Wallet", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             Spacer(modifier = Modifier.height(4.dp))
+            val activeDisplayProvider = when (currentProvider) {
+                "LunaVault", "NovaVault" -> "AetherVault"
+                else -> currentProvider
+            }
             Text(
-                "Active: $currentProvider (${currentAddress.take(10)}...${currentAddress.takeLast(4)})",
+                "Active: $activeDisplayProvider (${currentAddress.take(10)}...${currentAddress.takeLast(4)})",
                 style = MaterialTheme.typography.labelSmall,
                 color = NeonCyan
             )
             Spacer(modifier = Modifier.height(14.dp))
 
             val providers = listOf(
-                Triple("LunaVault", "Integrated USDT custody wallet (TRC20/BEP20/ERC20)", AmberGold),
+                Triple("NovaVault", "Integrated USDT custody wallet (TRC20/BEP20/ERC20)", AmberGold),
                 Triple("TronLink", "USDT TRC20 fast low-fee wallet", AcidMint),
                 Triple("TrustWallet", "Multi-network USDT mobile wallet", NeonCyan),
                 Triple("MetaMask", "USDT BEP20 & ERC20 EVM wallet", NeonViolet)
             )
-            providers.forEach { (name, desc, color) ->
-                val active = currentProvider == name
+            providers.forEach { (providerId, desc, color) ->
+                val displayName = if (providerId == "NovaVault") "AetherVault" else providerId
+                val active = currentProvider == providerId || (providerId == "NovaVault" && currentProvider == "LunaVault")
                 Surface(
                     color = if (active) ObsidianElevated else ObsidianCard,
                     shape = RoundedCornerShape(16.dp),
@@ -651,10 +656,10 @@ fun Web3WalletConnectSheet(
                         .padding(vertical = 4.dp)
                         .border(1.dp, if (active) color else ObsidianBorder, RoundedCornerShape(16.dp))
                         .clickable {
-                            onConnectProvider(name, customAddress.takeIf { it.isNotBlank() })
+                            onConnectProvider(providerId, customAddress.takeIf { it.isNotBlank() })
                             onDismiss()
                         }
-                        .testTag("wallet_provider_$name")
+                        .testTag("wallet_provider_$displayName")
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -663,7 +668,7 @@ fun Web3WalletConnectSheet(
                         Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = color)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Text(displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                             Text(desc, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                         }
                         if (active) {

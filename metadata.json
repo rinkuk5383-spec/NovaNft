@@ -1,6 +1,6 @@
 {
-  "name": "LunaNFT",
-  "description": "LunaNFT USDT-only Web3 NFT Marketplace and Digital Collectibles platform with QR USDT deposit vault, instant USDT withdrawals, reserve bidding, and standalone LunaNFT Admin console.",
+  "name": "AetherNFT",
+  "description": "AetherNFT USDT-only Web3 NFT Marketplace and Digital Collectibles platform with QR USDT deposit vault, instant USDT withdrawals, reserve bidding, and standalone AetherNFT Admin console.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

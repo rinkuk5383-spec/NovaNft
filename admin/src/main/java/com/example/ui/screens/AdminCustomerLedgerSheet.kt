@@ -316,7 +316,7 @@ fun AdminCustomerLedgerSheet(
                         LedgerMetaRow("Referred By", customer.referredByCode)
                     }
                     LedgerMetaRow(
-                        "Chain Matrix (4/16/64/256)",
+                        "Level Matrix (4/16/64/256)",
                         "$completedChainLevels/4 Done • $activeChainCount/$l4Target Active (L1:${chainSummary[0]} L2:${chainSummary[1]} L3:${chainSummary[2]} L4:${chainSummary[3]})"
                     )
                     LedgerMetaRow(

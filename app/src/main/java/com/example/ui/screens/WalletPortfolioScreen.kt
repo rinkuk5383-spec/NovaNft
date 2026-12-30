@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,12 +68,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.NftItem
 import com.example.data.model.NftReservation
 import com.example.data.model.NovaCatalog
@@ -239,7 +243,10 @@ fun WalletPortfolioScreen(
                                 modifier = Modifier.clickable(onClick = onOpenWalletConnect)
                             ) {
                                 Text(
-                                    text = profile?.connectedProvider ?: "LunaVault",
+                                    text = when (val p = profile?.connectedProvider) {
+                                        null, "", "LunaVault", "NovaVault" -> "AetherVault"
+                                        else -> p
+                                    },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = AcidMint,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -476,7 +483,7 @@ fun WalletPortfolioScreen(
                                 .border(1.dp, ObsidianBorder, RoundedCornerShape(14.dp))
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
-                                Text("Referral Bonus", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
+                                Text("Referral ($15/$5)", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "${"%,.2f".format(referralEarningsUsdt)}",
@@ -910,7 +917,7 @@ fun WalletPortfolioScreen(
                     }
                 }
                 Text(
-                    "Send USDT directly to another LunaNFT user using their 9-digit Wallet Number. P2P transfers credit recipient's Main Trading Wallet (no referral bonus). Recipient trades to earn 100+ USDT in Earnings Wallet to withdraw.",
+                    "Send USDT directly to another AetherNFT user using their 9-digit Wallet Number. P2P transfers credit recipient's Main Trading Wallet. Recipient trades to earn 100+ USDT in Earnings Wallet to withdraw.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -1128,10 +1135,23 @@ fun WalletPortfolioScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = if (hasDepositWallet) NeonCyan else AmberGold
                         )
-                        WalletQrCanvas(
-                            address = platformUsdtAddress,
-                            modifier = Modifier.size(196.dp)
-                        )
+                        if (platformUsdtAddress.trim().equals(NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS, ignoreCase = true)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_official_usdt_qr),
+                                contentDescription = "Official BNB Smart Chain USDT Deposit QR Code",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(216.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .border(1.5.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                                    .testTag("official_usdt_deposit_qr_image")
+                            )
+                        } else {
+                            WalletQrCanvas(
+                                address = platformUsdtAddress,
+                                modifier = Modifier.size(196.dp)
+                            )
+                        }
                         Text(
                             text = if (hasDepositWallet) {
                                 "Scannable with Binance, Trust Wallet & MetaMask"

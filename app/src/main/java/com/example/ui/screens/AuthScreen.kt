@@ -29,10 +29,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -44,7 +42,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,8 +106,6 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var showOptionalProfileFields by remember { mutableStateOf(!initialReferralCode.isNullOrBlank()) }
-    var isHindi by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
     var isGoogleLoading by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
@@ -169,39 +164,29 @@ fun AuthScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Header: LUNANFT logo + Globe language selector
+        // Header: AetherNFT brand mark
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.Start,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                    contentDescription = "LunaNFT Logo",
+                    contentDescription = "AetherNFT Logo",
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "LUNANFT",
+                    text = "AETHERNFT",
                     style = MaterialTheme.typography.titleLarge,
                     color = TextPrimary,
                     fontWeight = FontWeight.ExtraBold,
                     letterSpacing = 1.sp
-                )
-            }
-            IconButton(
-                onClick = { showLanguageDialog = true },
-                modifier = Modifier.testTag("auth_language_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Language,
-                    contentDescription = "Select language",
-                    tint = TextPrimary
                 )
             }
         }
@@ -239,11 +224,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isHindi) {
-                                "1-क्लिक फ़ोन Gmail लॉगिन • एक फ़ोन में कितनी भी ID बनाएं — कोई ID ब्लॉक नहीं होगी"
-                            } else {
-                                "1-Click Phone Gmail Login • Unlimited IDs on one phone — Zero Account Blocking"
-                            },
+                            text = "1-Click Phone Gmail Login • Unlimited IDs on one phone — Zero Account Blocking",
                             style = MaterialTheme.typography.labelSmall,
                             color = AcidMint
                         )
@@ -253,20 +234,24 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    text = if (isHindi) "स्वागत है" else "Welcome to LunaNFT",
+                    text = "Welcome to AetherNFT",
                     style = MaterialTheme.typography.displaySmall,
                     color = TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = if (isHindi) {
-                        "1 क्लिक में अपने फ़ोन में मौजूद किसी भी Gmail अकाउंट से लॉग इन या नई ID बनाएं। आप एक ही फ़ोन में जितनी चाहें उतनी ID चला सकते हैं — कोई ID ब्लॉक नहीं होगी।"
-                    } else {
-                        "Sign in or create a new ID in 1 tap using any Gmail account on your phone. Create and switch unlimited IDs on the same phone — IDs are never blocked."
-                    },
+                    text = "Sign in or create a new ID in 1 tap using any Gmail account on your phone. Create and switch unlimited IDs on the same phone — IDs are never blocked.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+                GradientPillButton(
+                    text = "1-Click Login with Phone Gmail",
+                    isLoading = isGoogleLoading,
+                    onClick = { signInWithExistingGmail() },
+                    modifier = Modifier.testTag("google_sign_in_button")
                 )
 
                 if (showOptionalProfileFields) {
@@ -283,7 +268,7 @@ fun AuthScreen(
                             modifier = Modifier.padding(14.dp)
                         ) {
                             Text(
-                                text = if (isHindi) "नए यूज़र के लिए वैकल्पिक जानकारी (Gmail वही रहेगा)" else "Optional Details for New Registration",
+                                text = "Optional Details for New Registration",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = NeonCyan,
                                 fontWeight = FontWeight.SemiBold
@@ -291,7 +276,7 @@ fun AuthScreen(
                             AuthOutlinedField(
                                 value = preferredUsername,
                                 onValueChange = { preferredUsername = it },
-                                placeholder = if (isHindi) "प्रोफ़ाइल नाम / यूज़रनेम (वैकल्पिक)" else "Display Name / Username (Optional)",
+                                placeholder = "Display Name / Username (Optional)",
                                 modifier = Modifier.testTag("signup_username_input")
                             )
                             Row(
@@ -329,7 +314,7 @@ fun AuthScreen(
                                 AuthOutlinedField(
                                     value = mobileNumber,
                                     onValueChange = { if (it.length <= 15) mobileNumber = it.filter { ch -> ch.isDigit() } },
-                                    placeholder = if (isHindi) "मोबाइल नंबर (वैकल्पिक)" else "Mobile No. (Optional)",
+                                    placeholder = "Mobile No. (Optional)",
                                     keyboardType = KeyboardType.Phone,
                                     modifier = Modifier
                                         .weight(1f)
@@ -339,7 +324,7 @@ fun AuthScreen(
                             AuthOutlinedField(
                                 value = referralCodeInput,
                                 onValueChange = { referralCodeInput = it.uppercase().take(24) },
-                                placeholder = if (isHindi) "रेफरल कोड (वैकल्पिक)" else "Referral Code (Optional)",
+                                placeholder = "Referral Code (Optional)",
                                 modifier = Modifier.testTag("signup_referral_input")
                             )
                         }
@@ -365,15 +350,7 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-                GradientPillButton(
-                    text = if (isHindi) "1-क्लिक फ़ोन Gmail से लॉग इन / नई ID बनाएं" else "1-Click Sign In with Phone Gmail",
-                    isLoading = isGoogleLoading,
-                    onClick = { signInWithExistingGmail() },
-                    modifier = Modifier.testTag("google_sign_in_button")
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -381,9 +358,9 @@ fun AuthScreen(
                 ) {
                     Text(
                         text = if (showOptionalProfileFields) {
-                            if (isHindi) "रेफरल कोड छिपाएँ" else "Hide referral / profile fields"
+                            "Hide referral / profile fields"
                         } else {
-                            if (isHindi) "रेफरल कोड है? यहाँ दर्ज करें" else "Have a Referral Code? Add before login"
+                            "Have a Referral Code? Add before login"
                         },
                         style = MaterialTheme.typography.titleSmall,
                         color = NeonCyan,
@@ -419,22 +396,14 @@ fun AuthScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = if (isHindi) {
-                                    "100% रियल ऑफिशियल NFT प्लेटफॉर्म • सावधान रहें"
-                                } else {
-                                    "100% Real Official NFT Platform • Stay Alert"
-                                },
+                                text = "100% Real Official NFT Platform • Stay Alert",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = AcidMint,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                         Text(
-                            text = if (isHindi) {
-                                "यह NFT मार्केट का 100% रियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आते रहेंगे — कृपया फेक ऐप्स व लिंक्स से सावधान रहें।"
-                            } else {
-                                "100% Real Official NFT Marketplace. We know many fake copycat projects have appeared in our name and will keep appearing — please stay alert and trust only the official LunaNFT app & website."
-                            },
+                            text = "100% Real Official NFT Marketplace. We know many fake copycat projects have appeared in our name and will keep appearing — please stay alert and trust only the official AetherNFT app & website.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -446,11 +415,7 @@ fun AuthScreen(
                                 .border(1.dp, AmberGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
                         ) {
                             Text(
-                                text = if (isHindi) {
-                                    "🚀 जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है!"
-                                } else {
-                                    "🚀 Our Own Official Blockchain is launching soon! • जल्द ही हमारी खुद की ब्लॉकचेन भी लॉन्च होने वाली है!"
-                                },
+                                text = "🚀 Our Own Official AetherNFT Blockchain is launching soon!",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = AmberGold,
                                 fontWeight = FontWeight.SemiBold,
@@ -483,7 +448,7 @@ fun AuthScreen(
                     .padding(horizontal = 18.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = if (isHindi) "देश और डायल कोड चुनें" else "Select Country / Dial Code",
+                    text = "Select Country / Dial Code",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary
                 )
@@ -491,7 +456,7 @@ fun AuthScreen(
                 OutlinedTextField(
                     value = countryQuery,
                     onValueChange = { countryQuery = it },
-                    placeholder = { Text(if (isHindi) "देश या +कोड खोजें..." else "Search country or +code...", color = TextMuted) },
+                    placeholder = { Text("Search country or +code...", color = TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = NeonCyan) },
                     trailingIcon = {
                         if (countryQuery.isNotEmpty()) {
@@ -559,50 +524,6 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
         }
-    }
-
-    // ---- Language Dialog ----
-    if (showLanguageDialog) {
-        AlertDialog(
-            onDismissRequest = { showLanguageDialog = false },
-            containerColor = ObsidianSurface,
-            title = { Text("Select Language", color = TextPrimary) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        color = if (!isHindi) ObsidianCard else ObsidianVoid,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, if (!isHindi) NeonCyan else ObsidianBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                isHindi = false
-                                showLanguageDialog = false
-                            }
-                    ) {
-                        Text("English (Default)", color = TextPrimary, modifier = Modifier.padding(14.dp))
-                    }
-                    Surface(
-                        color = if (isHindi) ObsidianCard else ObsidianVoid,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, if (isHindi) NeonCyan else ObsidianBorder, RoundedCornerShape(12.dp))
-                            .clickable {
-                                isHindi = true
-                                showLanguageDialog = false
-                            }
-                    ) {
-                        Text("हिन्दी (Hindi)", color = TextPrimary, modifier = Modifier.padding(14.dp))
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) {
-                    Text("Close", color = NeonCyan)
-                }
-            }
-        )
     }
 }
 

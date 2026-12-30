@@ -41,9 +41,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.local.AntiCameraForensicWatermark
 import com.example.data.local.AppSecurityShield
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.local.ScreenPrivacyCurtain
+import com.example.data.local.SecurityIntegrityReport
 import com.example.data.local.SecurityTamperBlockedScreen
 import com.example.data.model.UiState
 import com.example.data.remote.NovaRepository
@@ -60,29 +63,81 @@ import com.example.ui.viewmodel.AdminViewModel
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.tasks.await
+
+private val AUTHORIZED_ADMIN_EMAILS = setOf(
+    "hinamittal648@gmail.com",
+    "sonamnft648@gmail.com"
+)
 
 /**
  * Standalone LunaNFT Admin App Activity (independent Android package com.novanft.marketplace.admin).
  */
 class AdminActivity : ComponentActivity() {
+    private var integrityReportState = mutableStateOf(
+        SecurityIntegrityReport(isCompromised = false, primaryReason = null, signals = emptyList())
+    )
+    private var isScreenRecordingState = mutableStateOf(false)
+    private var isAppBackgroundedState = mutableStateOf(false)
+    private var unregisterRecordingGuard: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSecurityShield.applyScreenProtection(this)
         enableEdgeToEdge()
-        val integrityReport = AppSecurityShield.inspectRuntimeIntegrity(this)
+        integrityReportState.value = AppSecurityShield.inspectRuntimeIntegrity(this)
+        unregisterRecordingGuard = AppSecurityShield.registerScreenRecordingGuard(this) { recording ->
+            isScreenRecordingState.value = recording
+        }
         setContent {
             NovaNftTheme {
+                val integrityReport = integrityReportState.value
+                val isRecording = isScreenRecordingState.value
+                val isBackgrounded = isAppBackgroundedState.value
                 if (integrityReport.isCompromised) {
                     SecurityTamperBlockedScreen(
                         report = integrityReport,
                         onExitApp = { finishAffinity() }
                     )
                 } else {
-                    AdminAppRoot()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        AdminAppRoot()
+                        AntiCameraForensicWatermark(
+                            viewerLabel = safeFirebaseAuth(this@AdminActivity)?.currentUser?.email
+                                ?.substringBefore("@")
+                                ?.uppercase()
+                                ?: "ADMIN SECURE"
+                        )
+                        if (isRecording || isBackgrounded) {
+                            ScreenPrivacyCurtain(
+                                reason = if (isRecording) {
+                                    "Screen recording is blocked in AetherNFT Admin."
+                                } else {
+                                    "AetherNFT Admin Privacy Shield is active."
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppSecurityShield.applyScreenProtection(this)
+        isAppBackgroundedState.value = false
+        integrityReportState.value = AppSecurityShield.inspectRuntimeIntegrity(this)
+    }
+
+    override fun onPause() {
+        isAppBackgroundedState.value = true
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        unregisterRecordingGuard?.invoke()
+        unregisterRecordingGuard = null
+        super.onDestroy()
     }
 }
 
@@ -108,63 +163,33 @@ private fun AdminAppRoot() {
         }
     }
 
-    val isPrimaryAdminEmail = firebaseUser != null &&
-        firebaseUser?.email.equals("sonamnft648@gmail.com", ignoreCase = true) &&
-        firebaseUser?.isEmailVerified == true
+    val isVerifiedGoogleAdmin = firebaseUser != null &&
+        firebaseUser?.isEmailVerified == true &&
+        firebaseUser?.email?.trim()?.lowercase() in AUTHORIZED_ADMIN_EMAILS
 
-    var firestoreAdminCheckUid by remember { mutableStateOf<String?>(null) }
-    var isFirestoreListedAdmin by remember { mutableStateOf(false) }
+    var lastDeniedEmail by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(firebaseUser?.uid, isPrimaryAdminEmail) {
-        val currentUser = firebaseUser
-        if (currentUser == null || isPrimaryAdminEmail) {
-            firestoreAdminCheckUid = currentUser?.uid
-            isFirestoreListedAdmin = false
-            return@LaunchedEffect
+    LaunchedEffect(firebaseUser?.uid, isVerifiedGoogleAdmin) {
+        val current = firebaseUser
+        if (current != null && !isVerifiedGoogleAdmin) {
+            lastDeniedEmail = current.email ?: current.uid
+            signOut(credentialManager, scope)
+        } else if (isVerifiedGoogleAdmin) {
+            lastDeniedEmail = null
         }
-        isFirestoreListedAdmin = false
-        firestoreAdminCheckUid = null
-        val existsInAdmins = runCatching {
-            val dbId = context.getString(R.string.firestore_database_id)
-            FirebaseFirestore.getInstance(dbId)
-                .collection("admins")
-                .document(currentUser.uid)
-                .get()
-                .await()
-                .exists()
-        }.getOrDefault(false)
-        isFirestoreListedAdmin = existsInAdmins
-        firestoreAdminCheckUid = currentUser.uid
     }
 
-    val isCheckingAdminAccess = firebaseUser != null && !isPrimaryAdminEmail && firestoreAdminCheckUid != firebaseUser?.uid
-    val isVerifiedGoogleAdmin = isPrimaryAdminEmail || (firebaseUser != null && isFirestoreListedAdmin)
+    val deniedEmailToShow = if (firebaseUser != null && !isVerifiedGoogleAdmin) {
+        firebaseUser?.email ?: "current user"
+    } else {
+        lastDeniedEmail
+    }
 
-    val deniedMsg = if (firebaseUser != null && !isCheckingAdminAccess && !isVerifiedGoogleAdmin) {
-        "Access denied for ${firebaseUser?.email ?: "current user"}. Sign in with the authorized Admin account or add UID ${firebaseUser?.uid} to the Firebase 'admins' collection."
+    val deniedMsg = if (deniedEmailToShow != null && !isVerifiedGoogleAdmin) {
+        "Access denied for $deniedEmailToShow — This Gmail is not authorized for Admin access. Please sign in with an authorized Admin Gmail."
     } else null
 
-    if (isCheckingAdminAccess) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ObsidianVoid)
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                CircularProgressIndicator(color = NeonCyan)
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Verifying Admin access...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-            }
-        }
-    } else if (isVerifiedGoogleAdmin) {
+    if (isVerifiedGoogleAdmin) {
         val uid = firebaseUser!!.uid
         key("admin_cloud_$uid") {
             AdminDashboardHost(
@@ -174,6 +199,7 @@ private fun AdminAppRoot() {
                 firebaseUser = firebaseUser,
                 localStore = localStore,
                 onSignOut = {
+                    lastDeniedEmail = null
                     signOut(credentialManager, scope)
                 }
             )
@@ -181,8 +207,14 @@ private fun AdminAppRoot() {
     } else {
         AdminAuthScreen(
             accessDeniedMessage = deniedMsg,
-            onGoogleAdminSuccess = { firebaseUser = safeFirebaseAuth(context)?.currentUser },
-            onClearDeniedAndSignOut = { signOut(credentialManager, scope) }
+            onGoogleAdminSuccess = {
+                lastDeniedEmail = null
+                firebaseUser = safeFirebaseAuth(context)?.currentUser
+            },
+            onClearDeniedAndSignOut = {
+                lastDeniedEmail = null
+                signOut(credentialManager, scope)
+            }
         )
     }
 }

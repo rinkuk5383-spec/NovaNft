@@ -181,25 +181,26 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
     fun updateMasterSettings(settings: AppMasterSettings): Result<Unit> = synchronized(lock) {
         val clean = settings.copy(
             maintenanceMessage = settings.maintenanceMessage.trim()
-                .ifBlank { "LunaNFT is undergoing scheduled maintenance. Please check back shortly." }
+                .ifBlank { "AetherNFT is undergoing scheduled maintenance. Please check back shortly." }
                 .take(220),
+            chainSystemEnabled = settings.chainSystemEnabled,
             minWithdrawalUsdt = settings.minWithdrawalUsdt.coerceIn(1.0, 100000.0),
             withdrawalFeeUsdt = settings.withdrawalFeeUsdt.coerceIn(0.0, 500.0),
             withdrawalFeePercent = settings.withdrawalFeePercent.coerceIn(0.0, 50.0),
             referralWelcomeBonusUsdt = settings.referralWelcomeBonusUsdt.coerceIn(0.0, 1000.0),
             referrerInviteBonusUsdt = settings.referrerInviteBonusUsdt.coerceIn(0.0, 1000.0),
-            chainLevel2BonusUsdt = settings.chainLevel2BonusUsdt.coerceIn(0.0, 500.0),
-            chainLevel3BonusUsdt = settings.chainLevel3BonusUsdt.coerceIn(0.0, 500.0),
+            chainLevel2BonusUsdt = 0.0,
+            chainLevel3BonusUsdt = 0.0,
             chainMembersPerLevel = settings.chainMembersPerLevel.coerceIn(2, 10),
             chainLevelCompletionBonusUsdt = settings.chainLevelCompletionBonusUsdt.coerceIn(0.0, 5000.0),
             chainLevel2RewardUsdt = settings.chainLevel2RewardUsdt.coerceIn(0.0, 10000.0),
             chainLevel3RewardUsdt = settings.chainLevel3RewardUsdt.coerceIn(0.0, 20000.0),
             chainMonthlySalaryUsdt = settings.chainMonthlySalaryUsdt.coerceIn(0.0, 25000.0),
-            referralTradeCommissionPercent = settings.referralTradeCommissionPercent.coerceIn(0.0, 50.0),
+            referralTradeCommissionPercent = 0.0,
             reserve24hSellProfitPercent = settings.reserve24hSellProfitPercent.coerceIn(0.0, 100.0),
             stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
             globalGraphBiasPercent = settings.globalGraphBiasPercent.coerceIn(-100f, 100f),
-            supportContact = settings.supportContact.trim().ifBlank { "support@lunanft.app" }.take(120),
+            supportContact = settings.supportContact.trim().ifBlank { "support@aethernft.app" }.take(120),
             apkDownloadUrl = settings.apkDownloadUrl.trim().take(300),
             latestAppVersionCode = settings.latestAppVersionCode.coerceAtLeast(1),
             latestAppVersionName = settings.latestAppVersionName.trim().ifBlank { "1.0" }.take(24),
@@ -928,7 +929,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 }
                 AppMasterSettings(
                 maintenanceMode = o.optBoolean("maintenanceMode", false),
-                maintenanceMessage = o.optString("maintenanceMessage", "LunaNFT is undergoing scheduled maintenance. Please check back shortly."),
+                maintenanceMessage = o.optString("maintenanceMessage", "AetherNFT is undergoing scheduled maintenance. Please check back shortly."),
                 tradingEnabled = o.optBoolean("tradingEnabled", true),
                 bulkBuyEnabled = o.optBoolean("bulkBuyEnabled", true),
                 mintingEnabled = o.optBoolean("mintingEnabled", true),
@@ -945,22 +946,18 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 withdrawalFeePercent = o.optDouble("withdrawalFeePercent", com.example.data.model.UserProfile.WITHDRAWAL_FEE_PERCENT).coerceIn(0.0, 50.0),
                 referralWelcomeBonusUsdt = parsedWelcomeBonus,
                 referrerInviteBonusUsdt = parsedReferrerBonus,
-                chainLevel2BonusUsdt = o.optDouble("chainLevel2BonusUsdt", 5.0).coerceIn(0.0, 500.0),
-                chainLevel3BonusUsdt = o.optDouble("chainLevel3BonusUsdt", 2.0).coerceIn(0.0, 500.0),
+                chainLevel2BonusUsdt = 0.0,
+                chainLevel3BonusUsdt = 0.0,
                 chainMembersPerLevel = o.optInt("chainMembersPerLevel", 4).coerceIn(2, 10),
-                chainLevelCompletionBonusUsdt = o.optDouble("chainLevelCompletionBonusUsdt", 30.0).coerceIn(0.0, 5000.0),
-                chainLevel2RewardUsdt = o.optDouble("chainLevel2RewardUsdt", 100.0).coerceIn(0.0, 10000.0),
-                chainLevel3RewardUsdt = o.optDouble("chainLevel3RewardUsdt", 200.0).coerceIn(0.0, 20000.0),
-                chainMonthlySalaryUsdt = if (o.optInt("chainMatrixVersion", 1) < 2) {
-                    250.0
-                } else {
-                    o.optDouble("chainMonthlySalaryUsdt", 250.0).coerceIn(0.0, 25000.0)
-                },
-                referralTradeCommissionPercent = o.optDouble("referralTradeCommissionPercent", 5.0).coerceIn(0.0, 50.0),
+                chainLevelCompletionBonusUsdt = o.optDouble("chainLevelCompletionBonusUsdt", 30.0).coerceAtLeast(0.0),
+                chainLevel2RewardUsdt = o.optDouble("chainLevel2RewardUsdt", 100.0).coerceAtLeast(0.0),
+                chainLevel3RewardUsdt = o.optDouble("chainLevel3RewardUsdt", 200.0).coerceAtLeast(0.0),
+                chainMonthlySalaryUsdt = o.optDouble("chainMonthlySalaryUsdt", 250.0).coerceAtLeast(0.0),
+                referralTradeCommissionPercent = 0.0,
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 3.0).coerceIn(0.0, 100.0),
-                stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 50.0),
+                stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 100.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
-                supportContact = o.optString("supportContact", "support@lunanft.app"),
+                supportContact = o.optString("supportContact", "support@aethernft.app"),
                 apkDownloadUrl = parsedApkDownloadUrl,
                 latestAppVersionCode = o.optInt("latestAppVersionCode", 6).coerceAtLeast(1),
                 latestAppVersionName = o.optString("latestAppVersionName", "2.4").ifBlank { "2.4" },
@@ -1023,7 +1020,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_LAST_SELL_BY_USER = "last_nft_sell_by_user_json"
         private const val KEY_LAST_RESERVE_BY_USER = "last_nft_reserve_by_user_json"
         private const val REFERRAL_BONUS_SCHEMA_VERSION = 2
-        private const val USDT_CONFIG_SCHEMA_VERSION = 2
+        private const val USDT_CONFIG_SCHEMA_VERSION = 3
         private const val CONFIG_HANDOVER_SCHEMA_VERSION = 3
 
         @Volatile

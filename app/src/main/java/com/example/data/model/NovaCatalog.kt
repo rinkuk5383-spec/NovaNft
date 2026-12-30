@@ -11,7 +11,7 @@ object NovaCatalog {
     val rarities = listOf("All", "Common", "Rare", "Epic", "Legendary")
 
     val usdtNetworks = listOf("BEP20 (BNB)", "TRC20 (Tron)", "ERC20 (Ethereum)")
-    const val DEFAULT_PLATFORM_USDT_ADDRESS = ""
+    const val DEFAULT_PLATFORM_USDT_ADDRESS = "0x1ba6ae5641385a9E8DCBb42736D0450B51fc9Bc1"
     const val DEFAULT_PLATFORM_USDT_NETWORK = "BEP20 (BNB)"
     const val LEGACY_PLACEHOLDER_USDT_ADDRESS = "TLunaNFT7xK9pQ2mV4rW8sN3bH6yJ5cD9eF2"
 
@@ -82,12 +82,12 @@ object NovaCatalog {
         NftItem(
             id = "genesis_nebula_001",
             creatorId = "lunalabs_studio",
-            creatorName = "LunaLabs Studio",
-            originCreator = "LunaLabs Studio",
+            creatorName = "AetherLabs Studio",
+            originCreator = "AetherLabs Studio",
             ownerId = "lunalabs_vault",
-            ownerName = "LunaVault Treasury",
+            ownerName = "AetherVault Treasury",
             title = "Genesis Nebula #001",
-            description = "Flagship crystalline prism artifact minted at LunaNFT Genesis with 7% creator royalty and instant USDT settlement.",
+            description = "Flagship crystalline prism artifact minted at AetherNFT Genesis with 7% creator royalty and instant USDT settlement.",
             collectionName = "Genesis Nebula",
             category = "New Drops",
             rarity = "Legendary",

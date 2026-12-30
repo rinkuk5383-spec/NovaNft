@@ -218,9 +218,9 @@ class AdminViewModel(
     ) {
         viewModelScope.launch {
             val res = if (isCloudAdmin && repository != null) {
-                repository.adminUpdatePlatformConfig(commissionPercent, referralBonusPoints, dailyCheckInPoints, featuredBannerTitle)
+                repository.adminUpdatePlatformConfig(commissionPercent, 0L, 0L, featuredBannerTitle)
             } else {
-                localStore.adminUpdateConfig(commissionPercent, referralBonusPoints, dailyCheckInPoints, featuredBannerTitle)
+                localStore.adminUpdateConfig(commissionPercent, 0L, 0L, featuredBannerTitle)
             }
             res.onSuccess { _statusMessage.value = "Platform rules updated" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to update rules" }
@@ -291,7 +291,7 @@ class AdminViewModel(
                     visibility = visibility
                 ).map { Unit }
             }
-            res.onSuccess { _statusMessage.value = "New NFT published to LunaNFT marketplace (${"%,.2f".format(priceUsdt)} USDT)" }
+            res.onSuccess { _statusMessage.value = "New NFT published to AetherNFT marketplace (${"%,.2f".format(priceUsdt)} USDT)" }
                 .onFailure { _statusMessage.value = it.localizedMessage ?: "Failed to publish NFT" }
         }
     }
@@ -527,8 +527,8 @@ class AdminViewModel(
                     welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
                     referrerBonusUsdt = cfg.referrerInviteBonusUsdt,
                     chainSystemEnabled = cfg.chainSystemEnabled,
-                    chainLevel2BonusUsdt = cfg.chainLevel2BonusUsdt,
-                    chainLevel3BonusUsdt = cfg.chainLevel3BonusUsdt,
+                    chainLevel2BonusUsdt = 0.0,
+                    chainLevel3BonusUsdt = 0.0,
                     chainMembersPerLevel = cfg.chainMembersPerLevel,
                     chainLevelCompletionBonusUsdt = cfg.chainLevelCompletionBonusUsdt,
                     chainLevel2RewardUsdt = cfg.chainLevel2RewardUsdt,
@@ -542,8 +542,8 @@ class AdminViewModel(
                     welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
                     referrerBonusUsdt = cfg.referrerInviteBonusUsdt,
                     chainSystemEnabled = cfg.chainSystemEnabled,
-                    chainLevel2BonusUsdt = cfg.chainLevel2BonusUsdt,
-                    chainLevel3BonusUsdt = cfg.chainLevel3BonusUsdt,
+                    chainLevel2BonusUsdt = 0.0,
+                    chainLevel3BonusUsdt = 0.0,
                     chainMembersPerLevel = cfg.chainMembersPerLevel,
                     chainLevelCompletionBonusUsdt = cfg.chainLevelCompletionBonusUsdt,
                     chainLevel2RewardUsdt = cfg.chainLevel2RewardUsdt,
@@ -553,7 +553,7 @@ class AdminViewModel(
             }
             res.onSuccess { amountUsdt ->
                 _statusMessage.value = when (normalized) {
-                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited (4-Level Chain L1:$30 / L2:$100 / L3:$200 / L4:$250/mo auto-checked)"
+                    "CONFIRMED" -> "Deposit approved! +${"%,.2f".format(amountUsdt)} USDT credited (Referral $15/$5, Level Bonus & L4 Salary checked)"
                     "PENDING" -> "Deposit moved to PENDING (${"%,.2f".format(amountUsdt)} USDT)"
                     else -> "Deposit request rejected (${"%,.2f".format(amountUsdt)} USDT)"
                 }

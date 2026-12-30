@@ -85,10 +85,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.compose.material.icons.rounded.Lock
+import com.example.data.local.AntiCameraForensicWatermark
 import com.example.data.local.AppSecurityShield
 import com.example.data.local.DeviceFingerprintUtil
 import com.example.data.local.LocalNovaStore
 import com.example.data.local.NovaVaultFeaturesStore
+import com.example.data.local.ScreenPrivacyCurtain
+import com.example.data.local.SecurityIntegrityReport
 import com.example.data.local.SecurityTamperBlockedScreen
 import com.example.data.model.NftItem
 import com.example.data.model.RegistrationDraft
@@ -156,35 +159,83 @@ private val novaTabs = listOf(
  * Completely separated from the Admin Panel (which lives in standalone AdminActivity).
  */
 class MainActivity : ComponentActivity() {
+    private var integrityReportState = mutableStateOf(
+        SecurityIntegrityReport(isCompromised = false, primaryReason = null, signals = emptyList())
+    )
+    private var isScreenRecordingState = mutableStateOf(false)
+    private var isAppBackgroundedState = mutableStateOf(false)
+    private var unregisterRecordingGuard: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSecurityShield.applyScreenProtection(this)
         enableEdgeToEdge()
-        val integrityReport = AppSecurityShield.inspectRuntimeIntegrity(this)
+        integrityReportState.value = AppSecurityShield.inspectRuntimeIntegrity(this)
+        unregisterRecordingGuard = AppSecurityShield.registerScreenRecordingGuard(this) { recording ->
+            isScreenRecordingState.value = recording
+        }
         val initialReferralCode = intent?.data?.getQueryParameter("ref")?.trim()
             ?.uppercase()
             ?.takeIf { it.matches(Regex("^[A-Z0-9_\\-]{4,24}$")) }
         setContent {
             NovaNftTheme {
+                val integrityReport = integrityReportState.value
+                val isRecording = isScreenRecordingState.value
+                val isBackgrounded = isAppBackgroundedState.value
                 if (integrityReport.isCompromised) {
                     SecurityTamperBlockedScreen(
                         report = integrityReport,
                         onExitApp = { finishAffinity() }
                     )
                 } else {
-                    var showSplash by remember { mutableStateOf(true) }
-                    LaunchedEffect(Unit) {
-                        delay(5000L)
-                        showSplash = false
-                    }
-                    if (showSplash) {
-                        LunaSplashScreen()
-                    } else {
-                        AppNavigation(initialReferralCode = initialReferralCode)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        var showSplash by remember { mutableStateOf(true) }
+                        LaunchedEffect(Unit) {
+                            delay(1200L)
+                            showSplash = false
+                        }
+                        if (showSplash) {
+                            LunaSplashScreen()
+                        } else {
+                            AppNavigation(initialReferralCode = initialReferralCode)
+                        }
+                        AntiCameraForensicWatermark(
+                            viewerLabel = safeFirebaseAuth(this@MainActivity)?.currentUser?.email
+                                ?.substringBefore("@")
+                                ?.uppercase()
+                                ?: "VERIFIED SESSION"
+                        )
+                        if (isRecording || isBackgrounded) {
+                            ScreenPrivacyCurtain(
+                                reason = if (isRecording) {
+                                    "Screen recording is blocked to protect your AetherNFT wallet & account."
+                                } else {
+                                    "AetherNFT Privacy Shield is active."
+                                }
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppSecurityShield.applyScreenProtection(this)
+        isAppBackgroundedState.value = false
+        integrityReportState.value = AppSecurityShield.inspectRuntimeIntegrity(this)
+    }
+
+    override fun onPause() {
+        isAppBackgroundedState.value = true
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        unregisterRecordingGuard?.invoke()
+        unregisterRecordingGuard = null
+        super.onDestroy()
     }
 }
 
@@ -204,13 +255,13 @@ private fun LunaSplashScreen() {
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                contentDescription = "LunaNFT",
+                contentDescription = "AetherNFT",
                 modifier = Modifier
                     .size(116.dp)
                     .clip(RoundedCornerShape(28.dp))
             )
             Text(
-                text = "LunaNFT",
+                text = "AetherNFT",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.ExtraBold,
                 color = TextPrimary
@@ -317,7 +368,7 @@ private fun DeviceBlockedFullScreen(
                     color = CoralCrimson
                 )
                 Text(
-                    text = "This device has been restricted by LunaNFT Administration due to multiple accounts or a security policy violation.",
+                    text = "This device has been restricted by AetherNFT Administration due to multiple accounts or a security policy violation.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                     textAlign = TextAlign.Center

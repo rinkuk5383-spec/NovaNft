@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,12 +90,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.model.ActiveStake
 import com.example.data.model.AppInstallRecord
 import com.example.data.model.AppMasterSettings
@@ -365,14 +369,14 @@ fun AdminDashboardScreen(
                 }
                 Column {
                     Text(
-                        text = if (selectedTab == 0) "LunaNFT Admin" else tabs[selectedTab],
+                        text = if (selectedTab == 0) "AetherNFT Admin" else tabs[selectedTab],
                         style = MaterialTheme.typography.headlineSmall,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (selectedTab == 0) "USDT Marketplace • $modeBadge" else "LunaNFT Admin • $modeBadge",
+                        text = if (selectedTab == 0) "USDT Marketplace • $modeBadge" else "AetherNFT Admin • $modeBadge",
                         style = MaterialTheme.typography.labelSmall,
                         color = NeonCyan,
                         maxLines = 1,
@@ -1185,7 +1189,7 @@ private fun AdminOverviewAndRulesTab(
                         is UiState.Success -> {
                             if (users.isEmpty()) {
                                 Text(
-                                    "No customers signed in to LunaNFT Cloud yet. Once a customer logs in with Google on LunaNFT, their profile and ledger will appear here live.",
+                                    "No customers signed in to AetherNFT Cloud yet. Once a customer logs in with Google on AetherNFT, their profile and ledger will appear here live.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
@@ -1646,7 +1650,7 @@ private fun AdminOverviewAndRulesTab(
                     }
                 }
                 LunaProCandlestickChart(
-                    assetSymbol = "LUNANFT INDEX / USDT",
+                    assetSymbol = "AETHERNFT INDEX / USDT",
                     currentPriceUsdt = indexAvgUsdt,
                     seedKey = "admin_overview_index",
                     defaultTimeframe = "1H",
@@ -1771,38 +1775,20 @@ private fun AdminOverviewAndRulesTab(
                             .fillMaxWidth()
                             .testTag("admin_banner_input")
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = commissionText,
-                            onValueChange = { commissionText = it },
-                            label = { Text("Fee %") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = referralBonusText,
-                            onValueChange = { referralBonusText = it },
-                            label = { Text("Referral Pts") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = checkInText,
-                            onValueChange = { checkInText = it },
-                            label = { Text("Check-In") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    OutlinedTextField(
+                        value = commissionText,
+                        onValueChange = { commissionText = it },
+                        label = { Text("Platform Fee %") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Button(
                         onClick = {
                             onUpdateConfig(
                                 commissionText.toDoubleOrNull() ?: 0.0,
-                                referralBonusText.toLongOrNull() ?: 0L,
-                                checkInText.toLongOrNull() ?: 50L,
+                                0L,
+                                0L,
                                 bannerText
                             )
                         },
@@ -1841,10 +1827,22 @@ private fun AdminOverviewAndRulesTab(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        WalletQrCanvas(
-                            address = usdtAddressInput.trim(),
-                            modifier = Modifier.size(104.dp)
-                        )
+                        if (usdtAddressInput.trim().equals(NovaCatalog.DEFAULT_PLATFORM_USDT_ADDRESS, ignoreCase = true)) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_official_usdt_qr),
+                                contentDescription = "Official BNB Smart Chain USDT QR Preview",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(112.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, AcidMint.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                            )
+                        } else {
+                            WalletQrCanvas(
+                                address = usdtAddressInput.trim(),
+                                modifier = Modifier.size(104.dp)
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Active Network", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2760,6 +2758,7 @@ private fun AdminNftsTab(
                     combinedNfts.filter { nft ->
                         val isCustomerOwned = !nft.showcaseOnly &&
                             nft.ownerName != "LunaNFT Marketplace" &&
+                            nft.ownerName != "AetherNFT Marketplace" &&
                             nft.ownerId != "luna_liquidity_pool"
                         val ownerEmail = userById[nft.ownerId]?.email.orEmpty()
                         val matchesQ = q.isBlank() ||
@@ -2792,6 +2791,7 @@ private fun AdminNftsTab(
                         items(filtered, key = { it.id }) { nft ->
                             val isCustomerOwned = !nft.showcaseOnly &&
                                 nft.ownerName != "LunaNFT Marketplace" &&
+                                nft.ownerName != "AetherNFT Marketplace" &&
                                 nft.ownerId != "luna_liquidity_pool"
                             val ownerProfile = userById[nft.ownerId]
                             val badgeText = when {

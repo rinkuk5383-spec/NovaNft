@@ -134,7 +134,7 @@ fun CreateMintScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("LunaNFT Mint Studio", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
+                    Text("AetherNFT Mint Studio", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
                     Text("Mint NFTs to IPFS • Priced & Settled in USDT Only", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 }
                 TextButton(onClick = { showContractDialog = true }) {
@@ -412,7 +412,7 @@ fun CreateMintScreen(
                     val price = priceText.toDoubleOrNull() ?: 100.0
                     onMintClick(
                         title.ifBlank { "Luna Genesis Artifact" },
-                        description.ifBlank { "Minted via LunaNFT Studio with IPFS metadata and USDT settlement." },
+                        description.ifBlank { "Minted via AetherNFT Studio with IPFS metadata and USDT settlement." },
                         collectionName,
                         category,
                         rarity,

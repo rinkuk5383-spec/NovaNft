@@ -54,7 +54,7 @@ object WalletDeepLinkHelper {
 
     private fun copyAddressToClipboard(context: Context, address: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT USDT Address", address))
+        clipboard.setPrimaryClip(ClipData.newPlainText("AetherNFT USDT Address", address))
     }
 
     /**

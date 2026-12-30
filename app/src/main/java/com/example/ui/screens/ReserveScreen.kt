@@ -167,7 +167,7 @@ fun ReserveScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
                         painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                        contentDescription = "LunaNFT Logo",
+                        contentDescription = "AetherNFT Logo",
                         modifier = Modifier
                             .size(34.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -706,7 +706,7 @@ fun ReserveScreen(
                             Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("No Active Reservations Yet", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Text(
-                                    "Reserve your own NFT (from My NFTs) or any drop, then sell within 24 hours to receive +${"%.1f".format(reserve24hProfitPercent)}% bonus USDT profit.",
+                                    "Reserve your own NFT (from My NFTs) or any drop, then sell within 24 hours to receive +${"%.1f".format(reserve24hProfitPercent)}% USDT profit.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary
                                 )
@@ -936,7 +936,7 @@ fun ReserveScreen(
                         }
                         if (reserve24hProfitPercent > 0.0) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Bonus Profit When You Sell (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("Sell Profit (+${"%.1f".format(reserve24hProfitPercent)}%)", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                                 Text(
                                     text = "+${"%,.2f".format(estBonusUsdt)} USDT",
                                     style = MaterialTheme.typography.labelLarge,

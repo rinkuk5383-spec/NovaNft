@@ -28,24 +28,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.data.remote.GoogleSignInButton
-import com.example.data.remote.attemptAutoSignIn
 import com.example.ui.theme.AcidMint
 import com.example.ui.theme.CoralCrimson
 import com.example.ui.theme.NeonCyan
@@ -61,20 +56,7 @@ fun AdminAuthScreen(
     onGoogleAdminSuccess: () -> Unit,
     onClearDeniedAndSignOut: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = onGoogleAdminSuccess,
-            onUnauthenticated = {},
-            scope = scope
-        )
-    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -95,7 +77,7 @@ fun AdminAuthScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                    contentDescription = "LunaNFT Admin",
+                    contentDescription = "AetherNFT Admin",
                     modifier = Modifier
                         .size(52.dp)
                         .clip(RoundedCornerShape(14.dp))
@@ -103,7 +85,7 @@ fun AdminAuthScreen(
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
-                    Text("LUNANFT ADMIN", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    Text("AETHERNFT ADMIN", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = TextPrimary)
                     Text("Live Cloud Governance Panel", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                 }
             }
@@ -163,7 +145,7 @@ fun AdminAuthScreen(
                             Icon(Icons.Rounded.CloudDone, contentDescription = null, tint = AcidMint, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                "Real-time Firestore sync with LunaNFT Customer App",
+                                "Real-time Firestore sync with AetherNFT Customer App",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AcidMint
                             )

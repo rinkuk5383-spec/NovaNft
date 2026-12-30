@@ -114,6 +114,7 @@ fun ProfileRewardsScreen(
     var referralInput by remember { mutableStateOf("") }
     var showPinSetupDialog by remember { mutableStateOf(false) }
     var showEditProfileDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
 
     val tier = remember(ownedCount, txCount, profile?.novaPoints) {
         NovaVaultFeaturesStore.computeCollectorTier(ownedCount, txCount, profile?.novaPoints ?: 0L)
@@ -157,7 +158,7 @@ fun ProfileRewardsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text(profile?.displayName ?: "Luna Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                                Text(profile?.displayName ?: "Aether Collector", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                                 Surface(
                                     color = AmberGold.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(8.dp),
@@ -175,7 +176,7 @@ fun ProfileRewardsScreen(
                             if (!uname.isNullOrBlank()) {
                                 Text("@$uname", style = MaterialTheme.typography.labelSmall, color = NeonCyan)
                             }
-                            Text(profile?.email ?: "Verified Luna Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(profile?.email ?: "Verified AetherNFT Account", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             val phone = profile?.phoneNumber
                             if (!phone.isNullOrBlank()) {
                                 Text(
@@ -191,8 +192,8 @@ fun ProfileRewardsScreen(
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = "Edit profile", tint = NeonCyan)
                         }
-                        IconButton(onClick = onSignOut, modifier = Modifier.testTag("sign_out_button")) {
-                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Sign out", tint = CoralCrimson)
+                        IconButton(onClick = { showLogoutConfirmDialog = true }, modifier = Modifier.testTag("sign_out_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Log out", tint = CoralCrimson)
                         }
                     }
 
@@ -262,17 +263,33 @@ fun ProfileRewardsScreen(
                         MineMetricPill("Earnings", "$${"%.0f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)}", NeonViolet, Modifier.weight(1f))
                     }
 
-                    Button(
-                        onClick = { showEditProfileDialog = true },
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonCyan.copy(alpha = 0.16f), contentColor = NeonCyan),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("profile_edit_cta_button")
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Edit Profile", fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { showEditProfileDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = NeonCyan.copy(alpha = 0.16f), contentColor = NeonCyan),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("profile_edit_cta_button")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Edit Profile", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { showLogoutConfirmDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = CoralCrimson.copy(alpha = 0.18f), contentColor = CoralCrimson),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("profile_top_logout_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Log Out", fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -323,12 +340,12 @@ fun ProfileRewardsScreen(
                     .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Referral & Affiliate USDT", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Text("Refer, Level Bonus & Salary", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     val withdrawFeeLabel = UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)
-                    val referrerBonusLabel = "%.0f".format(masterSettings.referrerInviteBonusUsdt)
-                    val welcomeBonusLabel = "%.0f".format(masterSettings.referralWelcomeBonusUsdt)
+                    val referrerRewardLabel = "%.0f".format(masterSettings.referrerInviteBonusUsdt)
+                    val joinRewardLabel = "%.0f".format(masterSettings.referralWelcomeBonusUsdt)
                     Text(
-                        "Share your referral link. When a new user joins via your link and deposits 100+ USDT, ONLY the Referrer (you) earns +${referrerBonusLabel} USDT ($${referrerBonusLabel}) and the Joining User earns +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) in Earnings Wallet (no referral bonus on P2P). Trade from Main Wallet to build Earnings and withdraw anytime at 100+ USDT ($withdrawFeeLabel fee; place next withdrawal after previous succeeds).",
+                        "Direct Referral: Referrer gets $${referrerRewardLabel} & Joining User gets $${joinRewardLabel} on 100+ USDT deposit. Plus Level Bonus (L1 $30, L2 $100, L3 $200) & Level 4 Monthly Salary ($250/mo). No daily check-in and no other extra bonuses. Withdraw anytime at 100+ USDT ($withdrawFeeLabel fee).",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -337,7 +354,7 @@ fun ProfileRewardsScreen(
                         ReferralStatTile("NFT Profit", "${"%.2f".format(profile?.nftSalesEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                         ReferralStatTile("Earnings", "${"%.2f".format(profile?.totalWithdrawableEarningsUsdt ?: 0.0)} USDT", Modifier.weight(1f))
                     }
-                    val referCode = profile?.referralCode ?: "LUNA0000"
+                    val referCode = profile?.referralCode ?: "AETHER00"
                     val configuredApkUrl = masterSettings.apkDownloadUrl.trim()
                     val referDownloadLink = remember(configuredApkUrl, referCode) {
                         if (configuredApkUrl.isNotBlank() && !configuredApkUrl.endsWith(".apk", ignoreCase = true)) {
@@ -392,7 +409,7 @@ fun ProfileRewardsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Icon(Icons.Rounded.Link, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
                                 Text(
-                                    "REFER & EARN +${referrerBonusLabel} USDT ($${referrerBonusLabel}) • DIRECT APK LINK",
+                                    "REFER & EARN $${referrerRewardLabel} (${referrerRewardLabel} USDT) • DIRECT APK LINK",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = AcidMint
@@ -404,7 +421,7 @@ fun ProfileRewardsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Referrer Bonus: +${referrerBonusLabel} USDT ($${referrerBonusLabel}) • Joining User Bonus: +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) in Earnings Wallet (on 100+ USDT deposit)",
+                                    text = "Referrer gets $${referrerRewardLabel} (${referrerRewardLabel} USDT) • Joining User gets $${joinRewardLabel} (${joinRewardLabel} USDT) on 100+ USDT deposit",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = AcidMint,
@@ -422,8 +439,8 @@ fun ProfileRewardsScreen(
                                 OutlinedButton(
                                     onClick = {
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("LunaNFT APK Download Link", referDownloadLink))
-                                        onNotify("Referral link copied (Referrer +$${referrerBonusLabel} • Joining +$${welcomeBonusLabel})")
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("AetherNFT APK Download Link", referDownloadLink))
+                                        onNotify("Referral link copied (Referrer $${referrerRewardLabel} • Joining $${joinRewardLabel})")
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
@@ -440,10 +457,10 @@ fun ProfileRewardsScreen(
                                             type = "text/plain"
                                             putExtra(
                                                 Intent.EXTRA_TEXT,
-                                                "Download LunaNFT Android APK directly (No Play Store needed)!\nJoin with my referral link & deposit 100+ USDT: Joining User gets +${welcomeBonusLabel} USDT ($${welcomeBonusLabel}) & Referrer gets +${referrerBonusLabel} USDT ($${referrerBonusLabel}) in Earnings Wallet!\n$referDownloadLink\nInvite Code: $referCode"
+                                                "Download AetherNFT Android APK directly (No Play Store needed)!\nJoin with my referral link & deposit 100+ USDT: Joining User gets $${joinRewardLabel} (${joinRewardLabel} USDT) & Referrer gets $${referrerRewardLabel} (${referrerRewardLabel} USDT)!\n$referDownloadLink\nInvite Code: $referCode"
                                             )
                                         }
-                                        context.startActivity(Intent.createChooser(sendIntent, "Share LunaNFT Referral Link"))
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share AetherNFT Referral Link"))
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = AcidMint, contentColor = ObsidianVoid),
                                     shape = RoundedCornerShape(12.dp),
@@ -472,7 +489,7 @@ fun ProfileRewardsScreen(
                                 ) {
                                     Icon(Icons.Rounded.Download, contentDescription = null, tint = AcidMint, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Download Latest LunaNFT APK", color = AcidMint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text("Download Latest AetherNFT APK", color = AcidMint, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -511,12 +528,14 @@ fun ProfileRewardsScreen(
             }
         }
 
-        // 4-Level Referral Chain & Monthly Salary Tracker
-        item {
-            ReferralChainNetworkCard(
-                chainMembers = referralChainMembers,
-                masterSettings = masterSettings
-            )
+        // Level Bonus (L1 $30 / L2 $100 / L3 $200) & Level 4 Monthly Salary ($250/mo)
+        if (masterSettings.chainSystemEnabled) {
+            item {
+                ReferralChainNetworkCard(
+                    chainMembers = referralChainMembers,
+                    masterSettings = masterSettings
+                )
+            }
         }
 
         // Security & USDT Wallet
@@ -537,7 +556,7 @@ fun ProfileRewardsScreen(
                     ) {
                         Icon(Icons.Rounded.AccountBalanceWallet, contentDescription = null, tint = NeonCyan)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Wallet: ${profile?.connectedProvider ?: "LunaVault"} (Switch / Link)", color = TextPrimary)
+                        Text("Wallet: ${profile?.connectedProvider ?: "AetherVault"} (Switch / Link)", color = TextPrimary)
                     }
 
                     Row(
@@ -593,10 +612,11 @@ fun ProfileRewardsScreen(
                     }
                     ProfileInfoRow("Currency Mode", "100% USDT (TRC20 / BEP20 / ERC20)")
                     ProfileInfoRow("Marketplace Fee", "${"%.1f".format(platformConfig.commissionPercent)}%")
-                    ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Bonus USDT")
+                    ProfileInfoRow("24H Reserve Profit", "+${"%.1f".format(masterSettings.reserve24hSellProfitPercent)}% Profit USDT")
+                    ProfileInfoRow("Direct Referral", "$15 Referrer / $5 Joining User (100+ USDT Deposit)")
                     ProfileInfoRow("Min Withdrawal", "${"%.0f".format(maxOf(UserProfile.MIN_EARNINGS_WITHDRAW_USDT, masterSettings.minWithdrawalUsdt))} USDT (Earnings Wallet • Repeatable)")
                     ProfileInfoRow("Withdrawal Rule", "1 Pending at a Time • ${UserProfile.formatFeePercent(masterSettings.withdrawalFeePercent)} Fee")
-                    ProfileInfoRow("P2P Transfer Rule", "0% Fee → Main Wallet (No Referral Bonus)")
+                    ProfileInfoRow("P2P Transfer Rule", "0% Fee → Main Wallet")
                     Surface(
                         color = ObsidianElevated,
                         shape = RoundedCornerShape(12.dp),
@@ -701,7 +721,7 @@ fun ProfileRewardsScreen(
                                     }
                                 }
                             } else {
-                                onNotify("LunaNFT v${BuildConfig.VERSION_NAME} is already up to date")
+                                onNotify("AetherNFT v${BuildConfig.VERSION_NAME} is already up to date")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -724,6 +744,58 @@ fun ProfileRewardsScreen(
                 }
             }
         }
+
+        // Dedicated Full-Width Log Out Action
+        item {
+            Button(
+                onClick = { showLogoutConfirmDialog = true },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CoralCrimson.copy(alpha = 0.16f),
+                    contentColor = CoralCrimson
+                ),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .border(1.dp, CoralCrimson.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .testTag("profile_bottom_logout_button")
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Log Out", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    if (showLogoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmDialog = false },
+            containerColor = ObsidianSurface,
+            title = { Text("Log Out of AetherNFT?", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "You can sign back in anytime with 1 click using your phone Gmail.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirmDialog = false
+                        onSignOut()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CoralCrimson, contentColor = TextPrimary),
+                    modifier = Modifier.testTag("confirm_logout_dialog_button")
+                ) {
+                    Text("Log Out", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirmDialog = false }) {
+                    Text("Cancel", color = TextSecondary)
+                }
+            }
+        )
     }
 
     if (showPinSetupDialog) {

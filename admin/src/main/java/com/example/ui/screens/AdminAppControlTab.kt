@@ -76,14 +76,11 @@ fun AdminAppControlTab(
     var withdrawFeeInput by remember(settings) { mutableStateOf("%.1f".format(settings.withdrawalFeePercent)) }
     var refWelcomeInput by remember(settings) { mutableStateOf("%.0f".format(settings.referralWelcomeBonusUsdt)) }
     var refInviteInput by remember(settings) { mutableStateOf("%.0f".format(settings.referrerInviteBonusUsdt)) }
-    var chainL2Input by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel2BonusUsdt)) }
-    var chainL3Input by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel3BonusUsdt)) }
     var chainMembersPerLevelInput by remember(settings) { mutableStateOf(settings.chainMembersPerLevel.toString()) }
     var chainLevelBonusInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevelCompletionBonusUsdt)) }
     var chainLevel2RewardInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel2RewardUsdt)) }
     var chainLevel3RewardInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainLevel3RewardUsdt)) }
     var chainMonthlySalaryInput by remember(settings) { mutableStateOf("%.0f".format(settings.chainMonthlySalaryUsdt)) }
-    var refCommInput by remember(settings) { mutableStateOf("%.1f".format(settings.referralTradeCommissionPercent)) }
     var reserve24hProfitInput by remember(settings) { mutableStateOf("%.1f".format(settings.reserve24hSellProfitPercent)) }
     var stake30dDailyInput by remember(settings) { mutableStateOf("%.1f".format(settings.stake30dDailyYieldPercent)) }
     var latestVersionCodeInput by remember(settings) { mutableStateOf(settings.latestAppVersionCode.toString()) }
@@ -299,8 +296,8 @@ fun AdminAppControlTab(
                     HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
 
                     MasterSwitchRow(
-                        title = "Referral Program & Bonuses",
-                        subtitle = "Allow linking invite codes & referral USDT rewards",
+                        title = "Direct Referral ($15 / $5)",
+                        subtitle = "Referrer gets $15 & Joining User gets $5 on 100+ USDT deposit",
                         checked = draft.referralsEnabled,
                         accent = AcidMint,
                         testTag = "admin_switch_referrals"
@@ -311,7 +308,7 @@ fun AdminAppControlTab(
                     HorizontalDivider(color = ObsidianBorder.copy(alpha = 0.5f))
 
                     MasterSwitchRow(
-                        title = "4-Level Chain & Level 4 Salary",
+                        title = "Level Bonus & Level 4 Monthly Salary",
                         subtitle = "L1(${draft.chainLevelTarget(1)})=$${"%.0f".format(draft.chainLevelCompletionBonusUsdt)} • L2(${draft.chainLevelTarget(2)})=$${"%.0f".format(draft.chainLevel2RewardUsdt)} • L3(${draft.chainLevelTarget(3)})=$${"%.0f".format(draft.chainLevel3RewardUsdt)} • L4(${draft.chainLevelTarget(4)})=$${"%.0f".format(draft.chainMonthlySalaryUsdt)}/mo",
                         checked = draft.chainSystemEnabled,
                         accent = NeonCyan,
@@ -375,7 +372,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = refWelcomeInput,
                             onValueChange = { refWelcomeInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Join Bonus (USDT)") },
+                            label = { Text("Joining User ($)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -383,7 +380,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = refInviteInput,
                             onValueChange = { refInviteInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Referrer Bonus (USDT)") },
+                            label = { Text("Referrer ($)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier.weight(1f)
@@ -393,7 +390,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = chainMembersPerLevelInput,
                             onValueChange = { chainMembersPerLevelInput = it.filter { ch -> ch.isDigit() }.take(2) },
-                            label = { Text("Matrix Base (4x)") },
+                            label = { Text("Level Matrix (4x)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier
@@ -403,7 +400,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = chainLevelBonusInput,
                             onValueChange = { chainLevelBonusInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("L1 (4) Bonus ($)") },
+                            label = { Text("L1 (4) Level Bonus ($)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -415,7 +412,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = chainLevel2RewardInput,
                             onValueChange = { chainLevel2RewardInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("L2 (16) Bonus ($)") },
+                            label = { Text("L2 (16) Level Bonus ($)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -425,7 +422,7 @@ fun AdminAppControlTab(
                         OutlinedTextField(
                             value = chainLevel3RewardInput,
                             onValueChange = { chainLevel3RewardInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("L3 (64) Bonus ($)") },
+                            label = { Text("L3 (64) Level Bonus ($)") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
                             modifier = Modifier
@@ -436,7 +433,7 @@ fun AdminAppControlTab(
                     OutlinedTextField(
                         value = chainMonthlySalaryInput,
                         onValueChange = { chainMonthlySalaryInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("Level 4 Only (256) Monthly Salary ($ / Month)") },
+                        label = { Text("Level 4 (256) Monthly Salary ($ / Month)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier
@@ -444,36 +441,6 @@ fun AdminAppControlTab(
                             .testTag("admin_chain_monthly_salary_input")
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = chainL2Input,
-                            onValueChange = { chainL2Input = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("L2 Chain Bonus ($)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_chain_l2_input")
-                        )
-                        OutlinedTextField(
-                            value = chainL3Input,
-                            onValueChange = { chainL3Input = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("L3 Chain Bonus ($)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("admin_chain_l3_input")
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = refCommInput,
-                            onValueChange = { refCommInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                            label = { Text("Ref Trade Comm (%)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
                         OutlinedTextField(
                             value = reserve24hProfitInput,
                             onValueChange = { reserve24hProfitInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
@@ -484,17 +451,17 @@ fun AdminAppControlTab(
                                 .weight(1f)
                                 .testTag("admin_reserve_24h_profit_input")
                         )
+                        OutlinedTextField(
+                            value = stake30dDailyInput,
+                            onValueChange = { stake30dDailyInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("30-Day Yield (%/Day)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("admin_stake_30d_daily_input")
+                        )
                     }
-                    OutlinedTextField(
-                        value = stake30dDailyInput,
-                        onValueChange = { stake30dDailyInput = it.filter { ch -> ch.isDigit() || ch == '.' } },
-                        label = { Text("30-Day Stake Daily Yield (% / Day)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("admin_stake_30d_daily_input")
-                    )
                     Text(
                         text = "Customers can reserve & sell 1 NFT/day for +${reserve24hProfitInput.ifBlank { "3.0" }}% USDT profit, and earn +${stake30dDailyInput.ifBlank { "5.0" }}% USDT/day on 30-day staking.",
                         style = MaterialTheme.typography.labelSmall,
@@ -598,7 +565,7 @@ fun AdminAppControlTab(
                         value = draft.apkDownloadUrl,
                         onValueChange = { draft = draft.copy(apkDownloadUrl = it.trim()) },
                         label = { Text("Customer Direct APK Download URL") },
-                        placeholder = { Text("https://your-domain.com/LunaNFT-Customer.apk") },
+                        placeholder = { Text("https://your-domain.com/AetherNFT-Customer.apk") },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -711,7 +678,7 @@ fun AdminAppControlTab(
                                 latestAppVersionCode = targetCode,
                                 latestAppVersionName = targetName,
                                 updateReleaseNotes = draft.updateReleaseNotes.trim()
-                                    .ifBlank { "New LunaNFT v$targetName update is ready with latest improvements." }
+                                    .ifBlank { "New AetherNFT v$targetName update is ready with latest improvements." }
                             )
                             draft = next
                             latestVersionCodeInput = targetCode.toString()
@@ -763,14 +730,15 @@ fun AdminAppControlTab(
                         withdrawalFeePercent = (withdrawFeeInput.toDoubleOrNull() ?: draft.withdrawalFeePercent).coerceIn(0.0, 50.0),
                         referralWelcomeBonusUsdt = refWelcomeInput.toDoubleOrNull() ?: draft.referralWelcomeBonusUsdt,
                         referrerInviteBonusUsdt = refInviteInput.toDoubleOrNull() ?: draft.referrerInviteBonusUsdt,
-                        chainLevel2BonusUsdt = chainL2Input.toDoubleOrNull() ?: draft.chainLevel2BonusUsdt,
-                        chainLevel3BonusUsdt = chainL3Input.toDoubleOrNull() ?: draft.chainLevel3BonusUsdt,
+                        chainSystemEnabled = draft.chainSystemEnabled,
+                        chainLevel2BonusUsdt = 0.0,
+                        chainLevel3BonusUsdt = 0.0,
                         chainMembersPerLevel = (chainMembersPerLevelInput.toIntOrNull() ?: draft.chainMembersPerLevel).coerceIn(2, 10),
                         chainLevelCompletionBonusUsdt = chainLevelBonusInput.toDoubleOrNull() ?: draft.chainLevelCompletionBonusUsdt,
                         chainLevel2RewardUsdt = chainLevel2RewardInput.toDoubleOrNull() ?: draft.chainLevel2RewardUsdt,
                         chainLevel3RewardUsdt = chainLevel3RewardInput.toDoubleOrNull() ?: draft.chainLevel3RewardUsdt,
                         chainMonthlySalaryUsdt = chainMonthlySalaryInput.toDoubleOrNull() ?: draft.chainMonthlySalaryUsdt,
-                        referralTradeCommissionPercent = refCommInput.toDoubleOrNull() ?: draft.referralTradeCommissionPercent,
+                        referralTradeCommissionPercent = 0.0,
                         reserve24hSellProfitPercent = reserve24hProfitInput.toDoubleOrNull() ?: draft.reserve24hSellProfitPercent,
                         stake30dDailyYieldPercent = stake30dDailyInput.toDoubleOrNull() ?: draft.stake30dDailyYieldPercent,
                         apkDownloadUrl = draft.apkDownloadUrl.trim(),

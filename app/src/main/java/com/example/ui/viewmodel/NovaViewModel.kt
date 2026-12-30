@@ -806,54 +806,38 @@ class NovaViewModel(
     }
 
     fun claimDailyCheckIn(profile: UserProfile) {
-        viewModelScope.launch {
-            val base = platformConfig.value.dailyCheckInPoints
-            val result = if (isCloudBacked) {
-                repository!!.claimDailyCheckIn(profile, base)
-            } else {
-                localStore.claimDailyCheckIn(currentUserId, profile, base)
-            }
-            result.onSuccess { _statusMessage.value = "Daily check-in claimed!" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Already claimed today" }
-        }
+        _statusMessage.value = "Daily check-in is disabled."
     }
 
     fun applyReferralCode(profile: UserProfile, code: String) {
         if (!checkAllowed(masterSettings.value.referralsEnabled, "Referral Program")) return
         viewModelScope.launch {
-            val cfg = masterSettings.value
+            val welcomeUsdt = 5.0
+            val referrerUsdt = 15.0
             val result = if (isCloudBacked) {
-                repository!!.applyReferralCode(profile, code, 0L, cfg.referralWelcomeBonusUsdt)
+                repository!!.applyReferralCode(profile, code, 0L, welcomeUsdt)
             } else {
                 localStore.applyReferralCode(
                     uid = currentUserId,
                     profile = profile,
                     code = code,
                     bonusPoints = 0L,
-                    welcomeBonusUsdt = cfg.referralWelcomeBonusUsdt,
-                    referrerBonusUsdt = cfg.referrerInviteBonusUsdt
+                    welcomeBonusUsdt = welcomeUsdt,
+                    referrerBonusUsdt = referrerUsdt
                 )
             }
             result.onSuccess { creditedNow ->
                 _statusMessage.value = if (creditedNow) {
-                    "Referral linked! +${"%.0f".format(cfg.referralWelcomeBonusUsdt)} USDT bonus credited to your Earnings Wallet."
+                    "Referral linked! +5 USDT ($5) credited to your Earnings Wallet."
                 } else {
-                    "Referral linked! Deposit 100+ USDT to unlock +${"%.0f".format(cfg.referralWelcomeBonusUsdt)} USDT in your Earnings Wallet."
+                    "Referral linked! Deposit 100+ USDT to receive +5 USDT ($5) in your Earnings Wallet."
                 }
             }.onFailure { _statusMessage.value = it.localizedMessage ?: "Referral failed" }
         }
     }
 
     fun redeemReward(profile: UserProfile, reward: RewardOption) {
-        viewModelScope.launch {
-            val result = if (isCloudBacked) {
-                repository!!.redeemReward(profile, reward)
-            } else {
-                localStore.redeemReward(currentUserId, profile, reward)
-            }
-            result.onSuccess { code -> _statusMessage.value = "Redeemed! Voucher: $code" }
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Redemption failed" }
-        }
+        _statusMessage.value = "Extra bonus redemptions are disabled."
     }
 
     fun addPriceAlert(collectionName: String, targetFloorEth: Double, condition: String) {

@@ -29,13 +29,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isSignedIn() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        ('email' in request.auth.token &&
-          'email_verified' in request.auth.token &&
-          request.auth.token.email.lower() == 'sonamnft648@gmail.com' &&
-          request.auth.token.email_verified == true)
-      );
+      return isSignedIn() &&
+        'email' in request.auth.token &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email.lower() in ['hinamittal648@gmail.com', 'sonamnft648@gmail.com'];
     }
 
     function matchesAuthEmailIfPresent(data) {
@@ -56,7 +54,7 @@ service cloud.firestore {
         d.get('passwordHash', '').size() <= 128 &&
         d.get('photoUrl', '').size() <= 500 &&
         d.walletAddress is string && d.walletAddress.size() >= 8 && d.walletAddress.size() <= 64 &&
-        d.connectedProvider in ['LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
+        d.connectedProvider in ['AetherVault', 'LunaVault', 'TronLink', 'NovaVault', 'MetaMask', 'TrustWallet', 'WalletConnect'] &&
         d.ethBalance >= 0 && d.maticBalance >= 0 && d.bnbBalance >= 0 && d.solBalance >= 0 &&
         d.usdcBalance >= 0 && d.usdcBalance <= 10000000 &&
         d.get('walletNumber', '').size() <= 20 &&

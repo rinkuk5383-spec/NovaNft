@@ -3,8 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LunaNFT — Official Android App Download</title>
-  <meta name="description" content="Download the official LunaNFT Android APK directly. Collect, reserve, and trade digital artifacts with USDT vault security and real-time portfolio tracking." />
+  <title>AetherNFT — Official Android App &amp; Live Web Exchange</title>
+  <meta name="description" content="Download the official AetherNFT Android APK or log in in 1 click on the web. Collect, reserve, and trade unique digital artifacts with USDT vault security." />
+  <link rel="icon" type="image/png" href="./assets/aethernft-logo.png" />
+  <link rel="apple-touch-icon" href="./assets/aethernft-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -40,6 +42,58 @@
         radial-gradient(ellipse 70% 50% at 15% -5%, rgba(34, 229, 255, 0.16), transparent 60%),
         radial-gradient(ellipse 60% 45% at 88% 8%, rgba(155, 123, 255, 0.14), transparent 58%),
         radial-gradient(ellipse 50% 40% at 50% 95%, rgba(44, 234, 163, 0.08), transparent 65%);
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    input, textarea, select {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+    img {
+      -webkit-user-drag: none;
+      user-drag: none;
+    }
+    #lunaPrivacyCurtain {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      background: #050810;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+      padding: 24px;
+      color: #F4F8FF;
+    }
+    #lunaPrivacyCurtain.active { display: flex; }
+    .luna-security-watermark {
+      position: fixed;
+      inset: 0;
+      z-index: 99990;
+      pointer-events: none;
+      opacity: 0.035;
+      background-image: repeating-linear-gradient(
+        -28deg,
+        transparent,
+        transparent 110px,
+        rgba(34, 229, 255, 0.45) 110px,
+        rgba(34, 229, 255, 0.45) 111px
+      );
+    }
+    @media print {
+      body * { display: none !important; }
+      body::after {
+        content: "AetherNFT Security Shield — Printing & screen capture is disabled.";
+        display: block !important;
+        padding: 48px;
+        text-align: center;
+        color: #000;
+        font-size: 20px;
+        font-weight: 700;
+      }
     }
 
     a { color: inherit; text-decoration: none; }
@@ -1112,12 +1166,181 @@
       font-size: 14px;
       font-family: inherit;
     }
+    .level-graph-card {
+      margin-top: 22px;
+      background: linear-gradient(160deg, rgba(16, 22, 42, 0.96), rgba(7, 11, 22, 0.98));
+      border: 1px solid rgba(34, 229, 255, 0.32);
+      border-radius: 22px;
+      padding: 24px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.45);
+    }
+    .level-graph-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .level-graph-title {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .level-graph-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .level-graph-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--mint);
+      background: rgba(44, 234, 163, 0.12);
+      border: 1px solid rgba(44, 234, 163, 0.38);
+    }
+    .level-svg-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: rgba(5, 8, 17, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 12px 10px;
+    }
+    .level-svg-chart {
+      width: 100%;
+      min-width: 540px;
+      height: auto;
+      display: block;
+    }
+    .level-progress-wrap {
+      margin-top: 18px;
+      background: rgba(7, 11, 22, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .level-progress-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .level-progress-track {
+      width: 100%;
+      height: 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .level-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--mint), var(--gold));
+      transition: width 0.45s ease;
+    }
+    .level-bars-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .level-bar-item {
+      background: rgba(6, 10, 20, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .level-bar-item.unlocked {
+      border-color: rgba(44, 234, 163, 0.65);
+      box-shadow: 0 0 20px rgba(44, 234, 163, 0.14);
+    }
+    .level-bar-item.salary-tier {
+      border-color: rgba(255, 199, 77, 0.45);
+    }
+    .level-bar-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--cyan);
+      text-transform: uppercase;
+    }
+    .level-bar-reward {
+      font-family: "Space Grotesk", sans-serif;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--mint);
+      margin: 6px 0 4px;
+    }
+    .level-bar-target {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .level-mini-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+    .level-mini-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--cyan), var(--mint));
+      transition: width 0.4s ease;
+    }
+    .level-bar-item.salary-tier .level-mini-fill {
+      background: linear-gradient(90deg, var(--gold), #ff9f43);
+    }
+    .level-legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .level-legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-weight: 600;
+    }
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
     @media (max-width: 920px) {
-      .portal-wallet-grid, .chain-matrix-grid { grid-template-columns: repeat(2, 1fr); }
+      .portal-wallet-grid, .chain-matrix-grid, .level-bars-grid { grid-template-columns: repeat(2, 1fr); }
     }
     @media (max-width: 600px) {
-      .portal-wallet-grid, .chain-matrix-grid { grid-template-columns: 1fr; }
-      .web-portal { padding: 16px; }
+      .portal-wallet-grid, .chain-matrix-grid, .level-bars-grid { grid-template-columns: 1fr; }
+      .web-portal, .level-graph-card { padding: 16px; }
     }
   </style>
   <!-- Firebase Web SDK (Compat) for Live Cloud Sync & 1-Click Gmail Web Trading -->
@@ -1130,26 +1353,25 @@
   <header class="navbar">
     <div class="container nav-inner">
       <a class="brand" href="#top">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-            <path d="M12 2L20.5 6.8V17.2L12 22L3.5 17.2V6.8L12 2Z" stroke="#22E5FF" stroke-width="1.8"/>
-            <path d="M9 8V16H15.5" stroke="#2CEAA3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+        <span class="brand-icon" aria-hidden="true" style="padding:0; overflow:hidden;">
+          <img src="./assets/aethernft-logo.png" alt="AetherNFT Logo" style="width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;" />
         </span>
-        <span>LUNANFT</span>
+        <span>AETHERNFT</span>
       </a>
 
       <nav class="nav-links" aria-label="Primary Navigation">
         <a href="#web-trade" data-i18n="nav_webtrade">Web Trade</a>
+        <a href="#level-graph" data-i18n="nav_levelgraph">Level Graph</a>
         <a href="#features" data-i18n="nav_features">Features</a>
-        <a href="#earn-guide" data-i18n="nav_earn">Chain &amp; Salary</a>
+        <a href="#earn-guide" data-i18n="nav_earn">Refer &amp; Earn</a>
         <a href="#install" data-i18n="nav_install">Install Guide</a>
         <a href="#faq" data-i18n="nav_faq">FAQ</a>
       </nav>
 
       <div class="nav-actions">
-        <button id="langToggle" class="lang-toggle" type="button" aria-label="Switch Language">हिन्दी / EN</button>
-        <a class="nav-cta js-apk-link" href="./LunaNFT-Customer.apk" rel="noopener noreferrer" data-i18n="nav_download">Download APK</a>
+        <button id="navOneClickLoginBtn" type="button" class="nav-cta" style="border:none;cursor:pointer;background:linear-gradient(135deg,#2CEAA3,#22E5FF);color:#04101A;" data-i18n="nav_oneclick_login">⚡ 1-Click Login</button>
+        <button id="navLogoutBtn" type="button" class="lang-toggle" style="display:none;border-color:rgba(255,95,126,0.55);color:#FF7B95;background:rgba(255,95,126,0.12);" data-i18n="btn_logout">Log Out</button>
+        <a class="nav-cta js-apk-link" href="./AetherNFT-Customer.apk" rel="noopener noreferrer" data-i18n="nav_download">Download APK</a>
       </div>
     </div>
   </header>
@@ -1161,50 +1383,55 @@
         <div>
           <div class="badge">
             <span class="badge-dot"></span>
-            <span data-i18n="hero_badge">Official Android APK + Live Web Trading</span>
+            <span data-i18n="hero_badge">Official Android APK + 1-Click Web Trading</span>
           </div>
           <h1>
-            <span class="gradient-text" data-i18n="hero_title">Download LunaNFT App &amp; Trade Unique NFTs Live</span>
+            <span class="gradient-text" data-i18n="hero_title">AetherNFT — 1-Click Gmail Login &amp; Live NFT Exchange</span>
           </h1>
           <p class="hero-lead" data-i18n="hero_desc">
-            Download the official LunaNFT Android APK directly OR sign in with your phone Gmail to trade 21+ unique NFTs right here on the web. Create unlimited IDs in 1 click — IDs are never blocked.
+            Log in in 1 single click with your phone Gmail right here on the website OR download the official AetherNFT Android APK to trade 21+ unique NFTs. Create unlimited IDs — zero blocking.
           </p>
 
           <div class="cta-row">
-            <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk" rel="noopener noreferrer">
+            <button id="heroOneClickLoginBtn" type="button" class="btn-primary" style="border:none;cursor:pointer;background:linear-gradient(135deg,#2CEAA3,#22E5FF);color:#04101A;">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M13 2L4 14H12L11 22L20 10H12L13 2Z" stroke="#04101A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span data-i18n="btn_download">Download LunaNFT APK</span>
+              <span data-i18n="btn_hero_oneclick">1-Click Login with Gmail</span>
+            </button>
+            <a class="btn-secondary js-apk-link" href="./AetherNFT-Customer.apk" rel="noopener noreferrer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#22E5FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span data-i18n="btn_download">Download AetherNFT APK</span>
             </a>
-            <a class="btn-secondary" href="#web-trade" data-i18n="btn_webtrade">Trade Live on Web</a>
           </div>
 
           <div class="meta-strip">
             <span class="meta-item"><span class="meta-check">✓</span> <span data-i18n="meta_android">Android 7.0+ Supported</span></span>
             <span class="meta-item"><span class="meta-check">✓</span> <span data-i18n="meta_direct">Direct APK • No Play Store</span></span>
-            <span class="meta-item"><span class="meta-check">✓</span> <span id="heroFileLabel">LunaNFT-Customer.apk</span></span>
+            <span class="meta-item"><span class="meta-check">✓</span> <span id="heroFileLabel">AetherNFT-Customer.apk</span></span>
           </div>
 
           <!-- Dynamic Referral Code Banner (?ref=CODE) -->
           <div id="refBanner" class="ref-banner">
             <div>
-              <div class="ref-eyebrow" data-i18n="ref_eyebrow">Your Friend's Invite Code • +15 USDT Referrer Bonus</div>
+              <div class="ref-eyebrow" data-i18n="ref_eyebrow">Your Friend's Invite Code • $15 Referrer / $5 Joining User</div>
               <div id="refCodeValue" class="ref-code-val"></div>
-              <div class="ref-bonus" data-i18n="ref_bonus">Deposit 100+ USDT: Referrer earns +15 USDT ($15) &amp; Joining User earns +5 USDT ($5) in Earnings Wallet (No bonus on P2P)</div>
+              <div class="ref-bonus" data-i18n="ref_bonus">Deposit 100+ USDT: Referrer gets $15 (15 USDT) &amp; Joining User gets $5 (5 USDT) in Earnings Wallet.</div>
             </div>
             <button id="copyRefBtn" class="copy-ref-btn" type="button" data-i18n="ref_copy">Copy Invite Code</button>
           </div>
         </div>
 
         <!-- Luxury Interactive Phone Mockup -->
-        <div class="phone-stage" aria-label="LunaNFT App Preview">
+        <div class="phone-stage" aria-label="AetherNFT App Preview">
           <div class="phone-glow"></div>
           <div class="phone-frame">
             <div class="phone-screen">
               <div class="phone-notch"></div>
               <div class="app-topbar">
-                <span class="app-title">LUNANFT</span>
+                <span class="app-title">AETHERNFT</span>
                 <span class="app-chip">● LIVE SYNC</span>
               </div>
 
@@ -1294,16 +1521,16 @@
           </div>
           <h2 data-i18n="trust_title">100% Real Official NFT Marketplace — Beware of Fake Projects</h2>
           <p class="trust-lead" data-i18n="trust_body">
-            LunaNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.
+            AetherNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.
           </p>
           <div class="trust-grid">
             <div class="trust-box">
               <div class="trust-box-title" data-i18n="trust_warn_title">⚠️ Anti-Fake Security Alert</div>
-              <p data-i18n="trust_warn_body">Always verify you are using the official LunaNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.</p>
+              <p data-i18n="trust_warn_body">Always verify you are using the official AetherNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.</p>
             </div>
             <div class="trust-box chain-box">
               <div class="trust-box-title" data-i18n="trust_chain_title">⛓️ Own Official Blockchain Launching Soon</div>
-              <p data-i18n="trust_chain_body">Our own dedicated LunaNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.</p>
+              <p data-i18n="trust_chain_body">Our own dedicated AetherNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.</p>
             </div>
           </div>
         </div>
@@ -1316,7 +1543,7 @@
         <div class="section-head">
           <div class="eyebrow" data-i18n="web_eyebrow">LIVE WEB EXCHANGE • 1-CLICK GMAIL</div>
           <h2 data-i18n="web_title">Trade Unique NFTs Directly on the Website</h2>
-          <p data-i18n="web_sub">Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and 4-Level Chain sync live with the Android app.</p>
+          <p data-i18n="web_sub">Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and Earnings sync live with the Android app.</p>
         </div>
 
         <div class="web-portal">
@@ -1327,10 +1554,13 @@
             </div>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
               <button id="webGoogleLoginBtn" type="button" class="btn-primary" style="padding:10px 18px; font-size:13.5px;">
-                <span data-i18n="btn_gmail_login">1-Click Gmail Login / New ID</span>
+                <span data-i18n="btn_gmail_login">⚡ 1-Click Gmail Login</span>
               </button>
               <button id="webSwitchAccountBtn" type="button" class="btn-secondary" style="display:none; padding:10px 16px; font-size:13px;">
                 <span data-i18n="btn_switch_gmail">Switch Gmail ID</span>
+              </button>
+              <button id="webLogoutBtn" type="button" class="btn-secondary" style="display:none; padding:10px 16px; font-size:13px; border-color:rgba(255,95,126,0.55); color:#FF7B95; background:rgba(255,95,126,0.12);">
+                <span data-i18n="btn_logout">Log Out</span>
               </button>
             </div>
           </div>
@@ -1352,8 +1582,8 @@
               <div id="wmNftCount" class="wm-val" style="color:var(--cyan);">0 NFTs</div>
             </div>
             <div class="wallet-metric">
-              <div class="wm-label" data-i18n="wm_chain">4-Level Active Chain Team</div>
-              <div id="wmChainCount" class="wm-val" style="color:var(--gold);">0 / 256</div>
+              <div class="wm-label" data-i18n="wm_chain">Active Level Team (L1–L4)</div>
+              <div id="wmChainCount" class="wm-val" style="color:var(--gold);">0 / 256 Active</div>
             </div>
           </div>
 
@@ -1362,7 +1592,7 @@
             <button type="button" class="portal-tab active" data-portal-tab="market" data-i18n="tab_market">Live NFT Market (21+ Unique)</button>
             <button type="button" class="portal-tab" data-portal-tab="portfolio" data-i18n="tab_portfolio">My NFTs &amp; Sell (+3% Profit)</button>
             <button type="button" class="portal-tab" data-portal-tab="deposit" data-i18n="tab_deposit">Deposit USDT</button>
-            <button type="button" class="portal-tab" data-portal-tab="chain" data-i18n="tab_chain">4-Level Chain &amp; L4 Salary</button>
+            <button type="button" class="portal-tab" data-portal-tab="chain" data-i18n="tab_chain">Refer, Level Bonus &amp; Salary</button>
           </div>
 
           <!-- Tab 1: Live Unique NFT Marketplace -->
@@ -1377,12 +1607,31 @@
 
           <!-- Tab 3: Web Deposit USDT -->
           <div id="portalPaneDeposit" style="display:none;">
-            <div class="deposit-web-box">
+            <div class="deposit-web-box" style="max-width:640px;">
               <div style="font-weight:700; color:var(--cyan); font-size:15px;" data-i18n="dep_title">Submit USDT Deposit (Synced Live to Wallet)</div>
-              <div style="font-size:13px; color:var(--muted);" id="webPlatformWalletHint">Send USDT (BEP20 / TRC20 / ERC20) to the official platform deposit address configured in Admin, then submit amount &amp; TxID below.</div>
+              <div style="font-size:13px; color:var(--muted);" id="webPlatformWalletHint">Scan the official BNB Smart Chain (BEP20) USDT QR code or copy the address below, send USDT, then submit your amount &amp; Transaction Hash (TxID).</div>
+
+              <!-- Official BNB Smart Chain (BEP20) USDT QR Card -->
+              <div style="background:rgba(4,8,18,0.92); border:1px solid rgba(44,234,163,0.45); border-radius:16px; padding:16px; display:flex; flex-direction:column; align-items:center; gap:12px;">
+                <div style="display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:999px; background:rgba(255,199,77,0.14); border:1px solid rgba(255,199,77,0.42); color:#FFC74D; font-size:12px; font-weight:800;">
+                  BNB Smart Chain (BEP20) • Official USDT Deposit QR
+                </div>
+                <img src="./assets/official-usdt-qr.jpg" alt="Official BNB Smart Chain USDT Deposit QR Code" style="width:210px; height:210px; border-radius:14px; background:#ffffff; padding:4px; border:2px solid rgba(44,234,163,0.6); display:block; object-fit:contain;" />
+                <div style="width:100%; background:#060a15; border:1px solid var(--border-strong); border-radius:12px; padding:10px 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+                  <div style="min-width:0; flex:1;">
+                    <div style="font-size:11px; color:var(--muted); font-weight:700; letter-spacing:0.4px;">OFFICIAL USDT DEPOSIT ADDRESS (BEP20)</div>
+                    <div id="webOfficialUsdtAddress" style="font-family:'Space Grotesk',monospace; font-size:13px; font-weight:700; color:var(--mint); word-break:break-all; margin-top:2px;">0x1ba6ae5641385a9E8DCBb42736D0450B51fc9Bc1</div>
+                  </div>
+                  <button id="webCopyUsdtAddressBtn" type="button" class="copy-ref-btn" style="padding:8px 14px; font-size:12px;">Copy Address</button>
+                </div>
+                <div style="font-size:12px; color:#FFC74D; text-align:center;">
+                  ⚠️ Only send BNB Smart Chain (BEP20) USDT assets to this address. Other assets will be lost forever.
+                </div>
+              </div>
+
               <input id="webDepositAmount" class="web-input" type="number" min="1" step="0.01" placeholder="Amount in USDT (e.g. 100)">
               <select id="webDepositChain" class="web-input">
-                <option value="BEP20 (BNB)">BEP20 (BNB)</option>
+                <option value="BEP20 (BNB)" selected>BEP20 (BNB Smart Chain)</option>
                 <option value="TRC20 (Tron)">TRC20 (Tron)</option>
                 <option value="ERC20 (Ethereum)">ERC20 (Ethereum)</option>
               </select>
@@ -1391,39 +1640,90 @@
             </div>
           </div>
 
-          <!-- Tab 4: 4-Level Chain Matrix & Level 4 Exclusive Monthly Salary -->
+          <!-- Tab 4: Referral ($15/$5), Level Bonus ($30/$100/$200) & L4 Monthly Salary ($250/mo) -->
           <div id="portalPaneChain" style="display:none;">
             <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
               <div>
-                <div style="font-weight:800; font-size:16px; color:var(--text);" data-i18n="chain_title">4-Level Geometric Matrix &amp; Level 4 Monthly Salary</div>
-                <div style="font-size:13px; color:var(--muted);" data-i18n="chain_sub">Level 1 = 4 ($30) • Level 2 = 16 ($100) • Level 3 = 64 ($200) • Level 4 = 256 ($250/Month Salary — Monthly Salary is for Level 4 only).</div>
+                <div style="font-weight:800; font-size:16px; color:var(--text);" data-i18n="chain_title">Direct Referral ($15/$5), Level Bonus &amp; L4 Monthly Salary</div>
+                <div style="font-size:13px; color:var(--muted);" data-i18n="chain_sub">Referrer gets $15 &amp; Joining User gets $5 on 100+ USDT deposit. Plus Level Bonus (L1 $30, L2 $100, L3 $200) &amp; L4 Monthly Salary ($250/mo). No daily check-in or other extra bonuses.</div>
               </div>
               <button id="webCopyMyRefBtn" type="button" class="copy-ref-btn" style="display:none;">Copy My Invite Link</button>
             </div>
+            <div class="chain-matrix-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-bottom:12px;">
+              <div class="chain-tier-card">
+                <div class="chain-tier-lvl" style="color:var(--mint);">Direct Referrer</div>
+                <div class="chain-tier-count" style="color:var(--mint);">$15</div>
+                <div class="chain-tier-reward">15 USDT</div>
+                <div class="chain-tier-note">Credited on friend's 100+ USDT deposit</div>
+              </div>
+              <div class="chain-tier-card">
+                <div class="chain-tier-lvl" style="color:var(--cyan);">Joining User</div>
+                <div class="chain-tier-count" style="color:var(--cyan);">$5</div>
+                <div class="chain-tier-reward">5 USDT</div>
+                <div class="chain-tier-note">Credited on first 100+ USDT deposit</div>
+              </div>
+            </div>
             <div class="chain-matrix-grid">
               <div class="chain-tier-card">
-                <div class="chain-tier-lvl">Level 1</div>
-                <div class="chain-tier-count">4</div>
-                <div class="chain-tier-reward">+$30 USDT</div>
-                <div class="chain-tier-note">One-Time Level Reward</div>
+                <div class="chain-tier-lvl">Level 1 Bonus</div>
+                <div class="chain-tier-count">4 Active</div>
+                <div class="chain-tier-reward">+$30</div>
+                <div class="chain-tier-note">One-time Level 1 Bonus</div>
               </div>
               <div class="chain-tier-card">
-                <div class="chain-tier-lvl">Level 2</div>
-                <div class="chain-tier-count">16</div>
-                <div class="chain-tier-reward">+$100 USDT</div>
-                <div class="chain-tier-note">One-Time Level Reward</div>
+                <div class="chain-tier-lvl">Level 2 Bonus</div>
+                <div class="chain-tier-count">16 Active</div>
+                <div class="chain-tier-reward">+$100</div>
+                <div class="chain-tier-note">One-time Level 2 Bonus</div>
               </div>
               <div class="chain-tier-card">
-                <div class="chain-tier-lvl">Level 3</div>
-                <div class="chain-tier-count">64</div>
-                <div class="chain-tier-reward">+$200 USDT</div>
-                <div class="chain-tier-note">One-Time Level Reward</div>
+                <div class="chain-tier-lvl">Level 3 Bonus</div>
+                <div class="chain-tier-count">64 Active</div>
+                <div class="chain-tier-reward">+$200</div>
+                <div class="chain-tier-note">One-time Level 3 Bonus</div>
               </div>
               <div class="chain-tier-card l4">
-                <div class="chain-tier-lvl" style="color:var(--mint);">Level 4 • Salary Only</div>
-                <div class="chain-tier-count" style="color:var(--mint);">256</div>
-                <div class="chain-tier-reward">$250 / Month</div>
+                <div class="chain-tier-lvl" style="color:var(--gold);">Level 4 Salary</div>
+                <div class="chain-tier-count" style="color:var(--gold);">256 Active</div>
+                <div class="chain-tier-reward">$250 / mo</div>
                 <div class="chain-tier-note">Monthly Salary (Level 4 Only)</div>
+              </div>
+            </div>
+
+            <!-- Live Portal Level Progress Graph -->
+            <div class="level-progress-wrap" style="margin-top:16px;">
+              <div class="level-progress-meta">
+                <span>Live Level Matrix Progress</span>
+                <span id="portalLevelProgressText" style="color:var(--mint);">0 / 256 Active • Next: Level 1 (4 Active → +$30)</span>
+              </div>
+              <div class="level-progress-track">
+                <div id="portalLevelProgressFill" class="level-progress-fill"></div>
+              </div>
+              <div class="level-bars-grid">
+                <div id="portalLvlCard1" class="level-bar-item">
+                  <div class="level-bar-top"><span>Level 1</span><span id="portalLvl1Pct">0%</span></div>
+                  <div class="level-bar-reward">+$30 Bonus</div>
+                  <div id="portalLvl1Meta" class="level-bar-target">0 / 4 Active</div>
+                  <div class="level-mini-track"><div id="portalLvl1Bar" class="level-mini-fill"></div></div>
+                </div>
+                <div id="portalLvlCard2" class="level-bar-item">
+                  <div class="level-bar-top"><span>Level 2</span><span id="portalLvl2Pct">0%</span></div>
+                  <div class="level-bar-reward">+$100 Bonus</div>
+                  <div id="portalLvl2Meta" class="level-bar-target">0 / 16 Active</div>
+                  <div class="level-mini-track"><div id="portalLvl2Bar" class="level-mini-fill"></div></div>
+                </div>
+                <div id="portalLvlCard3" class="level-bar-item">
+                  <div class="level-bar-top"><span>Level 3</span><span id="portalLvl3Pct">0%</span></div>
+                  <div class="level-bar-reward">+$200 Bonus</div>
+                  <div id="portalLvl3Meta" class="level-bar-target">0 / 64 Active</div>
+                  <div class="level-mini-track"><div id="portalLvl3Bar" class="level-mini-fill"></div></div>
+                </div>
+                <div id="portalLvlCard4" class="level-bar-item salary-tier">
+                  <div class="level-bar-top" style="color:var(--gold);"><span>Level 4 Salary</span><span id="portalLvl4Pct">0%</span></div>
+                  <div class="level-bar-reward" style="color:var(--gold);">$250 / mo</div>
+                  <div id="portalLvl4Meta" class="level-bar-target">0 / 256 Active</div>
+                  <div class="level-mini-track"><div id="portalLvl4Bar" class="level-mini-fill"></div></div>
+                </div>
               </div>
             </div>
           </div>
@@ -1498,7 +1798,7 @@
         <div class="section-head">
           <div class="eyebrow" data-i18n="earn_eyebrow">COMPLETE PUBLIC GUIDE</div>
           <h2 data-i18n="earn_title">NFT Reserve, Staking Vaults &amp; Referral Earn</h2>
-          <p data-i18n="earn_sub">Understand how every core earning and collector module works inside the LunaNFT Android app before you start.</p>
+          <p data-i18n="earn_sub">Understand how every core earning and collector module works inside the AetherNFT Android app before you start.</p>
         </div>
 
         <div class="earn-grid">
@@ -1509,7 +1809,7 @@
             <p class="earn-desc" data-i18n="er1_desc">Book featured NFT drops in advance using USDT and track your 24-hour reserve window live inside the Reserve tab.</p>
             <div class="earn-highlight" data-i18n="er1_highlight">1 NFT / Day Limit • +3% USDT Profit on Reserve &amp; Sell</div>
             <ul class="earn-list">
-              <li><span class="earn-dot">▸</span><span data-i18n="er1_p1">Open the Reserve tab in LunaNFT and select any available featured NFT collection.</span></li>
+              <li><span class="earn-dot">▸</span><span data-i18n="er1_p1">Open the Reserve tab in AetherNFT and select any available featured NFT collection.</span></li>
               <li><span class="earn-dot">▸</span><span data-i18n="er1_p2">Reserve your slot with USDT balance — your reservation is recorded instantly in your live ledger.</span></li>
               <li><span class="earn-dot">▸</span><span data-i18n="er1_p3">Track the 24-hour timer in real time and sell or settle after completion to unlock reserve bonus USDT (configured live in Marketplace Rules).</span></li>
             </ul>
@@ -1541,6 +1841,166 @@
             </ul>
           </article>
         </div>
+
+        <!-- Complete Visual 4-Level Matrix Growth & Payout Graph -->
+        <div id="level-graph" class="level-graph-card">
+          <div class="level-graph-head">
+            <div>
+              <div class="eyebrow" style="margin-bottom:6px;">4-LEVEL MATRIX PROGRESSION GRAPH</div>
+              <div class="level-graph-title">Complete Level Bonus &amp; Monthly Salary Growth Chart</div>
+              <div class="level-graph-sub">Visual breakdown of active team milestones (4 → 16 → 64 → 256) and exact USDT payouts from Level 1 through Level 4 Monthly Salary.</div>
+            </div>
+            <div class="level-graph-live-pill">
+              <span class="badge-dot" style="background:var(--mint);"></span>
+              <span id="publicLevelLivePill">Live Team: 0 / 256 Active</span>
+            </div>
+          </div>
+
+          <div class="level-svg-wrap" role="img" aria-label="4-Level Matrix Growth and Payout Graph showing Level 1 at 4 active for 30 dollars, Level 2 at 16 active for 100 dollars, Level 3 at 64 active for 200 dollars, and Level 4 at 256 active for 250 dollars monthly salary">
+            <svg class="level-svg-chart" viewBox="0 0 860 320" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="lvlCurveGrad" x1="100" y1="260" x2="770" y2="55" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#22E5FF"/>
+                  <stop offset="55%" stop-color="#2CEAA3"/>
+                  <stop offset="100%" stop-color="#FFC74D"/>
+                </linearGradient>
+                <linearGradient id="lvlAreaGrad" x1="430" y1="55" x2="430" y2="265" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#22E5FF" stop-opacity="0.34"/>
+                  <stop offset="65%" stop-color="#2CEAA3" stop-opacity="0.10"/>
+                  <stop offset="100%" stop-color="#070B16" stop-opacity="0.0"/>
+                </linearGradient>
+                <linearGradient id="barCyan" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#22E5FF" stop-opacity="0.88"/>
+                  <stop offset="100%" stop-color="#22E5FF" stop-opacity="0.18"/>
+                </linearGradient>
+                <linearGradient id="barMint" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#2CEAA3" stop-opacity="0.90"/>
+                  <stop offset="100%" stop-color="#2CEAA3" stop-opacity="0.18"/>
+                </linearGradient>
+                <linearGradient id="barViolet" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#9B7BFF" stop-opacity="0.92"/>
+                  <stop offset="100%" stop-color="#9B7BFF" stop-opacity="0.18"/>
+                </linearGradient>
+                <linearGradient id="barGold" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FFC74D" stop-opacity="0.95"/>
+                  <stop offset="100%" stop-color="#FF9F43" stop-opacity="0.22"/>
+                </linearGradient>
+              </defs>
+
+              <!-- Horizontal Gridlines & Y-Axis Payout Labels -->
+              <line x1="78" y1="260" x2="825" y2="260" stroke="#223052" stroke-width="1.2"/>
+              <line x1="78" y1="219" x2="825" y2="219" stroke="#18223C" stroke-dasharray="4 5"/>
+              <line x1="78" y1="178" x2="825" y2="178" stroke="#18223C" stroke-dasharray="4 5"/>
+              <line x1="78" y1="137" x2="825" y2="137" stroke="#18223C" stroke-dasharray="4 5"/>
+              <line x1="78" y1="96" x2="825" y2="96" stroke="#18223C" stroke-dasharray="4 5"/>
+              <line x1="78" y1="55" x2="825" y2="55" stroke="#18223C" stroke-dasharray="4 5"/>
+
+              <text x="66" y="264" text-anchor="end" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">$0</text>
+              <text x="66" y="223" text-anchor="end" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">$50</text>
+              <text x="66" y="182" text-anchor="end" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">$100</text>
+              <text x="66" y="141" text-anchor="end" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">$150</text>
+              <text x="66" y="100" text-anchor="end" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">$200</text>
+              <text x="66" y="59" text-anchor="end" fill="#FFC74D" font-size="11" font-weight="700" font-family="Plus Jakarta Sans, sans-serif">$250</text>
+
+              <!-- Vertical Milestone Columns (Bars) -->
+              <!-- Direct Refer ($15) -->
+              <rect x="115" y="247" width="52" height="13" rx="6" fill="url(#barCyan)" opacity="0.75"/>
+              <!-- Level 1 ($30) -->
+              <rect x="265" y="235" width="64" height="25" rx="8" fill="url(#barCyan)"/>
+              <!-- Level 2 ($100) -->
+              <rect x="425" y="178" width="64" height="82" rx="8" fill="url(#barMint)"/>
+              <!-- Level 3 ($200) -->
+              <rect x="585" y="96" width="64" height="164" rx="8" fill="url(#barViolet)"/>
+              <!-- Level 4 ($250/mo) -->
+              <rect x="735" y="55" width="68" height="205" rx="8" fill="url(#barGold)"/>
+
+              <!-- Area & Growth Curve Connecting Milestones -->
+              <path d="M 141 247 C 200 245, 240 239, 297 235 C 360 226, 400 198, 457 178 C 520 154, 560 116, 617 96 C 675 76, 715 62, 769 55 L 769 260 L 141 260 Z" fill="url(#lvlAreaGrad)"/>
+              <path d="M 141 247 C 200 245, 240 239, 297 235 C 360 226, 400 198, 457 178 C 520 154, 560 116, 617 96 C 675 76, 715 62, 769 55" stroke="url(#lvlCurveGrad)" stroke-width="3.5" stroke-linecap="round"/>
+
+              <!-- Milestone Nodes -->
+              <circle cx="141" cy="247" r="6" fill="#070B16" stroke="#22E5FF" stroke-width="3"/>
+              <circle cx="297" cy="235" r="7" fill="#070B16" stroke="#22E5FF" stroke-width="3.5"/>
+              <circle cx="457" cy="178" r="7" fill="#070B16" stroke="#2CEAA3" stroke-width="3.5"/>
+              <circle cx="617" cy="96" r="7" fill="#070B16" stroke="#9B7BFF" stroke-width="3.5"/>
+              <circle cx="769" cy="55" r="9" fill="#FFC74D" stroke="#070B16" stroke-width="3"/>
+
+              <!-- Value Callout Badges Above Nodes -->
+              <rect x="96" y="213" width="90" height="24" rx="12" fill="#0D172E" stroke="#22E5FF" stroke-opacity="0.6"/>
+              <text x="141" y="229" text-anchor="middle" fill="#22E5FF" font-size="11" font-weight="800" font-family="Space Grotesk, sans-serif">$15 / $5</text>
+
+              <rect x="255" y="198" width="84" height="26" rx="13" fill="#0D172E" stroke="#22E5FF" stroke-opacity="0.75"/>
+              <text x="297" y="215" text-anchor="middle" fill="#22E5FF" font-size="12" font-weight="800" font-family="Space Grotesk, sans-serif">+$30</text>
+
+              <rect x="412" y="140" width="90" height="26" rx="13" fill="#0B2320" stroke="#2CEAA3" stroke-opacity="0.8"/>
+              <text x="457" y="157" text-anchor="middle" fill="#2CEAA3" font-size="12" font-weight="800" font-family="Space Grotesk, sans-serif">+$100</text>
+
+              <rect x="572" y="58" width="90" height="26" rx="13" fill="#1C1535" stroke="#9B7BFF" stroke-opacity="0.85"/>
+              <text x="617" y="75" text-anchor="middle" fill="#C7B6FF" font-size="12" font-weight="800" font-family="Space Grotesk, sans-serif">+$200</text>
+
+              <rect x="712" y="16" width="114" height="28" rx="14" fill="#2B1F08" stroke="#FFC74D" stroke-opacity="0.95"/>
+              <text x="769" y="34" text-anchor="middle" fill="#FFC74D" font-size="12" font-weight="800" font-family="Space Grotesk, sans-serif">$250 / MO</text>
+
+              <!-- X-Axis Milestone Labels -->
+              <text x="141" y="283" text-anchor="middle" fill="#E8EEFF" font-size="12" font-weight="700" font-family="Space Grotesk, sans-serif">Direct Refer</text>
+              <text x="141" y="300" text-anchor="middle" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">100+ USDT Dep</text>
+
+              <text x="297" y="283" text-anchor="middle" fill="#22E5FF" font-size="12" font-weight="700" font-family="Space Grotesk, sans-serif">Level 1</text>
+              <text x="297" y="300" text-anchor="middle" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">4 Active</text>
+
+              <text x="457" y="283" text-anchor="middle" fill="#2CEAA3" font-size="12" font-weight="700" font-family="Space Grotesk, sans-serif">Level 2</text>
+              <text x="457" y="300" text-anchor="middle" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">16 Active</text>
+
+              <text x="617" y="283" text-anchor="middle" fill="#C7B6FF" font-size="12" font-weight="700" font-family="Space Grotesk, sans-serif">Level 3</text>
+              <text x="617" y="300" text-anchor="middle" fill="#8C99BA" font-size="11" font-family="Plus Jakarta Sans, sans-serif">64 Active</text>
+
+              <text x="769" y="283" text-anchor="middle" fill="#FFC74D" font-size="12" font-weight="800" font-family="Space Grotesk, sans-serif">Level 4 Salary</text>
+              <text x="769" y="300" text-anchor="middle" fill="#FFC74D" font-size="11" font-family="Plus Jakarta Sans, sans-serif">256 Active</text>
+            </svg>
+          </div>
+
+          <!-- Interactive Live Progress Tracker Synced to Logged-In Team -->
+          <div class="level-progress-wrap">
+            <div class="level-progress-meta">
+              <span>Your Active Team Milestone Progress</span>
+              <span id="publicLevelProgressText" style="color:var(--mint);">0 / 256 Active • Next Milestone: Level 1 (4 Active → +$30)</span>
+            </div>
+            <div class="level-progress-track">
+              <div id="publicLevelProgressFill" class="level-progress-fill"></div>
+            </div>
+            <div class="level-bars-grid">
+              <div id="publicLvlCard1" class="level-bar-item">
+                <div class="level-bar-top"><span>Level 1 Bonus</span><span id="publicLvl1Pct">0%</span></div>
+                <div class="level-bar-reward">+$30</div>
+                <div id="publicLvl1Meta" class="level-bar-target">0 / 4 Active Members</div>
+                <div class="level-mini-track"><div id="publicLvl1Bar" class="level-mini-fill"></div></div>
+              </div>
+              <div id="publicLvlCard2" class="level-bar-item">
+                <div class="level-bar-top"><span>Level 2 Bonus</span><span id="publicLvl2Pct">0%</span></div>
+                <div class="level-bar-reward">+$100</div>
+                <div id="publicLvl2Meta" class="level-bar-target">0 / 16 Active Members</div>
+                <div class="level-mini-track"><div id="publicLvl2Bar" class="level-mini-fill"></div></div>
+              </div>
+              <div id="publicLvlCard3" class="level-bar-item">
+                <div class="level-bar-top"><span>Level 3 Bonus</span><span id="publicLvl3Pct">0%</span></div>
+                <div class="level-bar-reward">+$200</div>
+                <div id="publicLvl3Meta" class="level-bar-target">0 / 64 Active Members</div>
+                <div class="level-mini-track"><div id="publicLvl3Bar" class="level-mini-fill"></div></div>
+              </div>
+              <div id="publicLvlCard4" class="level-bar-item salary-tier">
+                <div class="level-bar-top" style="color:var(--gold);"><span>Level 4 Salary</span><span id="publicLvl4Pct">0%</span></div>
+                <div class="level-bar-reward" style="color:var(--gold);">$250 / mo</div>
+                <div id="publicLvl4Meta" class="level-bar-target">0 / 256 Active Members</div>
+                <div class="level-mini-track"><div id="publicLvl4Bar" class="level-mini-fill"></div></div>
+              </div>
+            </div>
+            <div class="level-legend-row">
+              <span class="level-legend-chip"><span class="legend-dot" style="background:#22E5FF;"></span>Direct Referral: $15 Referrer / $5 Joining User</span>
+              <span class="level-legend-chip"><span class="legend-dot" style="background:#2CEAA3;"></span>One-Time Level Bonus: L1 $30 • L2 $100 • L3 $200</span>
+              <span class="level-legend-chip"><span class="legend-dot" style="background:#FFC74D;"></span>Level 4 Monthly Salary: $250 / Month</span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1549,7 +2009,7 @@
       <div class="container">
         <div class="section-head">
           <div class="eyebrow" data-i18n="inst_eyebrow">3 SIMPLE STEPS</div>
-          <h2 data-i18n="inst_title">How to Install LunaNFT APK</h2>
+          <h2 data-i18n="inst_title">How to Install AetherNFT APK</h2>
           <p data-i18n="inst_sub">Installing directly on Android takes less than 30 seconds — no Google Play Store needed.</p>
         </div>
 
@@ -1557,7 +2017,7 @@
           <div class="step-card">
             <div class="step-num">1</div>
             <h3 data-i18n="s1_title">Download the APK</h3>
-            <p data-i18n="s1_desc">Tap the "Download LunaNFT APK" button on this page to save <strong>LunaNFT-Customer.apk</strong> to your phone.</p>
+            <p data-i18n="s1_desc">Tap the "Download AetherNFT APK" button on this page to save the official APK to your phone.</p>
           </div>
           <div class="step-card">
             <div class="step-num">2</div>
@@ -1566,8 +2026,8 @@
           </div>
           <div class="step-card">
             <div class="step-num">3</div>
-            <h3 data-i18n="s3_title">Install &amp; Sign In</h3>
-            <p data-i18n="s3_desc">Tap <strong>Install</strong>, open <strong>LunaNFT</strong> from your home screen, and sign in with Google to start.</p>
+            <h3 data-i18n="s3_title">1-Click Gmail Login</h3>
+            <p data-i18n="s3_desc">Tap <strong>Install</strong>, open <strong>AetherNFT</strong> from your home screen, and log in in 1 click with your phone Gmail.</p>
           </div>
         </div>
 
@@ -1589,21 +2049,21 @@
         <div class="faq-list">
           <details class="faq-item" open>
             <summary>
-              <span data-i18n="q1">Do I need Google Play Store to install LunaNFT?</span>
+              <span data-i18n="q1">Do I need Google Play Store to install AetherNFT?</span>
               <span class="faq-plus">+</span>
             </summary>
             <div class="faq-body" data-i18n="a1">
-              No. You can download the official LunaNFT-Customer.apk directly from this website and install it on any Android 7.0+ smartphone.
+              No. You can download the official AetherNFT Android APK directly from this website or log in in 1 click on the web.
             </div>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span data-i18n="q2">How do I update to a newer version of LunaNFT?</span>
+              <span data-i18n="q2">How do I update to a newer version of AetherNFT?</span>
               <span class="faq-plus">+</span>
             </summary>
             <div class="faq-body" data-i18n="a2">
-              Whenever a new release is published, revisit this website (or tap "Download Latest LunaNFT APK" inside your Profile tab) and install the latest APK directly over your existing app. Your cloud account data stays safe.
+              Whenever a new release is published, revisit this website (or tap "Download Latest AetherNFT APK" inside your Profile tab) and install the latest APK directly over your existing app. Your cloud account data stays safe.
             </div>
           </details>
 
@@ -1613,7 +2073,7 @@
               <span class="faq-plus">+</span>
             </summary>
             <div class="faq-body" data-i18n="a3">
-              Copy the invite code shown above (or from your friend), open LunaNFT after installing, and enter it during Sign Up or inside the Profile → Referral section.
+              Copy the invite code shown above (or from your friend), open AetherNFT after installing, and enter it during Sign Up or inside the Profile → Referral section.
             </div>
           </details>
 
@@ -1623,7 +2083,7 @@
               <span class="faq-plus">+</span>
             </summary>
             <div class="faq-body" data-i18n="a4">
-              You can reach our official support team at support@lunanft.app or check the updated support contact listed inside the LunaNFT Profile screen.
+              You can reach our official support team at support@aethernft.app or check the updated support contact listed inside the AetherNFT Profile screen.
             </div>
           </details>
         </div>
@@ -1633,26 +2093,26 @@
     <!-- Final Download CTA -->
     <section class="container">
       <div class="cta-banner">
-        <h2 data-i18n="cta_title">Ready to Launch LunaNFT?</h2>
+        <h2 data-i18n="cta_title">Ready to Launch AetherNFT?</h2>
         <p data-i18n="cta_desc">Get the latest official Android APK now and step into your obsidian NFT &amp; USDT vault.</p>
-        <a class="btn-primary js-apk-link" href="./LunaNFT-Customer.apk" rel="noopener noreferrer">
+        <a class="btn-primary js-apk-link" href="./AetherNFT-Customer.apk" rel="noopener noreferrer">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M12 3V15M12 15L7 10M12 15L17 10M4 19H20" stroke="#04101A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <span data-i18n="btn_download">Download LunaNFT APK</span>
+          <span data-i18n="btn_download">Download AetherNFT APK</span>
         </a>
-        <div id="releaseMeta" class="release-meta">Official Direct Release • LunaNFT-Customer.apk</div>
+        <div id="releaseMeta" class="release-meta">Official Direct Release • AetherNFT Android APK</div>
       </div>
     </section>
   </main>
 
   <footer>
     <div class="container footer-inner">
-      <div>© <span id="yearNow"></span> LunaNFT. All rights reserved.</div>
+      <div>© <span id="yearNow"></span> AetherNFT. All rights reserved.</div>
       <div class="footer-links">
         <a href="./privacy.html" data-i18n="footer_privacy">Privacy Policy</a>
         <a href="./terms.html" data-i18n="footer_terms">Terms of Service</a>
-        <a href="mailto:support@lunanft.app">support@lunanft.app</a>
+        <a href="mailto:support@aethernft.app">support@aethernft.app</a>
       </div>
     </div>
   </footer>
@@ -1664,7 +2124,7 @@
       if (yearEl) yearEl.textContent = new Date().getFullYear();
 
       // Point download buttons to hosted APK (replace with your own release URL if hosting externally)
-      const officialReleaseApkUrl = './LunaNFT-Customer.apk';
+      const officialReleaseApkUrl = './AetherNFT-Customer.apk';
       const setApkHref = function (url, noteText) {
         document.querySelectorAll('.js-apk-link').forEach(function (el) {
           el.setAttribute('href', url);
@@ -1675,7 +2135,7 @@
           releaseMeta.textContent = noteText;
         }
       };
-      setApkHref(officialReleaseApkUrl, 'Official Direct Release • LunaNFT-Customer.apk');
+      setApkHref(officialReleaseApkUrl, 'Official Direct Release • AetherNFT-Customer.apk');
 
       // Dynamic referral banner if ?ref=CODE is present (strict alphanumeric allowlist)
       const params = new URLSearchParams(window.location.search);
@@ -1694,7 +2154,7 @@
             if (navigator.clipboard) {
               navigator.clipboard.writeText(refCode).then(function () {
                 const orig = copyBtn.textContent;
-                copyBtn.textContent = currentLang === 'hi' ? 'कॉपी हो गया!' : 'Copied!';
+                copyBtn.textContent = 'Copied!';
                 setTimeout(function () { copyBtn.textContent = orig; }, 2000);
               });
             }
@@ -1702,50 +2162,53 @@
         }
       }
 
-      // Bilingual (English / Hindi) translations
+      // English UI copy dictionary
       const dict = {
         en: {
           nav_webtrade: 'Web Trade',
           nav_features: 'Features',
-          nav_earn: 'Chain & Salary',
+          nav_earn: 'Refer & Earn',
           nav_install: 'Install Guide',
           nav_faq: 'FAQ',
           nav_privacy: 'Privacy',
+          nav_oneclick_login: '⚡ 1-Click Login',
+          btn_logout: 'Log Out',
           nav_download: 'Download APK',
-          hero_badge: 'Official Android APK + Live Web Trading',
-          hero_title: 'Download LunaNFT App & Trade Unique NFTs Live',
-          hero_desc: 'Download the official LunaNFT Android APK directly OR sign in with your phone Gmail to trade 21+ unique NFTs right here on the web. Create unlimited IDs in 1 click — IDs are never blocked.',
-          btn_download: 'Download LunaNFT APK',
+          hero_badge: 'Official Android APK + 1-Click Web Trading',
+          hero_title: 'AetherNFT — 1-Click Gmail Login & Live NFT Exchange',
+          hero_desc: 'Log in in 1 single click with your phone Gmail right here on the website OR download the official AetherNFT Android APK to trade 21+ unique NFTs. Create unlimited IDs — zero blocking.',
+          btn_hero_oneclick: '1-Click Login with Gmail',
+          btn_download: 'Download AetherNFT APK',
           btn_webtrade: 'Trade Live on Web',
           btn_how: 'How to Install',
           trust_badge_real: '✓ 100% REAL OFFICIAL NFT PLATFORM',
           trust_badge_chain: '🚀 OWN BLOCKCHAIN LAUNCHING SOON',
           trust_title: '100% Real Official NFT Marketplace — Beware of Fake Projects',
-          trust_body: 'LunaNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.',
+          trust_body: 'AetherNFT is a 100% real and official NFT marketplace. We know many fake copycat projects have appeared using our name and more may continue to appear — please stay alert and trust only this official website and official Android APK.',
           trust_warn_title: '⚠️ Anti-Fake Security Alert',
-          trust_warn_body: 'Always verify you are using the official LunaNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.',
+          trust_warn_body: 'Always verify you are using the official AetherNFT app and website before depositing USDT or trading NFTs. Never trust unofficial clone links or impersonators using our name.',
           trust_chain_title: '⛓️ Own Official Blockchain Launching Soon',
-          trust_chain_body: 'Our own dedicated LunaNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.',
+          trust_chain_body: 'Our own dedicated AetherNFT Blockchain is launching very soon for even faster transactions, ultra-low fees, and transparent on-chain NFT ownership for every verified customer.',
           web_eyebrow: 'LIVE WEB EXCHANGE • 1-CLICK GMAIL',
           web_title: 'Trade Unique NFTs Directly on the Website',
-          web_sub: 'Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and 4-Level Chain sync live with the Android app.',
-          btn_gmail_login: '1-Click Gmail Login / New ID',
+          web_sub: 'Sign in with any Gmail on your phone or browser in 1 click (unlimited IDs, zero blocking). Your USDT wallet, NFTs, and Earnings sync live with the Android app.',
+          btn_gmail_login: '⚡ 1-Click Gmail Login',
           btn_switch_gmail: 'Switch Gmail ID',
           wm_main: 'Main Wallet (Trade USDT)',
           wm_earn: 'Earnings Wallet (Withdrawable)',
           wm_nfts: 'My Owned / Reserved NFTs',
-          wm_chain: '4-Level Active Chain Team',
+          wm_chain: 'Active Level Team (L1–L4)',
           tab_market: 'Live NFT Market (21+ Unique)',
           tab_portfolio: 'My NFTs & Sell (+3% Profit)',
           tab_deposit: 'Deposit USDT',
-          tab_chain: '4-Level Chain & L4 Salary',
+          tab_chain: 'Refer, Level Bonus & Salary',
           dep_title: 'Submit USDT Deposit (Synced Live to Wallet)',
-          chain_title: '4-Level Geometric Matrix & Level 4 Monthly Salary',
-          chain_sub: 'Level 1 = 4 ($30) • Level 2 = 16 ($100) • Level 3 = 64 ($200) • Level 4 = 256 ($250/Month Salary — Monthly Salary is for Level 4 only).',
+          chain_title: 'Direct Referral ($15/$5), Level Bonus & L4 Monthly Salary',
+          chain_sub: 'Referrer gets $15 & Joining User gets $5 on 100+ USDT deposit. Plus Level Bonus (L1 $30, L2 $100, L3 $200) & L4 Monthly Salary ($250/mo). No daily check-in or other extra bonuses.',
           meta_android: 'Android 7.0+ Supported',
           meta_direct: 'Direct APK + Live Web Trade',
-          ref_eyebrow: "Your Friend's Invite Code • +15 USDT Referrer Bonus",
-          ref_bonus: 'Deposit 100+ USDT: Referrer earns +15 USDT ($15) & Joining User earns +5 USDT ($5) in Earnings Wallet (No bonus on P2P)',
+          ref_eyebrow: "Your Friend's Invite Code • $15/$5 + Level Bonus & Salary",
+          ref_bonus: 'Deposit 100+ USDT: Referrer $15, Joining User $5, plus Level Bonus (L1 $30, L2 $100, L3 $200) & L4 $250/mo Salary.',
           ref_copy: 'Copy Invite Code',
           stat_1: 'Direct APK & Web Trade',
           stat_2: 'TRC20 / BEP20 / ERC20',
@@ -1753,22 +2216,22 @@
           stat_4: 'Unlimited Phone Gmail IDs',
           feat_eyebrow: 'BUILT FOR COLLECTORS',
           feat_title: 'Everything You Need in One Obsidian Vault',
-          feat_sub: 'Designed with a fast, modern Android & Web experience so you can manage unique digital assets, reservations, and 4-level chain rewards from anywhere.',
+          feat_sub: 'Designed with a fast, modern Android & Web experience so you can manage unique digital assets, reservations, referrals, level bonuses, and salary.',
           f1_title: 'USDT QR Deposit & Auto-Wallet',
           f1_desc: 'Send USDT across TRC20, BEP20, or ERC20 networks with automated blockchain verification and live wallet balance credit.',
           f2_title: '21+ Unique NFT Artworks',
           f2_desc: 'Trade completely distinct NFTs including Cyber Wolf, Mecha Dragon, Golden Phoenix, Samurai Cat, Diamond Shark, Crystal Lion & more.',
           f3_title: '24H Reserve & Instant +3% Sell',
           f3_desc: 'Reserve featured NFT drops and sell for instant +3% USDT profit credited straight to your Withdrawable Earnings Wallet.',
-          f4_title: '4-Level Chain & L4 Salary',
-          f4_desc: 'Level 1 (4) = $30, Level 2 (16) = $100, Level 3 (64) = $200, and Level 4 (256) unlocks $250/Month Salary (Level 4 only).',
-          f5_title: '1-Click Multi-ID Phone Gmail',
-          f5_desc: 'Sign in with any Gmail on your phone in 1 tap. Create unlimited IDs on the same phone — IDs are never blocked.',
+          f4_title: 'Refer ($15/$5), Level Bonus & Salary',
+          f4_desc: 'Referrer gets $15, Joining User gets $5, plus Level Bonus (L1 $30 / L2 $100 / L3 $200) and Level 4 $250/month Salary. No other extra bonuses.',
+          f5_title: '1-Click Login & Easy Log Out',
+          f5_desc: 'Sign in with any Gmail on your phone in 1 tap and log out or switch accounts anytime on both App and Website.',
           f6_title: 'Instant App + Web Cloud Sync',
-          f6_desc: 'Trade in the Android APK or directly on this website — your wallet, NFTs, and team chain stay synced in real time.',
+          f6_desc: 'Trade in the Android APK or directly on this website — your wallet, NFTs, and team levels stay synced in real time.',
           earn_eyebrow: 'COMPLETE PUBLIC GUIDE',
-          earn_title: 'NFT Reserve, Staking & 4-Level Chain Salary',
-          earn_sub: 'Understand how NFT Reserve, Staking, and the 4-Level Chain Matrix (4 / 16 / 64 / 256) work.',
+          earn_title: 'NFT Reserve, Staking, Referrals, Level Bonus & Salary',
+          earn_sub: 'Understand how NFT Reserve, Staking, Direct Referral ($15/$5), Level Bonus ($30/$100/$200), and L4 Monthly Salary ($250/mo) work.',
           er1_badge: '01 • NFT Reserve',
           er1_title: '1 NFT / Day Reserve & Sell (+3% USDT)',
           er1_desc: 'Reserve 1 NFT per day and sell 1 NFT per day within 24 hours to earn +3% USDT profit directly into your Withdrawable Earnings.',
@@ -1783,173 +2246,50 @@
           er2_p1: 'Go to the Earn tab and choose the 30-Day 5% Daily Vault plan.',
           er2_p2: 'Stake an owned NFT or USDT balance for 30 days to activate daily 5% USDT earnings.',
           er2_p3: 'Claim 5% USDT every 24 hours, and after 30 days your staked NFT is automatically sold with its full USDT value credited directly to your wallet.',
-          er3_badge: '03 • 4-Level Chain & Salary',
-          er3_title: '4-Level Matrix: L1 $30 • L2 $100 • L3 $200 • L4 $250/Mo',
-          er3_desc: 'Build a 4-level referral chain (4 → 16 → 64 → 256 active members) plus +15 USDT direct referrer bonus on 100+ USDT deposits.',
-          er3_highlight: 'L1 (4)=$30 • L2 (16)=$100 • L3 (64)=$200 • L4 (256)=$250/Month Salary (Level 4 Only)',
-          er3_p1: 'Level 1 = 4 active members (+$30 bonus) • Level 2 = 16 active members (+$100 bonus).',
-          er3_p2: 'Level 3 = 64 active members (+$200 bonus) • Direct invite also pays +15 USDT referrer / +5 USDT join bonus.',
-          er3_p3: 'Level 4 = 256 active members unlocks $250 USDT / Month recurring salary (Monthly salary is for Level 4 only).',
+          er3_badge: '03 • Referral, Level Bonus & Salary',
+          er3_title: 'Refer ($15/$5) + Level Bonus + $250/mo Salary',
+          er3_desc: 'Direct Referral pays $15 to Referrer and $5 to Joining User. Build your active team to unlock Level Bonuses (L1 $30, L2 $100, L3 $200) and Level 4 Monthly Salary ($250/mo).',
+          er3_highlight: 'Refer $15/$5 • L1 $30 • L2 $100 • L3 $200 • L4 $250/mo Salary',
+          er3_p1: 'Direct Referral: On 100+ USDT deposit, Referrer gets $15 and Joining User gets $5 in Earnings Wallet.',
+          er3_p2: 'Level Bonus: Unlock +$30 at L1 (4 active), +$100 at L2 (16 active), and +$200 at L3 (64 active).',
+          er3_p3: 'Monthly Salary: Reach L4 (256 active) to unlock $250/month salary. No daily check-in and no other extra bonuses.',
           inst_eyebrow: '3 SIMPLE STEPS',
-          inst_title: 'How to Install LunaNFT APK',
-          inst_sub: 'Installing directly on Android takes less than 30 seconds — or trade immediately above on Web.',
+          inst_title: 'How to Install AetherNFT APK',
+          inst_sub: 'Installing directly on Android takes less than 30 seconds — or log in in 1 click above on Web.',
           s1_title: 'Download the APK',
-          s1_desc: 'Tap the "Download LunaNFT APK" button on this page to save LunaNFT-Customer.apk to your phone.',
+          s1_desc: 'Tap the "Download AetherNFT APK" button on this page to save the official APK to your phone.',
           s2_title: 'Allow Browser Install',
           s2_desc: 'Open the downloaded file. If Android asks for permission, tap Settings → Allow from this source.',
           s3_title: '1-Click Gmail Login',
-          s3_desc: 'Tap Install, open LunaNFT, and log in with any Gmail on your phone in 1 tap (unlimited IDs supported).',
+          s3_desc: 'Tap Install, open AetherNFT, and log in with any Gmail on your phone in 1 click (unlimited IDs supported).',
           install_tip: 'If Chrome shows a standard "File might be harmful" prompt for APK downloads, tap Download anyway — this appears on all Android APKs downloaded outside the Play Store.',
           faq_eyebrow: 'HELP & ANSWERS',
           faq_title: 'Frequently Asked Questions',
-          q1: 'Do I need Google Play Store to install LunaNFT?',
-          a1: 'No. You can download the official LunaNFT-Customer.apk directly from this website OR trade immediately in the Web Trade portal above.',
+          q1: 'Do I need Google Play Store to install AetherNFT?',
+          a1: 'No. You can download the official AetherNFT Android APK directly from this website OR log in in 1 click and trade immediately in the Web Trade portal above.',
           q2: 'Can I create multiple IDs on one phone with different Gmails?',
-          a2: 'Yes! You can sign in in 1 click using any Gmail account on your phone and create unlimited IDs without any device or ID blocking.',
-          q3: 'How does the 4-Level Chain & Monthly Salary work?',
-          a3: 'Level 1 (4 active) pays $30, Level 2 (16 active) pays $100, Level 3 (64 active) pays $200, and Level 4 (256 active) unlocks $250/Month recurring salary (monthly salary is for Level 4 only).',
+          a2: 'Yes! You can sign in in 1 click using any Gmail account on your phone and log out or switch accounts anytime without any blocking.',
+          q3: 'How do Referrals, Level Bonus, and Monthly Salary work?',
+          a3: 'Direct Referral gives $15 to Referrer and $5 to Joining User on 100+ USDT deposit. Team milestones unlock Level Bonus (L1: $30, L2: $100, L3: $200) and Level 4 unlocks $250/month Salary. No daily check-in or other extra bonuses.',
           q4: 'Where can I contact official support?',
-          a4: 'You can reach our official support team at support@lunanft.app or check the updated support contact listed inside the LunaNFT Profile screen.',
-          cta_title: 'Ready to Launch LunaNFT?',
+          a4: 'You can reach our official support team at support@aethernft.app or check the updated support contact listed inside the AetherNFT Profile screen.',
+          cta_title: 'Ready to Launch AetherNFT?',
           cta_desc: 'Download the official Android APK now or trade 21+ unique NFTs live in your browser.',
+          nav_levelgraph: 'Level Graph',
           footer_privacy: 'Privacy Policy',
           footer_terms: 'Terms of Service'
-        },
-        hi: {
-          nav_webtrade: 'वेब ट्रेड',
-          nav_features: 'फीचर्स',
-          nav_earn: 'चैन और सैलरी',
-          nav_install: 'इंस्टॉल गाइड',
-          nav_faq: 'सवाल-जवाब',
-          nav_privacy: 'प्राइवेसी',
-          nav_download: 'APK डाउनलोड',
-          hero_badge: 'ऑफिशियल Android APK + लाइव वेब ट्रेडिंग',
-          hero_title: 'LunaNFT ऐप डाउनलोड करें और वेबसाइट पर लाइव NFT ट्रेड करें',
-          hero_desc: 'सीधे ऑफिशियल LunaNFT Android APK डाउनलोड करें या अपने फोन के Gmail से 1 क्लिक में लॉगिन करके यहीं वेबसाइट पर 21+ अलग-अलग यूनिक NFT ट्रेड करें। एक फोन में कितनी भी ID बनाएं — कोई ID ब्लॉक नहीं होगी।',
-          btn_download: 'LunaNFT APK डाउनलोड करें',
-          btn_webtrade: 'वेबसाइट पर लाइव ट्रेड करें',
-          btn_how: 'इंस्टॉल कैसे करें',
-          trust_badge_real: '✓ 100% रियल ऑफिशियल NFT प्लेटफॉर्म',
-          trust_badge_chain: '🚀 खुद की ब्लॉकचेन जल्द लॉन्च होने वाली है',
-          trust_title: 'यह NFT मार्केट का 100% रियल प्लेटफॉर्म है — फेक प्रोजेक्ट्स से सावधान रहें',
-          trust_body: 'हम अपने सभी कस्टमर्स को विश्वास दिलाते हैं कि LunaNFT, NFT मार्केट का 100% रियल और ऑफिशियल प्लेटफॉर्म है। हमें पता है हमारे नाम से बहुत सारे फेक प्रोजेक्ट आए हैं और आगे भी आते रहेंगे — आप सावधान रहें और केवल हमारे ऑफिशियल ऐप और इसी ऑफिशियल वेबसाइट का ही उपयोग करें।',
-          trust_warn_title: '⚠️ फेक प्रोजेक्ट्स से सावधानी अलर्ट',
-          trust_warn_body: 'हमारे नाम से आने वाले किसी भी फेक ऐप, फेक टेलीग्राम या नकली लिंक से बचें। हमेशा इसी ऑफिशियल वेबसाइट से APK डाउनलोड करें या यहीं लाइव ट्रेड करें।',
-          trust_chain_title: '⛓️ जल्द ही हमारी खुद की ब्लॉकचेन लॉन्च होने वाली है',
-          trust_chain_body: 'जल्द ही हमारी खुद की ऑफिशियल ब्लॉकचेन (Own Blockchain) भी लॉन्च होने वाली है, जिससे हर NFT ट्रेड और भी तेज़, सुरक्षित और 100% पारदर्शी हो जाएगा।',
-          web_eyebrow: 'लाइव वेब एक्सचेंज • 1-क्लिक Gmail',
-          web_title: 'सीधे वेबसाइट पर अलग-अलग यूनिक NFT ट्रेड करें',
-          web_sub: 'अपने फोन या ब्राउज़र के किसी भी Gmail से 1 क्लिक में लॉगिन करें (कितनी भी ID बनाएं, ब्लॉक नहीं होगी)। आपका वॉलेट, NFT और 4-लेवल चैन Android ऐप के साथ लाइव सिंक रहेगा।',
-          btn_gmail_login: '1-क्लिक Gmail लॉगिन / नई ID',
-          btn_switch_gmail: 'दूसरी Gmail ID बदलें',
-          wm_main: 'मेन वॉलेट (ट्रेड USDT)',
-          wm_earn: 'अर्निंग वॉलेट (विदड्रॉएबल)',
-          wm_nfts: 'मेरे खरीदे / रिज़र्व NFT',
-          wm_chain: '4-लेवल एक्टिव चैन टीम',
-          tab_market: 'लाइव NFT मार्केट (21+ यूनिक)',
-          tab_portfolio: 'मेरे NFT और सेल (+3% प्रॉफिट)',
-          tab_deposit: 'USDT डिपॉज़िट करें',
-          tab_chain: '4-लेवल चैन और L4 सैलरी',
-          dep_title: 'USDT डिपॉज़िट सबमिट करें (वॉलेट में लाइव सिंक)',
-          chain_title: '4-लेवल चैन गणना और लेवल 4 मासिक सैलरी',
-          chain_sub: 'लेवल 1 = 4 ($30) • लेवल 2 = 16 ($100) • लेवल 3 = 64 ($200) • लेवल 4 = 256 ($250 हर महीने सैलरी — सैलरी सिर्फ लेवल 4 को मिलेगी)।',
-          meta_android: 'Android 7.0+ सपोर्टेड',
-          meta_direct: 'डायरेक्ट APK + लाइव वेब ट्रेड',
-          ref_eyebrow: 'आपके दोस्त का रेफरल कोड • रेफर करने वाले को +15 USDT ($15)',
-          ref_bonus: '100+ USDT डिपॉज़िट पर: केवल रेफर करने वाले को +15 USDT ($15) और जुड़ने वाले को +5 USDT ($5) अर्निंग वॉलेट में मिलेंगे (P2P पर बोनस नहीं)',
-          ref_copy: 'कोड कॉपी करें',
-          stat_1: 'APK डाउनलोड + वेब ट्रेड',
-          stat_2: 'TRC20 / BEP20 / ERC20',
-          stat_3: 'रियल-टाइम क्लाउड सिंक',
-          stat_4: '1 फोन में अनलिमिटेड Gmail ID',
-          feat_eyebrow: 'प्रीमियम अनुभव',
-          feat_title: 'हर ज़रूरी फीचर एक ही सुरक्षित ऐप व वेबसाइट में',
-          feat_sub: 'तेज़, आधुनिक और सुरक्षित Android व वेब इंटरफ़ेस के साथ अपने अलग-अलग NFTs, रिज़र्व और 4-लेवल चैन रिवार्ड्स आसानी से मैनेज करें।',
-          f1_title: 'ऑटो-वेरिफाइड USDT वॉलेट',
-          f1_desc: 'TRC20, BEP20 और ERC20 नेटवर्क पर भेजे गए पेमेंट का ऑटोमैटिक वेरिफिकेशन और सीधे वॉलेट में लाइव बैलेंस शो।',
-          f2_title: '21+ अलग-अलग यूनिक NFT आर्ट',
-          f2_desc: 'Cyber Wolf, Mecha Dragon, Golden Phoenix, Samurai Cat, Diamond Shark, Crystal Lion जैसे 21+ बिल्कुल अलग-अलग NFT ट्रेड करें।',
-          f3_title: '24H रिज़र्व और +3% तुरंत प्रॉफिट',
-          f3_desc: 'फीचर्ड NFT रिज़र्व करें और सेल करके तुरंत +3% USDT प्रॉफिट सीधे Withdrawable Earnings में पाएं।',
-          f4_title: '4-लेवल चैन और L4 सैलरी',
-          f4_desc: 'लेवल 1 (4)=$30, लेवल 2 (16)=$100, लेवल 3 (64)=$200 और लेवल 4 (256) पूरा होने पर हर महीने $250 सैलरी (सैलरी सिर्फ लेवल 4 को मिलेगी)।',
-          f5_title: '1-क्लिक अनलिमिटेड Gmail ID',
-          f5_desc: 'फोन में मौजूद किसी भी Gmail से 1 क्लिक में लॉगिन करें। एक ही फोन में जितनी चाहें ID बनाएं — कोई ID ब्लॉक नहीं होगी।',
-          f6_title: 'ऐप और वेबसाइट लाइव क्लाउड सिंक',
-          f6_desc: 'चाहे Android ऐप में ट्रेड करें या सीधे इस वेबसाइट पर — आपका वॉलेट, NFT और टीम चैन रियल-टाइम सिंक रहती है।',
-          earn_eyebrow: 'पब्लिक जानकारी गाइड',
-          earn_title: 'NFT रिज़र्व, स्टैकिंग और 4-लेवल चैन सैलरी प्लान',
-          earn_sub: 'LunaNFT में NFT रिज़र्व, स्टैकिंग और 4-लेवल चैन (4 / 16 / 64 / 256) से कमाई की पूरी प्रक्रिया यहाँ समझें।',
-          er1_badge: '01 • NFT रिज़र्व',
-          er1_title: 'दिन में 1 NFT रिज़र्व और सेल (+3% USDT)',
-          er1_desc: 'कस्टमर दिन में एक बार 1 NFT रिज़र्व और 1 NFT सेल कर सकता है और उस पर +3% USDT प्रॉफिट सीधे Withdrawable Earnings में पा सकता है।',
-          er1_highlight: 'दिन में 1 NFT लिमिट • रिज़र्व और सेल पर +3% USDT प्रॉफिट',
-          er1_p1: 'ऐप में Reserve टैब (या ऊपर Web Trade) खोलें और दिन में 1 यूनिक NFT रिज़र्व करें।',
-          er1_p2: 'आपका रिज़र्वेशन और 24 घंटे का लाइव टाइमर ऐप और वेबसाइट दोनों पर तुरंत दिखता है।',
-          er1_p3: 'दिन में 1 रिज़र्व NFT सेल करके +3% USDT प्रॉफिट सीधे Withdrawable Earnings में प्राप्त करें।',
-          er2_badge: '02 • 30-दिन स्टैकिंग',
-          er2_title: '30 दिन स्टैक पर 5% रोज़ाना + ऑटो-सेल',
-          er2_desc: 'अपने NFT को 30 दिन के लिए स्टैक करें और रोज़ 5% USDT कमाएं — 30 दिन पूरे होते ही आपका NFT ऑटोमैटिक सेल हो जाएगा और उसका अमाउंट आपके वॉलेट में आ जाएगा।',
-          er2_highlight: '30-दिन स्टैकिंग • 5% USDT रोज़ाना + 30 दिन बाद NFT ऑटो-सेल',
-          er2_p1: 'Earn टैब खोलकर 30-Day 5% Daily Vault प्लान चुनें।',
-          er2_p2: 'अपना NFT या USDT बैलेंस 30 दिन के लिए स्टैक करें।',
-          er2_p3: 'हर 24 घंटे बाद 5% USDT क्लेम करें, और 30 दिन बाद स्टेक किया गया NFT ऑटोमैटिक सेल होकर पूरा अमाउंट आपके वॉलेट में क्रेडिट हो जाएगा।',
-          er3_badge: '03 • 4-लेवल चैन और सैलरी',
-          er3_title: '4-लेवल गणना: L1 $30 • L2 $100 • L3 $200 • L4 $250/महीना',
-          er3_desc: '4-लेवल चैन सिस्टम (4 → 16 → 64 → 256 एक्टिव मेंबर्स) से बोनस और लेवल 4 पर हर महीने $250 सैलरी कमाएं।',
-          er3_highlight: 'L1 (4)=$30 • L2 (16)=$100 • L3 (64)=$200 • L4 (256)=$250/महीना सैलरी (सैलरी सिर्फ लेवल 4 को)',
-          er3_p1: 'लेवल 1 = 4 मेंबर (+$30 बोनस) • लेवल 2 = 16 मेंबर (+$100 बोनस)।',
-          er3_p2: 'लेवल 3 = 64 मेंबर (+$200 बोनस) • डायरेक्ट रेफर पर +15 USDT / जुड़ने वाले को +5 USDT।',
-          er3_p3: 'लेवल 4 = 256 मेंबर पूरे होने पर हर महीने $250 USDT सैलरी शुरू (सैलरी सिर्फ 4लेवल को मिलेगी)।',
-          inst_eyebrow: 'सिर्फ 3 आसान स्टेप्स',
-          inst_title: 'LunaNFT APK कैसे इंस्टॉल करें',
-          inst_sub: 'Android फोन में सीधे इंस्टॉल करने में 30 सेकंड से भी कम समय लगता है — या ऊपर सीधे वेब पर ट्रेड करें।',
-          s1_title: 'APK डाउनलोड करें',
-          s1_desc: 'ऊपर दिए गए "LunaNFT APK डाउनलोड करें" बटन पर टैप करके LunaNFT-Customer.apk फाइल सेव करें।',
-          s2_title: 'इंस्टॉल की अनुमति दें',
-          s2_desc: 'डाउनलोड फाइल खोलें। अगर फोन पूछे तो Settings → Allow from this source ऑन कर दें।',
-          s3_title: '1-क्लिक Gmail लॉग इन',
-          s3_desc: 'Install पर टैप करें, LunaNFT खोलें और फोन के किसी भी Gmail से 1 क्लिक में लॉग इन करें (कितनी भी ID बनाएं)।',
-          install_tip: 'अगर Chrome में "File might be harmful" का सामान्य मैसेज दिखे, तो "Download anyway" पर टैप करें — यह Play Store के बाहर से डाउनलोड होने वाली हर Android APK फाइल पर आता है।',
-          faq_eyebrow: 'मदद और जानकारी',
-          faq_title: 'अक्सर पूछे जाने वाले सवाल',
-          q1: 'क्या LunaNFT इंस्टॉल करने के लिए Play Store ज़रूरी है?',
-          a1: 'नहीं। आप सीधे इस वेबसाइट से ऑफिशियल LunaNFT-Customer.apk डाउनलोड कर सकते हैं या यहीं वेबसाइट पर लाइव NFT ट्रेड कर सकते हैं।',
-          q2: 'क्या मैं एक ही फोन में कई Gmail से अलग-अलग ID बना सकता हूँ?',
-          a2: 'हाँ! आप 1 क्लिक में अपने फोन में मौजूद किसी भी Gmail से जितनी चाहें उतनी ID बना सकते हैं और बदल सकते हैं — कोई भी ID ब्लॉक नहीं होगी।',
-          q3: '4-लेवल चैन और मासिक सैलरी कैसे मिलती है?',
-          a3: 'लेवल 1 (4 लोग) पर $30, लेवल 2 (16 लोग) पर $100, लेवल 3 (64 लोग) पर $200 बोनस मिलता है और लेवल 4 (256 लोग) पूरा होने पर हर महीने $250 सैलरी मिलती है (सैलरी सिर्फ लेवल 4 को मिलेगी)।',
-          q4: 'ऑफिशियल सपोर्ट से कैसे संपर्क करें?',
-          a4: 'आप हमें support@lunanft.app पर ईमेल कर सकते हैं या LunaNFT ऐप के Profile पेज में दिया गया ऑफिशियल सपोर्ट कॉन्टैक्ट देख सकते हैं।',
-          cta_title: 'अभी LunaNFT शुरू करें',
-          cta_desc: 'ऑफिशियल Android APK डाउनलोड करें या यहीं वेबसाइट पर 21+ यूनिक NFT ट्रेड करें।',
-          footer_privacy: 'प्राइवेसी पॉलिसी',
-          footer_terms: 'नियम एवं शर्तें'
         }
       };
 
-      let currentLang = 'en';
-      const langToggle = document.getElementById('langToggle');
-
-      function applyLanguage(lang) {
-        currentLang = lang;
-        document.documentElement.lang = lang;
-        const t = dict[lang] || dict.en;
+      function applyLanguage() {
+        document.documentElement.lang = 'en';
+        const t = dict.en;
         document.querySelectorAll('[data-i18n]').forEach(function (el) {
           const key = el.getAttribute('data-i18n');
           if (t[key]) el.textContent = t[key];
         });
-        if (langToggle) {
-          langToggle.textContent = lang === 'en' ? 'हिन्दी में देखें' : 'View in English';
-        }
       }
-
-      if (langToggle) {
-        langToggle.addEventListener('click', function () {
-          applyLanguage(currentLang === 'en' ? 'hi' : 'en');
-        });
-      }
-      applyLanguage('en');
+      applyLanguage();
 
       // =========================================================================
       // LIVE WEB TRADING PORTAL (Synced to Firebase gen-lang-client-0422807810)
@@ -2014,8 +2354,8 @@
             seen.add(n.id);
             merged.push({
               id: n.id,
-              title: n.title || 'LunaNFT',
-              collection: n.collectionName || 'Luna Collection',
+              title: n.title || 'AetherNFT',
+              collection: n.collectionName || 'Aether Collection',
               rarity: n.rarity || 'Rare',
               price: Number(n.priceCrypto || 100),
               img: resolveNftImage(n.mediaResKey),
@@ -2151,17 +2491,70 @@
         });
       }
 
+      function updateLevelGraphsUi(activeCount) {
+        const count = Math.max(0, Number(activeCount || 0));
+        const tiers = [
+          { idx: 1, target: 4, label: 'Level 1 (4 Active → +$30)' },
+          { idx: 2, target: 16, label: 'Level 2 (16 Active → +$100)' },
+          { idx: 3, target: 64, label: 'Level 3 (64 Active → +$200)' },
+          { idx: 4, target: 256, label: 'Level 4 (256 Active → $250/mo Salary)' }
+        ];
+        let overallPct = 0;
+        if (count >= 256) {
+          overallPct = 100;
+        } else if (count >= 64) {
+          overallPct = 75 + ((count - 64) / (256 - 64)) * 25;
+        } else if (count >= 16) {
+          overallPct = 50 + ((count - 16) / (64 - 16)) * 25;
+        } else if (count >= 4) {
+          overallPct = 25 + ((count - 4) / (16 - 4)) * 25;
+        } else {
+          overallPct = (count / 4) * 25;
+        }
+        const nextTier = tiers.find(function (t) { return count < t.target; });
+        const summaryText = nextTier
+          ? (count + ' / 256 Active • Next: ' + nextTier.label)
+          : (count + ' / 256 Active • All 4 Levels & $250/mo Salary Unlocked!');
+
+        const pill = document.getElementById('publicLevelLivePill');
+        if (pill) pill.textContent = 'Live Team: ' + count + ' / 256 Active';
+
+        ['portal', 'public'].forEach(function (prefix) {
+          const fill = document.getElementById(prefix + 'LevelProgressFill');
+          const text = document.getElementById(prefix + 'LevelProgressText');
+          if (fill) fill.style.width = Math.min(100, Math.max(0, overallPct)).toFixed(1) + '%';
+          if (text) text.textContent = summaryText;
+
+          tiers.forEach(function (t) {
+            const pct = Math.min(100, Math.round((count / t.target) * 100));
+            const pctEl = document.getElementById(prefix + 'Lvl' + t.idx + 'Pct');
+            const barEl = document.getElementById(prefix + 'Lvl' + t.idx + 'Bar');
+            const metaEl = document.getElementById(prefix + 'Lvl' + t.idx + 'Meta');
+            const cardEl = document.getElementById(prefix + 'LvlCard' + t.idx);
+            if (pctEl) pctEl.textContent = pct + '%';
+            if (barEl) barEl.style.width = pct + '%';
+            if (metaEl) metaEl.textContent = Math.min(count, t.target) + ' / ' + t.target + (prefix === 'public' ? ' Active Members' : ' Active');
+            if (cardEl) {
+              if (count >= t.target) cardEl.classList.add('unlocked');
+              else cardEl.classList.remove('unlocked');
+            }
+          });
+        });
+      }
+
       function updateWalletMetricsUi() {
         const mainEl = document.getElementById('wmMainBalance');
         const earnEl = document.getElementById('wmEarnBalance');
         const nftEl = document.getElementById('wmNftCount');
         const chainEl = document.getElementById('wmChainCount');
         const mainBal = webUserProfile ? Number(webUserProfile.usdcBalance || 0) : 0;
-        const earnBal = webUserProfile ? (Number(webUserProfile.referralEarningsUsdt || 0) + Number(webUserProfile.nftSalesEarningsUsdt || 0)) : 0;
+        const refBal = webUserProfile ? Number(webUserProfile.referralEarningsUsdt || 0) : 0;
+        const earnBal = webUserProfile ? (refBal + Number(webUserProfile.nftSalesEarningsUsdt || 0)) : 0;
         if (mainEl) mainEl.textContent = mainBal.toFixed(2) + ' USDT';
         if (earnEl) earnEl.textContent = earnBal.toFixed(2) + ' USDT';
         if (nftEl) nftEl.textContent = webOwnedNfts.length + ' NFTs';
-        if (chainEl) chainEl.textContent = webChainActiveCount + ' / 256';
+        if (chainEl) chainEl.textContent = webChainActiveCount + ' / 256 Active';
+        updateLevelGraphsUi(webChainActiveCount);
       }
 
       async function ensureWebProfile(user) {
@@ -2169,16 +2562,22 @@
         const ref = fbDb.collection('users').doc(user.uid);
         const snap = await ref.get();
         if (!snap.exists) {
-          const randCode = 'LUNA' + user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
+          const randCode = 'AETH' + user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase();
           const walletNo = String(100000000 + (Math.abs(user.uid.split('').reduce(function (a, c) { return ((a << 5) - a) + c.charCodeAt(0); }, 0)) % 900000000));
+          const safeName = (user.displayName || (user.email ? user.email.split('@')[0] : 'Aether Collector')).trim().slice(0, 60) || 'Aether Collector';
           const data = {
             userId: user.uid,
-            displayName: user.displayName || (user.email ? user.email.split('@')[0] : 'Luna Collector'),
+            displayName: safeName,
             email: user.email || '',
-            walletAddress: 'TWeb' + user.uid.slice(0, 28),
+            walletAddress: 'TWeb' + user.uid.replace(/[^a-zA-Z0-9]/g, '').slice(0, 28),
             walletNumber: walletNo,
-            connectedProvider: 'Luna Web Vault',
+            connectedProvider: 'NovaVault',
+            ethBalance: 0,
+            maticBalance: 0,
+            bnbBalance: 0,
+            solBalance: 0,
             usdcBalance: 0,
+            novaPoints: 0,
             referralEarningsUsdt: 0,
             nftSalesEarningsUsdt: 0,
             commissionEarnedEth: 0,
@@ -2187,14 +2586,18 @@
             totalWithdrawnUsd: 0,
             withdrawalCount: 0,
             referralCode: randCode,
-            referredByCode: refCode || null,
+            referredByCode: refCode && refCode !== randCode ? refCode : '',
             invitedCount: 0,
             activeTradersCount: 0,
-            role: 'customer',
+            checkInStreak: 0,
+            lastCheckInDay: 0,
+            biometricEnabled: false,
+            lastWithdrawalDay: 0,
+            lastWithdrawalAtMillis: 0,
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           };
-          await ref.set(data, { merge: true });
+          await ref.set(data);
         }
       }
 
@@ -2212,45 +2615,57 @@
           const uid = webCurrentUser.uid;
           const userRef = fbDb.collection('users').doc(uid);
           const newNftRef = fbDb.collection('nfts').doc();
+          const txRef = userRef.collection('transactions').doc();
           const resKey = (item.img || '').split('/').pop().replace('.jpg', '') || 'img_nft_cyber_wolf';
-          await userRef.update({
+          const ownerDisplay = ((webUserProfile && webUserProfile.displayName) || webCurrentUser.email || 'Collector').slice(0, 80);
+          const batch = fbDb.batch();
+          batch.update(userRef, {
             usdcBalance: firebase.firestore.FieldValue.increment(-item.price),
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          await newNftRef.set({
-            creatorId: 'lunalabs_vault',
-            creatorName: 'LunaNFT Art Studio',
+          batch.set(newNftRef, {
+            creatorId: uid,
+            creatorName: 'AetherNFT Art Studio',
+            originCreator: 'AetherNFT Art Studio',
             ownerId: uid,
-            ownerName: (webUserProfile && webUserProfile.displayName) || webCurrentUser.email || 'Collector',
-            title: item.title,
-            description: mode === 'RESERVE' ? '24H Reserved via LunaNFT Web Exchange' : 'Purchased via LunaNFT Web Exchange',
-            collectionName: item.collection,
+            ownerName: ownerDisplay,
+            title: String(item.title || 'Aether Artifact').slice(0, 80),
+            description: mode === 'RESERVE' ? '24H Reserved via AetherNFT Web Exchange' : 'Purchased via AetherNFT Web Exchange',
+            collectionName: String(item.collection || 'AetherNFT Genesis').slice(0, 80),
             category: 'Collectibles',
-            rarity: item.rarity,
+            rarity: item.rarity || 'Rare',
             mediaType: 'Image',
             mediaResKey: resKey,
+            ipfsCid: 'QmAether' + newNftRef.id.slice(0, 16),
             blockchain: item.chain || 'BNB Chain',
             listingType: 'BUY_NOW',
             priceCrypto: item.price,
             currencySymbol: 'USDT',
+            highestBid: 0,
+            royaltyPercent: 5,
             listed: false,
-            verified: true,
+            verified: false,
+            featured: false,
             visibility: 'PUBLIC',
-            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            traits: [],
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          await userRef.collection('transactions').add({
+          batch.set(txRef, {
             userId: uid,
-            txType: 'BUY',
-            title: (mode === 'RESERVE' ? 'Web Reserve: ' : 'Web Buy: ') + item.title,
+            txType: 'PURCHASE',
+            title: (mode === 'RESERVE' ? 'Web Reserve: ' : 'Web Buy: ') + String(item.title || 'NFT').slice(0, 70),
             amount: item.price,
             currency: 'USDT',
             gasFee: 0,
             chain: item.chain || 'BNB Chain',
             status: 'CONFIRMED',
-            counterpartyAddress: 'LUNANFT_WEB',
+            counterpartyAddress: 'AETHERNFT_WEB',
+            txHash: '0xweb' + txRef.id.slice(0, 24),
             nftId: newNftRef.id,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
+          await batch.commit();
           showWebStatus((mode === 'RESERVE' ? 'Reserved ' : 'Bought ') + item.title + ' for ' + item.price.toFixed(2) + ' USDT! Open "My NFTs & Sell" to sell for +3% profit.', false);
         } catch (err) {
           showWebStatus('Trade failed: ' + (err.message || err), true);
@@ -2264,30 +2679,36 @@
           const principal = Number(nft.priceCrypto || 0);
           const profit = +(principal * 0.03).toFixed(2);
           const userRef = fbDb.collection('users').doc(uid);
-          await fbDb.collection('nfts').doc(nft.id).update({
-            ownerId: 'lunalabs_vault',
-            ownerName: 'LunaVault Treasury',
+          const nftRef = fbDb.collection('nfts').doc(nft.id);
+          const txRef = userRef.collection('transactions').doc();
+          const batch = fbDb.batch();
+          batch.update(nftRef, {
+            ownerId: 'luna_liquidity_pool',
+            ownerName: 'AetherVault Liquidity Pool',
             listed: true,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          await userRef.update({
+          batch.update(userRef, {
             usdcBalance: firebase.firestore.FieldValue.increment(principal),
             nftSalesEarningsUsdt: firebase.firestore.FieldValue.increment(profit),
+            lastSoldNftId: nft.id,
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
           });
-          await userRef.collection('transactions').add({
+          batch.set(txRef, {
             userId: uid,
-            txType: 'SELL',
-            title: 'Web Instant Sell (+3%): ' + (nft.title || 'NFT'),
+            txType: 'SALE',
+            title: ('Web Instant Sell (+3%): ' + (nft.title || 'NFT')).slice(0, 100),
             amount: principal + profit,
             currency: 'USDT',
             gasFee: 0,
             chain: nft.blockchain || 'BNB Chain',
             status: 'CONFIRMED',
-            counterpartyAddress: 'WEB_INSTANT_SELL',
+            counterpartyAddress: 'AETHERNFT_INSTANT_SELL',
+            txHash: '0xsell' + txRef.id.slice(0, 24),
             nftId: nft.id,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
           });
+          await batch.commit();
           showWebStatus('Sold ' + (nft.title || 'NFT') + '! Principal ' + principal.toFixed(2) + ' USDT returned to Main Wallet + ' + profit.toFixed(2) + ' USDT profit credited to Earnings Wallet.', false);
         } catch (err) {
           showWebStatus('Sell failed: ' + (err.message || err), true);
@@ -2334,20 +2755,79 @@
             renderMarketGrid();
           }, function () {});
 
-          const triggerGoogleLogin = function () {
+          const triggerGoogleLogin = function (forceAccountPicker) {
             const provider = new firebase.auth.GoogleAuthProvider();
-            provider.setCustomParameters({ prompt: 'select_account' });
-            fbAuth.signInWithPopup(provider).catch(function (err) {
-              showWebStatus('Gmail sign-in error: ' + (err.message || err), true);
+            if (forceAccountPicker === true) {
+              provider.setCustomParameters({ prompt: 'select_account' });
+            }
+            fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function () {});
+            fbAuth.signInWithPopup(provider).then(function () {
+              const portalEl = document.getElementById('web-trade');
+              if (portalEl) portalEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }).catch(function (err) {
+              const code = err && err.code ? String(err.code) : '';
+              if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+                fbAuth.signInWithRedirect(provider).catch(function (rErr) {
+                  showWebStatus('Gmail sign-in error: ' + (rErr.message || rErr), true);
+                });
+              } else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+                showWebStatus('Gmail sign-in error: ' + (err.message || err), true);
+              }
             });
           };
 
+          fbAuth.getRedirectResult().then(function (res) {
+            if (res && res.user) {
+              const portalEl = document.getElementById('web-trade');
+              if (portalEl) portalEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }).catch(function () {});
+
           const loginBtn = document.getElementById('webGoogleLoginBtn');
           const switchBtn = document.getElementById('webSwitchAccountBtn');
-          if (loginBtn) loginBtn.addEventListener('click', triggerGoogleLogin);
+          const webLogoutBtn = document.getElementById('webLogoutBtn');
+          const navLogoutBtn = document.getElementById('navLogoutBtn');
+          const navOneClickBtn = document.getElementById('navOneClickLoginBtn');
+          const heroOneClickBtn = document.getElementById('heroOneClickLoginBtn');
+          const handleOneClickAction = function () {
+            if (webCurrentUser) {
+              const portalEl = document.getElementById('web-trade');
+              if (portalEl) portalEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else {
+              triggerGoogleLogin(false);
+            }
+          };
+          const handleWebLogout = function () {
+            fbAuth.signOut().then(function () {
+              showWebStatus('Logged out successfully.', false);
+            }).catch(function (err) {
+              showWebStatus('Logout error: ' + (err.message || err), true);
+            });
+          };
+          if (loginBtn) loginBtn.addEventListener('click', function () { triggerGoogleLogin(false); });
+          if (navOneClickBtn) navOneClickBtn.addEventListener('click', handleOneClickAction);
+          if (heroOneClickBtn) heroOneClickBtn.addEventListener('click', handleOneClickAction);
+          if (webLogoutBtn) webLogoutBtn.addEventListener('click', handleWebLogout);
+          if (navLogoutBtn) navLogoutBtn.addEventListener('click', handleWebLogout);
           if (switchBtn) {
             switchBtn.addEventListener('click', function () {
-              fbAuth.signOut().then(triggerGoogleLogin);
+              fbAuth.signOut().then(function () { triggerGoogleLogin(true); });
+            });
+          }
+
+          const copyUsdtBtn = document.getElementById('webCopyUsdtAddressBtn');
+          if (copyUsdtBtn) {
+            copyUsdtBtn.addEventListener('click', function () {
+              const addrEl = document.getElementById('webOfficialUsdtAddress');
+              const addr = (addrEl && addrEl.textContent ? addrEl.textContent : '0x1ba6ae5641385a9E8DCBb42736D0450B51fc9Bc1').trim();
+              if (navigator.clipboard) {
+                navigator.clipboard.writeText(addr).then(function () {
+                  const orig = copyUsdtBtn.textContent;
+                  copyUsdtBtn.textContent = 'Copied!';
+                  showWebStatus('Official BEP20 USDT Deposit Address copied: ' + addr, false);
+                  setTimeout(function () { copyUsdtBtn.textContent = orig; }, 2000);
+                });
+              }
             });
           }
 
@@ -2376,6 +2856,7 @@
                   chain: chain,
                   status: 'PENDING',
                   counterpartyAddress: txId,
+                  txHash: txId,
                   createdAt: firebase.firestore.FieldValue.serverTimestamp()
                 });
                 document.getElementById('webDepositAmount').value = '';
@@ -2403,7 +2884,14 @@
               if (refPill) refPill.style.display = 'none';
               if (loginBtn) loginBtn.style.display = 'inline-flex';
               if (switchBtn) switchBtn.style.display = 'none';
+              if (webLogoutBtn) webLogoutBtn.style.display = 'none';
+              if (navLogoutBtn) navLogoutBtn.style.display = 'none';
               if (copyMyRefBtn) copyMyRefBtn.style.display = 'none';
+              if (navOneClickBtn) navOneClickBtn.textContent = '⚡ 1-Click Login';
+              if (heroOneClickBtn) {
+                const span = heroOneClickBtn.querySelector('span');
+                if (span) span.textContent = '1-Click Login with Gmail';
+              }
               updateWalletMetricsUi();
               renderMarketGrid();
               renderPortfolioGrid();
@@ -2412,7 +2900,18 @@
             if (badge) badge.textContent = '● ' + (user.email || user.displayName || 'Logged In');
             if (loginBtn) loginBtn.style.display = 'none';
             if (switchBtn) switchBtn.style.display = 'inline-flex';
-            await ensureWebProfile(user);
+            if (webLogoutBtn) webLogoutBtn.style.display = 'inline-flex';
+            if (navLogoutBtn) navLogoutBtn.style.display = 'inline-flex';
+            if (navOneClickBtn) navOneClickBtn.textContent = '✓ Open Dashboard';
+            if (heroOneClickBtn) {
+              const span = heroOneClickBtn.querySelector('span');
+              if (span) span.textContent = '✓ Logged In • Open Live Trade';
+            }
+            try {
+              await ensureWebProfile(user);
+            } catch (profErr) {
+              showWebStatus('Profile sync notice: ' + (profErr.message || profErr), true);
+            }
 
             unsubProfile = fbDb.collection('users').doc(user.uid).onSnapshot(function (doc) {
               webUserProfile = doc.exists ? doc.data() : null;
@@ -2451,6 +2950,131 @@
           console.warn('Web trading init skipped:', initErr);
         }
       }
+
+      // =========================================================================
+      // LUNANFT WEB ANTI-SCREENSHOT, ANTI-PRINT, ANTI-COPY & ANTI-TAMPER SHIELD
+      // =========================================================================
+      (function initLunaWebSecurityShield() {
+        // 1. Frame-busting clickjacking guard
+        if (window.top !== window.self) {
+          try { window.top.location = window.self.location; } catch (e) {}
+        }
+
+        // 2. Inject dynamic drifting anti-camera forensic watermark + instant privacy curtain
+        const wm = document.createElement('div');
+        wm.className = 'luna-security-watermark';
+        wm.setAttribute('aria-hidden', 'true');
+        wm.style.display = 'grid';
+        wm.style.gridTemplateColumns = 'repeat(2, 1fr)';
+        wm.style.alignContent = 'space-around';
+        wm.style.justifyItems = 'center';
+        wm.style.opacity = '0.07';
+        wm.style.overflow = 'hidden';
+        const wmNodes = [];
+        for (let i = 0; i < 8; i++) {
+          const span = document.createElement('div');
+          span.style.transform = 'rotate(-24deg)';
+          span.style.fontSize = '12px';
+          span.style.fontWeight = '800';
+          span.style.letterSpacing = '1.5px';
+          span.style.color = '#22E5FF';
+          span.style.whiteSpace = 'nowrap';
+          wm.appendChild(span);
+          wmNodes.push(span);
+        }
+        document.body.appendChild(wm);
+
+        let wmDrift = 0;
+        function refreshForensicWatermark() {
+          const nowStr = new Date().toLocaleTimeString('en-GB', { hour12: false });
+          const userTag = (webCurrentUser && webCurrentUser.email)
+            ? webCurrentUser.email.split('@')[0].slice(0, 14).toUpperCase()
+            : 'PROTECTED WEB';
+          const text = 'AETHERNFT OFFICIAL • ' + userTag + ' • ' + nowStr;
+          wmDrift = (wmDrift + 1) % 4;
+          wmNodes.forEach(function (node, idx) {
+            node.textContent = text;
+            node.style.transform = 'rotate(-24deg) translate(' + ((wmDrift - 1) * 14) + 'px, ' + (((idx % 2) ? 1 : -1) * wmDrift * 6) + 'px)';
+          });
+        }
+        refreshForensicWatermark();
+        setInterval(refreshForensicWatermark, 4000);
+
+        const curtain = document.createElement('div');
+        curtain.id = 'lunaPrivacyCurtain';
+        const cTitle = document.createElement('div');
+        cTitle.style.fontSize = '22px';
+        cTitle.style.fontWeight = '800';
+        cTitle.style.color = '#22E5FF';
+        cTitle.textContent = '🛡️ AetherNFT Security Shield Active';
+        const cSub = document.createElement('div');
+        cSub.style.fontSize = '14px';
+        cSub.style.color = '#98A9C7';
+        cSub.textContent = 'Screenshot, print & inspection protection is enabled to keep accounts safe.';
+        curtain.appendChild(cTitle);
+        curtain.appendChild(cSub);
+        document.body.appendChild(curtain);
+
+        let curtainTimer = null;
+        function flashPrivacyCurtain(durationMs) {
+          curtain.classList.add('active');
+          if (curtainTimer) clearTimeout(curtainTimer);
+          if (durationMs > 0) {
+            curtainTimer = setTimeout(function () {
+              curtain.classList.remove('active');
+            }, durationMs);
+          }
+        }
+
+        // 3. Block right-click inspect & image dragging outside input fields
+        document.addEventListener('contextmenu', function (e) {
+          const tag = e.target && e.target.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+        });
+        document.addEventListener('dragstart', function (e) { e.preventDefault(); });
+
+        // 4. Block screenshot, print, save, view-source & DevTools shortcut keys
+        function handleBlockedKeys(e) {
+          const key = (e.key || '').toLowerCase();
+          const ctrlOrMeta = e.ctrlKey || e.metaKey;
+          const isPrintScreen = key === 'printscreen' || e.keyCode === 44;
+          const isMacShot = e.metaKey && e.shiftKey && (key === '3' || key === '4' || key === '5');
+          const isDevTools = key === 'f12' || (ctrlOrMeta && e.shiftKey && (key === 'i' || key === 'j' || key === 'c'));
+          const isSourceOrPrint = ctrlOrMeta && (key === 'u' || key === 's' || key === 'p');
+
+          if (isPrintScreen || isMacShot) {
+            e.preventDefault();
+            flashPrivacyCurtain(1800);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText('AetherNFT Security Shield: Screenshot capture blocked.').catch(function () {});
+            }
+            return false;
+          }
+          if (isDevTools || isSourceOrPrint) {
+            e.preventDefault();
+            flashPrivacyCurtain(1200);
+            return false;
+          }
+        }
+        window.addEventListener('keydown', handleBlockedKeys, true);
+        window.addEventListener('keyup', function (e) {
+          if ((e.key || '').toLowerCase() === 'printscreen' || e.keyCode === 44) {
+            flashPrivacyCurtain(1800);
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText('AetherNFT Security Shield: Screenshot capture blocked.').catch(function () {});
+            }
+          }
+        }, true);
+
+        // 5. Hide sensitive wallet balances when tab is hidden / switched
+        document.addEventListener('visibilitychange', function () {
+          if (document.hidden) {
+            curtain.classList.add('active');
+          } else {
+            curtain.classList.remove('active');
+          }
+        });
+      })();
     })();
   </script>
 </body>

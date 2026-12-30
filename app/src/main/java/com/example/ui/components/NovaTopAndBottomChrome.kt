@@ -79,14 +79,14 @@ fun NovaAppTopBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_novanft_foreground),
-                    contentDescription = "LunaNFT Logo",
+                    contentDescription = "AetherNFT Logo",
                     modifier = Modifier
                         .size(34.dp)
                         .clip(RoundedCornerShape(8.dp))
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "LUNANFT",
+                    text = "AETHERNFT",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.sp

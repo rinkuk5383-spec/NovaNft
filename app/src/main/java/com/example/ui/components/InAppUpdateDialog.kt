@@ -72,7 +72,7 @@ fun InAppUpdateDialog(
         },
         title = {
             Text(
-                text = if (isMandatory) "Mandatory Update Required" else "New LunaNFT Update Available",
+                text = if (isMandatory) "Mandatory Update Required" else "New AetherNFT Update Available",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
@@ -111,7 +111,7 @@ fun InAppUpdateDialog(
 
                 Text(
                     text = settings.updateReleaseNotes.ifBlank {
-                        "A newer version of LunaNFT is ready with latest improvements and security updates."
+                        "A newer version of AetherNFT is ready with latest improvements and security updates."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
@@ -119,7 +119,7 @@ fun InAppUpdateDialog(
 
                 if (isMandatory) {
                     Text(
-                        text = "Please update now to continue using LunaNFT.",
+                        text = "Please update now to continue using AetherNFT.",
                         style = MaterialTheme.typography.labelMedium,
                         color = AmberGold,
                         fontWeight = FontWeight.SemiBold

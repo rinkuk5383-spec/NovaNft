@@ -513,7 +513,7 @@ fun LunaProCandlestickChart(
                     letterSpacing = 0.16f
                 }
                 drawContext.canvas.nativeCanvas.drawText(
-                    "LUNANFT",
+                    "AETHERNFT",
                     chartWidth * 0.5f,
                     size.height * 0.52f,
                     watermarkPaint
