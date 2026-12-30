@@ -65,8 +65,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.firestore.FirebaseFirestore
 
 private val AUTHORIZED_ADMIN_EMAILS = setOf(
-    "hinamittal648@gmail.com",
-    "sonamnft648@gmail.com"
+    "rinkuk5383@gmail.com"
 )
 
 /**

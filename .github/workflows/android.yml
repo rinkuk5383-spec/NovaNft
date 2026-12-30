@@ -98,24 +98,24 @@ jobs:
     - name: Build Admin Debug APK
       run: ./gradlew :admin:assembleDebug --no-daemon --no-parallel --no-configuration-cache --stacktrace
 
-    - name: Prepare Public Customer APK
+    - name: Prepare Public Customer & Admin APKs
       run: |
-        cp app/build/outputs/apk/debug/app-debug.apk LunaNFT-Customer.apk
-        cp admin/build/outputs/apk/debug/admin-debug.apk LunaNFT-Admin.apk
-        ls -lh LunaNFT-Customer.apk LunaNFT-Admin.apk
+        cp app/build/outputs/apk/debug/app-debug.apk AetherNFT-Customer.apk
+        cp admin/build/outputs/apk/debug/admin-debug.apk AetherNFT-Admin.apk
+        ls -lh AetherNFT-Customer.apk AetherNFT-Admin.apk
 
-    - name: Upload LunaNFT Customer APK
+    - name: Upload AetherNFT Customer APK
       uses: actions/upload-artifact@v4
       with:
-        name: LunaNFT-Customer-APK
-        path: LunaNFT-Customer.apk
+        name: AetherNFT-Customer-APK
+        path: AetherNFT-Customer.apk
         if-no-files-found: error
 
-    - name: Upload LunaNFT Admin APK (Private Artifact Only)
+    - name: Upload AetherNFT Admin APK (Private Artifact Only)
       uses: actions/upload-artifact@v4
       with:
-        name: LunaNFT-Admin-APK
-        path: LunaNFT-Admin.apk
+        name: AetherNFT-Admin-APK
+        path: AetherNFT-Admin.apk
         if-no-files-found: error
 
     - name: Publish Direct Customer APK to GitHub Releases
@@ -124,17 +124,17 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
         RELEASE_TAG="latest"
-        RELEASE_TITLE="LunaNFT Official Android APK (v2.4)"
-        RELEASE_NOTES="Direct Android APK download for customers (no Play Store required). Download LunaNFT-Customer.apk and tap Install."
+        RELEASE_TITLE="AetherNFT Official Android APK (v2.5)"
+        RELEASE_NOTES="Direct Android APK download for AetherNFT (no Play Store required). Download AetherNFT-Customer.apk and tap Install."
         if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-          gh release upload "$RELEASE_TAG" LunaNFT-Customer.apk --clobber
+          gh release upload "$RELEASE_TAG" AetherNFT-Customer.apk --clobber
           gh release edit "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes "$RELEASE_NOTES" --latest
         else
-          gh release create "$RELEASE_TAG" LunaNFT-Customer.apk \
+          gh release create "$RELEASE_TAG" AetherNFT-Customer.apk \
             --title "$RELEASE_TITLE" \
             --notes "$RELEASE_NOTES" \
             --latest
         fi
-        echo "Direct Customer APK Link: https://github.com/${{ github.repository }}/releases/latest/download/LunaNFT-Customer.apk"
+        echo "Direct Customer APK Link: https://github.com/${{ github.repository }}/releases/latest/download/AetherNFT-Customer.apk"
 
 

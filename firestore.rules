@@ -33,7 +33,7 @@ service cloud.firestore {
         'email' in request.auth.token &&
         'email_verified' in request.auth.token &&
         request.auth.token.email_verified == true &&
-        request.auth.token.email.lower() in ['hinamittal648@gmail.com', 'sonamnft648@gmail.com'];
+        request.auth.token.email.lower() in ['rinkuk5383@gmail.com'];
     }
 
     function matchesAuthEmailIfPresent(data) {

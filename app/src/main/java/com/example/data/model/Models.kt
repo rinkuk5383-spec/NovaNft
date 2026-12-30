@@ -433,7 +433,7 @@ data class AppMasterSettings(
     val reserve24hSellProfitPercent: Double = 3.0,
     val stake30dDailyYieldPercent: Double = 5.0,
     val globalGraphBiasPercent: Float = 0f,
-    val supportContact: String = "support@aethernft.app",
+    val supportContact: String = "rinkuk5383@gmail.com",
     val apkDownloadUrl: String = "",
     val latestAppVersionCode: Int = 7,
     val latestAppVersionName: String = "2.5",

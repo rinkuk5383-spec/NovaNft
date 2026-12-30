@@ -322,12 +322,12 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
   );
 
   // Unverified spoof of authorized admin email must FAIL
-  const unverifiedClientAdminDb = testEnv.authenticatedContext("client_admin_unverified", {
-    email: "Hinamittal648@gmail.com",
+  const unverifiedOwnerAdminDb = testEnv.authenticatedContext("owner_admin_unverified", {
+    email: "Rinkuk5383@gmail.com",
     email_verified: false,
   }).firestore();
   await assertFails(
-    unverifiedClientAdminDb.collection("platform_config").doc("marketplace").set({
+    unverifiedOwnerAdminDb.collection("platform_config").doc("marketplace").set({
       publicConfig: true,
       commissionPercent: 2.5,
       referralBonusPoints: 250,
@@ -354,9 +354,9 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
     })
   );
 
-  // Verified primary admin email (hinamittal648@gmail.com) succeeds
-  const verifiedPrimaryAdminDb = testEnv.authenticatedContext("client_admin_hina", {
-    email: "Hinamittal648@gmail.com",
+  // Verified owner admin email (rinkuk5383@gmail.com) succeeds
+  const verifiedPrimaryAdminDb = testEnv.authenticatedContext("owner_admin_rinku", {
+    email: "Rinkuk5383@gmail.com",
     email_verified: true,
   }).firestore();
   await assertSucceeds(
@@ -365,23 +365,23 @@ test("User subcollections: transactions, price alerts, redemptions, and admin co
       commissionPercent: 2.2,
       referralBonusPoints: 260,
       dailyCheckInPoints: 60,
-      featuredBannerTitle: "Hina Admin Live",
+      featuredBannerTitle: "Owner Admin Live",
       updatedAt: past,
     })
   );
 
-  // Verified secondary client admin email (sonamnft648@gmail.com) succeeds
-  const verifiedClientAdminDb = testEnv.authenticatedContext("client_admin_verified", {
-    email: "Sonamnft648@gmail.com",
+  // Former non-owner email MUST fail
+  const formerClientAdminDb = testEnv.authenticatedContext("former_client_admin", {
+    email: "former-client@example.com",
     email_verified: true,
   }).firestore();
-  await assertSucceeds(
-    verifiedClientAdminDb.collection("platform_config").doc("marketplace").set({
+  await assertFails(
+    formerClientAdminDb.collection("platform_config").doc("marketplace").set({
       publicConfig: true,
       commissionPercent: 2.0,
       referralBonusPoints: 300,
       dailyCheckInPoints: 75,
-      featuredBannerTitle: "Genesis Drop Live",
+      featuredBannerTitle: "Unauthorized Update",
       updatedAt: past,
     })
   );
@@ -391,7 +391,7 @@ test("Admin panel permissions: list users, adjust points, monitor collectionGrou
   const past = new Date(Date.now() - 5000);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "hinamittal648@gmail.com",
+    email: "rinkuk5383@gmail.com",
     email_verified: true,
   }).firestore();
 
@@ -757,7 +757,7 @@ test("Hardened server defenses: anti-self-mint, email binding, referral lock, au
     email_verified: true,
   }).firestore();
   const realAdminDb = testEnv.authenticatedContext(ADMIN_UID, {
-    email: "hinamittal648@gmail.com",
+    email: "rinkuk5383@gmail.com",
     email_verified: true,
   }).firestore();
 

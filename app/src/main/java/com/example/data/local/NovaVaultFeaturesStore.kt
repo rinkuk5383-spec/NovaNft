@@ -200,7 +200,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
             reserve24hSellProfitPercent = settings.reserve24hSellProfitPercent.coerceIn(0.0, 100.0),
             stake30dDailyYieldPercent = settings.stake30dDailyYieldPercent.coerceIn(0.0, 50.0),
             globalGraphBiasPercent = settings.globalGraphBiasPercent.coerceIn(-100f, 100f),
-            supportContact = settings.supportContact.trim().ifBlank { "support@aethernft.app" }.take(120),
+            supportContact = settings.supportContact.trim().ifBlank { "rinkuk5383@gmail.com" }.take(120),
             apkDownloadUrl = settings.apkDownloadUrl.trim().take(300),
             latestAppVersionCode = settings.latestAppVersionCode.coerceAtLeast(1),
             latestAppVersionName = settings.latestAppVersionName.trim().ifBlank { "1.0" }.take(24),
@@ -957,7 +957,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
                 reserve24hSellProfitPercent = o.optDouble("reserve24hSellProfitPercent", 3.0).coerceIn(0.0, 100.0),
                 stake30dDailyYieldPercent = o.optDouble("stake30dDailyYieldPercent", 5.0).coerceIn(0.0, 100.0),
                 globalGraphBiasPercent = o.optDouble("globalGraphBiasPercent", 0.0).toFloat().coerceIn(-100f, 100f),
-                supportContact = o.optString("supportContact", "support@aethernft.app"),
+                supportContact = o.optString("supportContact", "rinkuk5383@gmail.com"),
                 apkDownloadUrl = parsedApkDownloadUrl,
                 latestAppVersionCode = o.optInt("latestAppVersionCode", 6).coerceAtLeast(1),
                 latestAppVersionName = o.optString("latestAppVersionName", "2.4").ifBlank { "2.4" },
@@ -1021,7 +1021,7 @@ class NovaVaultFeaturesStore private constructor(context: Context) {
         private const val KEY_LAST_RESERVE_BY_USER = "last_nft_reserve_by_user_json"
         private const val REFERRAL_BONUS_SCHEMA_VERSION = 2
         private const val USDT_CONFIG_SCHEMA_VERSION = 3
-        private const val CONFIG_HANDOVER_SCHEMA_VERSION = 3
+        private const val CONFIG_HANDOVER_SCHEMA_VERSION = 4
 
         @Volatile
         private var instance: NovaVaultFeaturesStore? = null
